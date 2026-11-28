@@ -1,0 +1,138 @@
+<section class="view" data-view="audit">
+          <div class="page-head">
+            <div>
+              <p class="eyebrow">平台治理</p>
+              <h1>审计日志</h1>
+              <p class="page-sub">哈希链式存储，逐条可校验；写操作均带 trace_id 与前后快照。</p>
+            </div>
+            <div class="page-actions">
+              <button class="btn" data-action="archive-audit">
+                <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><use href="#i-folder"/></svg>归档
+              </button>
+              <button class="btn btn--primary" data-action="verify-audit" id="verify-btn">
+                <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><use href="#i-shield"/></svg>立即校验
+              </button>
+            </div>
+          </div>
+
+          <div class="card section" style="border-color:color-mix(in srgb,var(--ok) 28%,var(--line))">
+            <div class="card-body row wrap" style="gap:14px">
+              <div class="app-icon" style="background:var(--ok-soft);color:var(--ok);border-color:color-mix(in srgb,var(--ok) 20%,transparent)">
+                <svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><use href="#i-shield"/></svg>
+              </div>
+              <div class="grow">
+                <div class="row" style="gap:8px"><strong id="verify-title">审计链完整</strong><span class="badge badge--ok" id="verify-badge">校验通过</span></div>
+                <div class="small muted" id="verify-sub">最近校验 今天 09:12 · 12,486 条事件 · 连续哈希一致</div>
+              </div>
+              <div class="small muted">上次归档：2026-11-01</div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="toolbar">
+              <div class="chips">
+                <button class="chip is-active">全部事件</button>
+                <button class="chip">认证</button>
+                <button class="chip">授权</button>
+                <button class="chip">组织</button>
+                <button class="chip">业务</button>
+              </div>
+              <div class="grow"></div>
+              <div class="toolbar-search">
+                <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-search"/></svg>
+                <input type="search" placeholder="操作者、对象或 trace_id" />
+              </div>
+              <select class="select" style="width:auto"><option>最近 24 小时</option><option>最近 7 天</option><option>自定义</option></select>
+            </div>
+
+            <div class="table-wrap">
+              <table class="table table--stack" id="audit-table">
+                <thead><tr><th>时间</th><th>事件</th><th>操作者</th><th>对象</th><th>结果</th><th>trace</th><th></th></tr></thead>
+                <tbody>
+                  <tr class="is-clickable" data-action="toggle-audit">
+                    <td data-label="时间" class="nowrap muted">11-28 10:24:07</td>
+                    <td data-label="事件"><div class="strong">组织同步冲突</div><div class="cell-sub">org.sync.conflict</div></td>
+                    <td data-label="操作者">system</td>
+                    <td data-label="对象">吴桐（QC-1088）</td>
+                    <td data-label="结果"><span class="badge badge--warn">部分成功</span></td>
+                    <td data-label="trace" class="mono">01H8X…4f2a</td>
+                    <td><svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-chevron-down"/></svg></td>
+                  </tr>
+                  <tr class="row-detail" hidden><td colspan="7" style="background:var(--surface-2)">
+                    <div class="grid grid--2" style="gap:16px">
+                      <div>
+                        <div class="small muted" style="margin-bottom:6px">变更详情（已脱敏）</div>
+                        <pre class="mono" style="margin:0;white-space:pre-wrap;color:var(--ink-2)">{
+  "before": { "title": "前端工程师", "managerId": "QC-1001" },
+  "after":  { "title": "高级前端工程师", "managerId": "QC-1001" },
+  "source": "scim:okta"
+}</pre>
+                      </div>
+                      <div>
+                        <div class="small muted" style="margin-bottom:6px">链路信息</div>
+                        <div class="kv">
+                          <dt>链序号</dt><dd class="mono">#12486</dd>
+                          <dt>记录哈希</dt><dd class="mono" style="word-break:break-all">9f2c…d41e</dd>
+                          <dt>IP / UA</dt><dd class="mono">10.8.2.31 · Okta-SCIM/1.0</dd>
+                          <dt>租户</dt><dd class="mono">qingchuan</dd>
+                        </div>
+                      </div>
+                    </div>
+                  </td></tr>
+
+                  <tr class="is-clickable" data-action="toggle-audit">
+                    <td data-label="时间" class="nowrap muted">11-28 09:40:12</td>
+                    <td data-label="事件"><div class="strong">提交请假单</div><div class="cell-sub">leave.request.submit</div></td>
+                    <td data-label="操作者">陈曦</td>
+                    <td data-label="对象">请假单 LV-2026-0142</td>
+                    <td data-label="结果"><span class="badge badge--ok">成功</span></td>
+                    <td data-label="trace" class="mono">01H8X…91c0</td>
+                    <td><svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-chevron-down"/></svg></td>
+                  </tr>
+                  <tr class="row-detail" hidden><td colspan="7" style="background:var(--surface-2)">
+                    <div class="kv">
+                      <dt>状态流转</dt><dd><span class="badge badge--neutral">draft</span> → <span class="badge badge--warn">pending</span></dd>
+                      <dt>链序号</dt><dd class="mono">#12485</dd>
+                      <dt>IP / UA</dt><dd class="mono">10.8.4.12 · Chrome/131 (macOS)</dd>
+                    </div>
+                  </td></tr>
+
+                  <tr class="is-clickable" data-action="toggle-audit">
+                    <td data-label="时间" class="nowrap muted">11-28 09:12:44</td>
+                    <td data-label="事件"><div class="strong">审计链校验</div><div class="cell-sub">audit.chain.verify</div></td>
+                    <td data-label="操作者">林知远</td>
+                    <td data-label="对象">租户审计链</td>
+                    <td data-label="结果"><span class="badge badge--ok">成功</span></td>
+                    <td data-label="trace" class="mono">01H8X…77ab</td>
+                    <td><svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-chevron-down"/></svg></td>
+                  </tr>
+                  <tr class="row-detail" hidden><td colspan="7" style="background:var(--surface-2)">
+                    <div class="kv"><dt>校验范围</dt><dd>12,486 条</dd><dt>耗时</dt><dd>842 ms</dd><dt>结论</dt><dd>哈希链一致，无缺口</dd></div>
+                  </td></tr>
+
+                  <tr class="is-clickable" data-action="toggle-audit">
+                    <td data-label="时间" class="nowrap muted">11-28 08:02:19</td>
+                    <td data-label="事件"><div class="strong">撤销登录会话</div><div class="cell-sub">iam.session.revoke</div></td>
+                    <td data-label="操作者">林知远</td>
+                    <td data-label="对象">会话 sess_8fa2</td>
+                    <td data-label="结果"><span class="badge badge--ok">成功</span></td>
+                    <td data-label="trace" class="mono">01H8X…1d33</td>
+                    <td><svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-chevron-down"/></svg></td>
+                  </tr>
+                  <tr class="row-detail" hidden><td colspan="7" style="background:var(--surface-2)">
+                    <div class="kv"><dt>原因</dt><dd>用户在“账号与安全”主动下线</dd><dt>链序号</dt><dd class="mono">#12483</dd></div>
+                  </td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="table-pager"><span>显示 4 条 · 共 12,486 条（游标）</span><button class="btn btn--sm">加载更多</button></div>
+          </div>
+
+          <p class="small muted" style="margin-top:12px">
+            无 <span class="tag">audit:verify:run</span> 权限时“立即校验”不渲染；
+            无 <span class="tag">audit:archive:run</span> 时“归档”不渲染。本页数据默认保留 180 天。
+          </p>
+        </section>
+
+        <!-- ═══ 通知中心 ═══ -->
+        

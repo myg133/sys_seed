@@ -1,0 +1,121 @@
+<section class="view" data-view="org">
+          <div class="page-head">
+            <div>
+              <p class="eyebrow">组织与权限</p>
+              <h1>组织架构</h1>
+              <p class="page-sub">部门树、成员关系与岗位；支持 SCIM 同步与冲突裁决。</p>
+            </div>
+            <div class="page-actions">
+              <button class="btn" data-action="toast" data-toast="已触发 SCIM 全量同步（原型）">
+                <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><use href="#i-refresh"/></svg>全量同步
+              </button>
+              <button class="btn btn--primary" data-action="toast" data-toast="新增成员需后端补 GET /api/iam/users（缺口）">
+                <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><use href="#i-plus"/></svg>添加成员
+              </button>
+            </div>
+          </div>
+
+          <div class="error-box" style="background:var(--warn-soft);border-color:color-mix(in srgb,var(--warn) 26%,transparent);margin-bottom:16px">
+            <svg width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" style="color:var(--warn);flex:0 0 auto"><use href="#i-alert"/></svg>
+            <div class="grow">
+              <div style="font-weight:500">SCIM 同步发现 2 条冲突，需裁决后才会生效</div>
+              <div class="small muted">上次同步 今天 10:24 · 来源 Okta · 影响 2 名成员</div>
+            </div>
+            <button class="btn btn--sm" data-action="toast" data-toast="打开冲突裁决（原型）">去裁决</button>
+          </div>
+
+          <div class="grid grid--split">
+            <div class="card">
+              <div class="card-head"><h3>部门</h3><button class="icon-btn" data-action="toast" data-toast="新增部门（原型）" aria-label="新增部门"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><use href="#i-plus"/></svg></button></div>
+              <div class="card-body tight">
+                <ul class="tree" id="org-tree">
+                  <li>
+                    <div class="node is-active" data-org="晴川科技" data-count="72">
+                      <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7"><use href="#i-layers"/></svg>晴川科技<span class="count">72</span>
+                    </div>
+                    <ul class="children">
+                      <li>
+                        <div class="node" data-org="研发中心" data-count="42">
+                          <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7"><use href="#i-chevron-down"/></svg>研发中心<span class="count">42</span>
+                        </div>
+                        <ul class="children">
+                          <li><div class="node" data-org="平台组" data-count="14"><span style="width:15px"></span>平台组<span class="count">14</span></div></li>
+                          <li><div class="node" data-org="业务组" data-count="18"><span style="width:15px"></span>业务组<span class="count">18</span></div></li>
+                          <li><div class="node" data-org="质量组" data-count="10"><span style="width:15px"></span>质量组<span class="count">10</span></div></li>
+                        </ul>
+                      </li>
+                      <li>
+                        <div class="node" data-org="产品中心" data-count="18">
+                          <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7"><use href="#i-chevron-down"/></svg>产品中心<span class="count">18</span>
+                        </div>
+                        <ul class="children">
+                          <li><div class="node" data-org="设计组" data-count="8"><span style="width:15px"></span>设计组<span class="count">8</span></div></li>
+                          <li><div class="node" data-org="产品组" data-count="10"><span style="width:15px"></span>产品组<span class="count">10</span></div></li>
+                        </ul>
+                      </li>
+                      <li><div class="node" data-org="职能中心" data-count="12"><span style="width:15px"></span>职能中心<span class="count">12</span></div></li>
+                    </ul>
+                  </li>
+                </ul>
+              </div>
+              <div class="card-foot" style="justify-content:flex-start">
+                <span class="small muted">拖动节点可调整层级（移动后立即审计）</span>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="toolbar">
+                <div>
+                  <h3 id="org-title" style="font-size:14.5px">晴川科技 · 成员</h3>
+                  <div class="small muted" id="org-sub">72 人 · 5 个部门</div>
+                </div>
+                <div class="grow"></div>
+                <div class="toolbar-search" style="min-width:180px">
+                  <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-search"/></svg>
+                  <input type="search" placeholder="搜索姓名或工号" />
+                </div>
+              </div>
+              <div class="table-wrap">
+                <table class="table">
+                  <thead><tr><th>成员</th><th>工号</th><th>岗位</th><th>直属上级</th><th>状态</th><th style="text-align:right">操作</th></tr></thead>
+                  <tbody id="org-members">
+                    <tr>
+                      <td><div class="person"><span class="avatar">林</span><div><div class="strong">林知远</div><div class="cell-sub">lin.zhiyuan@qingchuan.com</div></div></div></td>
+                      <td class="mono">QC-1001</td><td>平台负责人</td><td class="muted">—</td>
+                      <td><span class="badge badge--ok">在职</span></td>
+                      <td><div class="ops"><button class="btn btn--sm btn--ghost" data-action="toast" data-toast="打开成员详情抽屉">详情</button></div></td>
+                    </tr>
+                    <tr>
+                      <td><div class="person"><span class="avatar">陈</span><div><div class="strong">陈曦</div><div class="cell-sub">chen.xi@qingchuan.com</div></div></div></td>
+                      <td class="mono">QC-1042</td><td>后端工程师</td><td class="muted">林知远</td>
+                      <td><span class="badge badge--ok">在职</span></td>
+                      <td><div class="ops"><button class="btn btn--sm btn--ghost" data-action="toast" data-toast="打开成员详情抽屉">详情</button></div></td>
+                    </tr>
+                    <tr>
+                      <td><div class="person"><span class="avatar">周</span><div><div class="strong">周敏</div><div class="cell-sub">zhou.min@qingchuan.com</div></div></div></td>
+                      <td class="mono">QC-2011</td><td>交互设计师</td><td class="muted">顾南</td>
+                      <td><span class="badge badge--ok">在职</span></td>
+                      <td><div class="ops"><button class="btn btn--sm btn--ghost" data-action="toast" data-toast="打开成员详情抽屉">详情</button></div></td>
+                    </tr>
+                    <tr>
+                      <td><div class="person"><span class="avatar">吴</span><div><div class="strong">吴桐</div><div class="cell-sub">wu.tong@qingchuan.com</div></div></div></td>
+                      <td class="mono">QC-1088</td><td>前端工程师</td><td class="muted">林知远</td>
+                      <td><span class="badge badge--warn">同步冲突</span></td>
+                      <td><div class="ops"><button class="btn btn--sm" data-action="toast" data-toast="打开冲突裁决（原型）">裁决</button></div></td>
+                    </tr>
+                    <tr>
+                      <td><div class="person"><span class="avatar">赵</span><div><div class="strong">赵一</div><div class="cell-sub">zhao.yi@qingchuan.com</div></div></div></td>
+                      <td class="mono">QC-3007</td><td>财务专员</td><td class="muted">沈岚</td>
+                      <td><span class="badge badge--neutral">停用</span></td>
+                      <td><div class="ops"><button class="btn btn--sm btn--ghost" data-action="toast" data-toast="打开成员详情抽屉">详情</button></div></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="table-pager"><span>5 条 · 共 72 条</span><button class="btn btn--sm">加载更多</button></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ═══ 角色与权限 ═══ -->
+        

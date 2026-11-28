@@ -1,0 +1,117 @@
+<section class="view" data-view="notify">
+          <div class="page-head">
+            <div>
+              <p class="eyebrow">平台治理</p>
+              <h1>通知中心</h1>
+              <p class="page-sub">模板按事件键维护，多语言渲染；投递失败可重投，死信可追踪。</p>
+            </div>
+            <div class="page-actions">
+              <button class="btn btn--primary" data-action="toast" data-toast="新建模板（原型）">
+                <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><use href="#i-plus"/></svg>新建模板
+              </button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-body" style="padding-bottom:0">
+              <div class="tabs" id="notify-tabs">
+                <button class="is-active" data-notify-tab="templates">模板 <span class="count">8</span></button>
+                <button data-notify-tab="deliveries">投递记录</button>
+                <button data-notify-tab="prefs">我的偏好</button>
+              </div>
+            </div>
+
+            <div class="tab-panel is-active" data-notify-panel="templates">
+              <div class="toolbar">
+                <div class="chips"><button class="chip is-active">全部</button><button class="chip">站内</button><button class="chip">邮件</button></div>
+                <div class="grow"></div>
+                <div class="toolbar-search"><svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-search"/></svg><input type="search" placeholder="搜索模板名或事件键" /></div>
+              </div>
+              <div class="table-wrap">
+                <table class="table table--stack">
+                  <thead><tr><th>模板</th><th>事件键</th><th>渠道</th><th>语言</th><th>状态</th><th>更新时间</th><th style="text-align:right">操作</th></tr></thead>
+                  <tbody>
+                    <tr data-status="all" data-name="请假待审批">
+                      <td data-label="模板"><div class="strong">请假待审批</div><div class="cell-sub">通知审批人处理</div></td>
+                      <td data-label="事件键" class="mono">leave.request.pending</td>
+                      <td data-label="渠道"><span class="badge badge--info">站内</span> <span class="badge badge--neutral">邮件</span></td>
+                      <td data-label="语言">zh-CN / en-US</td>
+                      <td data-label="状态"><span class="badge badge--ok">启用</span></td>
+                      <td data-label="更新" class="muted">11-20</td>
+                      <td data-label="操作"><div class="ops"><button class="btn btn--sm btn--ghost" data-action="preview-template">预览</button><button class="btn btn--sm btn--ghost">编辑</button></div></td>
+                    </tr>
+                    <tr data-status="all" data-name="审批结果">
+                      <td data-label="模板"><div class="strong">审批结果通知</div><div class="cell-sub">告知申请人结果</div></td>
+                      <td data-label="事件键" class="mono">leave.request.decided</td>
+                      <td data-label="渠道"><span class="badge badge--info">站内</span></td>
+                      <td data-label="语言">zh-CN / en-US</td>
+                      <td data-label="状态"><span class="badge badge--ok">启用</span></td>
+                      <td data-label="更新" class="muted">11-18</td>
+                      <td data-label="操作"><div class="ops"><button class="btn btn--sm btn--ghost" data-action="preview-template">预览</button><button class="btn btn--sm btn--ghost">编辑</button></div></td>
+                    </tr>
+                    <tr data-status="all" data-name="同步冲突告警">
+                      <td data-label="模板"><div class="strong">同步冲突告警</div><div class="cell-sub">发给租户管理员</div></td>
+                      <td data-label="事件键" class="mono">org.sync.conflict</td>
+                      <td data-label="渠道"><span class="badge badge--info">站内</span> <span class="badge badge--neutral">邮件</span></td>
+                      <td data-label="语言">zh-CN</td>
+                      <td data-label="状态"><span class="badge badge--warn">草稿</span></td>
+                      <td data-label="更新" class="muted">11-26</td>
+                      <td data-label="操作"><div class="ops"><button class="btn btn--sm btn--ghost" data-action="preview-template">预览</button><button class="btn btn--sm btn--ghost">编辑</button></div></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="tab-panel" data-notify-panel="deliveries">
+              <div class="toolbar">
+                <div class="chips"><button class="chip is-active">全部</button><button class="chip">失败</button><button class="chip">死信</button></div>
+                <div class="grow"></div>
+                <span class="small muted">近 24 小时 · 成功率 98.6%</span>
+              </div>
+              <div class="table-wrap">
+                <table class="table table--stack">
+                  <thead><tr><th>收件人</th><th>模板</th><th>渠道</th><th>状态</th><th>时间</th><th style="text-align:right">操作</th></tr></thead>
+                  <tbody>
+                    <tr><td data-label="收件人">陈曦</td><td data-label="模板">请假待审批</td><td data-label="渠道">站内</td><td data-label="状态"><span class="badge badge--ok">已送达</span></td><td data-label="时间" class="muted">10:02</td><td data-label="操作"><div class="ops"><span class="small muted">—</span></div></td></tr>
+                    <tr><td data-label="收件人">周敏</td><td data-label="模板">审批结果通知</td><td data-label="渠道">邮件</td><td data-label="状态"><span class="badge badge--danger">失败</span></td><td data-label="时间" class="muted">09:51</td><td data-label="操作"><div class="ops"><button class="btn btn--sm" data-action="toast" data-toast="已重新投递，等待回执">重投</button></div></td></tr>
+                    <tr><td data-label="收件人">林知远</td><td data-label="模板">同步冲突告警</td><td data-label="渠道">站内</td><td data-label="状态"><span class="badge badge--warn">重试中</span></td><td data-label="时间" class="muted">10:24</td><td data-label="操作"><div class="ops"><span class="small muted">第 2 次</span></div></td></tr>
+                    <tr><td data-label="收件人">赵一</td><td data-label="模板">审批结果通知</td><td data-label="渠道">邮件</td><td data-label="状态"><span class="badge badge--danger">死信</span></td><td data-label="时间" class="muted">昨天 18:07</td><td data-label="操作"><div class="ops"><button class="btn btn--sm" data-action="toast" data-toast="已查看死信详情">详情</button></div></td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="tab-panel" data-notify-panel="prefs">
+              <div class="card-body">
+                <div class="stack" style="max-width:560px">
+                  <div class="row row--between" style="padding:12px 0;border-bottom:1px solid var(--line)">
+                    <div><div class="strong">站内通知</div><div class="small muted">审批、系统告警与任务完成</div></div>
+                    <div class="switch is-on" data-action="toggle-switch" role="switch" aria-checked="true" tabindex="0"></div>
+                  </div>
+                  <div class="row row--between" style="padding:12px 0;border-bottom:1px solid var(--line)">
+                    <div><div class="strong">邮件通知</div><div class="small muted">发送到 lin.zhiyuan@qingchuan.com</div></div>
+                    <div class="switch is-on" data-action="toggle-switch" role="switch" aria-checked="true" tabindex="0"></div>
+                  </div>
+                  <div class="row row--between" style="padding:12px 0;border-bottom:1px solid var(--line)">
+                    <div><div class="strong">每日摘要</div><div class="small muted">每天 09:00 汇总待办（时区 Asia/Shanghai）</div></div>
+                    <div class="switch" data-action="toggle-switch" role="switch" aria-checked="false" tabindex="0"></div>
+                  </div>
+                  <div class="field" style="margin-top:8px">
+                    <label class="field-label">免打扰时段</label>
+                    <div class="input-group">
+                      <input class="input" type="time" value="20:00" />
+                      <span class="row muted">至</span>
+                      <input class="input" type="time" value="08:30" />
+                    </div>
+                    <span class="field-hint">免打扰期间仅保留站内通知，邮件顺延到次日。</span>
+                  </div>
+                  <div class="row" style="justify-content:flex-end"><button class="btn btn--primary" data-action="toast" data-toast="通知偏好已保存">保存偏好</button></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ═══ 文件与任务 ═══ -->
+        

@@ -1,0 +1,113 @@
+<section class="view" data-view="oauth">
+          <div class="page-head">
+            <div>
+              <p class="eyebrow">开发者</p>
+              <h1>OAuth 客户端</h1>
+              <p class="page-sub">出站 IdP：授权码 + PKCE、设备码与令牌内省；与登录令牌共用同一套 ES256 密钥。</p>
+            </div>
+            <div class="page-actions">
+              <button class="btn btn--primary" data-action="toast" data-toast="新建客户端（原型）：请记录 client_secret，仅展示一次">
+                <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><use href="#i-plus"/></svg>新建客户端
+              </button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-body" style="padding-bottom:0">
+              <div class="tabs" id="oauth-tabs">
+                <button class="is-active" data-oauth-tab="clients">客户端 <span class="count">4</span></button>
+                <button data-oauth-tab="grants">授权记录</button>
+                <button data-oauth-tab="device">设备批准</button>
+              </div>
+            </div>
+
+            <div class="tab-panel is-active" data-oauth-panel="clients">
+              <div class="table-wrap">
+                <table class="table table--stack">
+                  <thead><tr><th>客户端</th><th>client_id</th><th>类型</th><th>回调 / 入口</th><th>状态</th><th style="text-align:right">操作</th></tr></thead>
+                  <tbody>
+                    <tr data-status="all" data-name="经营看板">
+                      <td data-label="客户端"><div class="strong">经营看板</div><div class="cell-sub">confidential</div></td>
+                      <td data-label="client_id" class="mono">bi-dashboard</td>
+                      <td data-label="类型"><span class="badge badge--primary">机密</span></td>
+                      <td data-label="回调" class="mono small">https://bi.example.com/callback</td>
+                      <td data-label="状态"><span class="badge badge--ok">启用</span></td>
+                      <td data-label="操作"><div class="ops"><button class="btn btn--sm btn--ghost" data-action="toast" data-toast="已复制 client_id">复制 ID</button><button class="btn btn--sm btn--danger" data-action="confirm-delete-client">删除</button></div></td>
+                    </tr>
+                    <tr data-status="all" data-name="CLI 工具">
+                      <td data-label="客户端"><div class="strong">CLI 工具</div><div class="cell-sub">public + device code</div></td>
+                      <td data-label="client_id" class="mono">qc-cli</td>
+                      <td data-label="类型"><span class="badge badge--neutral">公开</span></td>
+                      <td data-label="回调" class="mono small">urn:ietf:wg:oauth:2.0:oob</td>
+                      <td data-label="状态"><span class="badge badge--ok">启用</span></td>
+                      <td data-label="操作"><div class="ops"><button class="btn btn--sm btn--ghost" data-action="toast" data-toast="已复制 client_id">复制 ID</button><button class="btn btn--sm btn--danger" data-action="confirm-delete-client">删除</button></div></td>
+                    </tr>
+                    <tr data-status="all" data-name="移动端 App">
+                      <td data-label="客户端"><div class="strong">移动端 App</div><div class="cell-sub">public + PKCE</div></td>
+                      <td data-label="client_id" class="mono">qc-mobile</td>
+                      <td data-label="类型"><span class="badge badge--neutral">公开</span></td>
+                      <td data-label="回调" class="mono small">qcapp://oauth/callback</td>
+                      <td data-label="状态"><span class="badge badge--warn">停用</span></td>
+                      <td data-label="操作"><div class="ops"><button class="btn btn--sm btn--ghost" data-action="toast" data-toast="已复制 client_id">复制 ID</button><button class="btn btn--sm btn--danger" data-action="confirm-delete-client">删除</button></div></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="card-body" style="padding-top:0">
+                <div class="row wrap small muted" style="gap:16px">
+                  <span>发现文档 <span class="mono">/.well-known/oauth-authorization-server</span></span>
+                  <span>JWKS <span class="mono">/.well-known/jwks.json</span></span>
+                  <a href="#" data-action="toast" data-toast="已复制发现文档地址">复制</a>
+                </div>
+              </div>
+            </div>
+
+            <div class="tab-panel" data-oauth-panel="grants">
+              <div class="toolbar">
+                <div class="chips"><button class="chip is-active">全部</button><button class="chip">有效</button><button class="chip">已撤销</button></div>
+                <div class="grow"></div>
+                <span class="small muted">用户可在此自助撤销；管理员可代为撤销</span>
+              </div>
+              <div class="table-wrap">
+                <table class="table table--stack">
+                  <thead><tr><th>用户</th><th>客户端</th><th>scope</th><th>授权时间</th><th>状态</th><th style="text-align:right">操作</th></tr></thead>
+                  <tbody>
+                    <tr><td data-label="用户">林知远</td><td data-label="客户端">经营看板</td><td data-label="scope"><span class="tag">openid</span> <span class="tag">profile</span> <span class="tag">leave:read</span></td><td data-label="授权时间" class="muted">11-20 14:02</td><td data-label="状态"><span class="badge badge--ok">有效</span></td><td data-label="操作"><div class="ops"><button class="btn btn--sm btn--danger" data-action="confirm-revoke">撤销</button></div></td></tr>
+                    <tr><td data-label="用户">陈曦</td><td data-label="客户端">CLI 工具</td><td data-label="scope"><span class="tag">openid</span> <span class="tag">audit:read</span></td><td data-label="授权时间" class="muted">11-26 09:31</td><td data-label="状态"><span class="badge badge--ok">有效</span></td><td data-label="操作"><div class="ops"><button class="btn btn--sm btn--danger" data-action="confirm-revoke">撤销</button></div></td></tr>
+                    <tr><td data-label="用户">周敏</td><td data-label="客户端">移动端 App</td><td data-label="scope"><span class="tag">openid</span> <span class="tag">profile</span></td><td data-label="授权时间" class="muted">10-02 11:15</td><td data-label="状态"><span class="badge badge--neutral">已撤销</span></td><td data-label="操作"><div class="ops"><span class="small muted">—</span></div></td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="tab-panel" data-oauth-panel="device">
+              <div class="card-body">
+                <div class="grid grid--2">
+                  <div>
+                    <h3 style="font-size:15px;margin-bottom:6px">批准设备登录</h3>
+                    <p class="small muted" style="margin-bottom:14px">用户在 CLI 或电视端看到 8 位代码后，在此输入并确认。此页面为公开路由，未登录会先引导登录。</p>
+                    <div class="field">
+                      <label class="field-label">设备代码</label>
+                      <input class="input mono" placeholder="例如 WDJB-MJHT" style="letter-spacing:.12em;text-transform:uppercase" />
+                      <span class="field-hint">代码 10 分钟内有效，仅可使用一次。</span>
+                    </div>
+                    <button class="btn btn--primary" data-action="toast" data-toast="设备已批准：CLI 工具 · scope openid profile">批准设备</button>
+                  </div>
+                  <div class="card" style="background:var(--surface-2);box-shadow:none">
+                    <div class="card-body">
+                      <div class="small muted" style="margin-bottom:8px">安全提示</div>
+                      <ul class="stack small" style="gap:6px;color:var(--ink-2)">
+                        <li>· 只批准你本人发起的设备登录</li>
+                        <li>· 批准后可在“账号与安全 → 我的授权”撤销</li>
+                        <li>· 令牌内省接口仅限运维角色调用</li>
+                      </ul>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ═══ 系统配置 ═══ -->
+        

@@ -1,0 +1,203 @@
+<section class="view is-active" data-view="workbench">
+          <div class="page-head">
+            <div>
+              <p class="eyebrow">总览 · 2026 年 11 月 28 日 星期五</p>
+              <h1>上午好，林知远</h1>
+              <p class="page-sub">3 张请假单等你审批，5 条未读通知。</p>
+            </div>
+            <div class="page-actions">
+              <button class="btn" data-action="open-cmdk">
+                <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-search"/></svg>快速查找
+              </button>
+              <button class="btn btn--primary" data-action="new-leave">
+                <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><use href="#i-plus"/></svg>新建请假
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid--4 section">
+            <div class="stat is-accent" data-action="nav" data-view="leave">
+              <span class="stat-label"><svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-clock"/></svg>待我审批</span>
+              <span class="stat-value">3</span>
+              <span class="stat-note">最早提交于 2 小时前</span>
+            </div>
+            <div class="stat" data-action="nav" data-view="notify">
+              <span class="stat-label"><svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-bell"/></svg>未读通知</span>
+              <span class="stat-value">5</span>
+              <span class="stat-note">其中 2 条为系统告警</span>
+            </div>
+            <div class="stat" data-action="nav" data-view="files">
+              <span class="stat-label"><svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-refresh"/></svg>进行中任务</span>
+              <span class="stat-value">2</span>
+              <span class="stat-note">1 个导入 · 1 个导出</span>
+            </div>
+            <div class="stat" data-action="nav" data-view="audit">
+              <span class="stat-label"><svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-receipt"/></svg>本周已处理</span>
+              <span class="stat-value">18</span>
+              <span class="stat-note">审计链完整 · 09:12 校验</span>
+            </div>
+          </div>
+
+          <div class="grid grid--sidebar">
+            <div class="stack">
+              <div class="card">
+                <div class="card-head"><h3>快捷开始</h3><span class="hint small muted">按角色可用</span></div>
+                <div class="card-body">
+                  <div class="quick-actions">
+                    <button class="quick-action" data-action="new-leave"><svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><use href="#i-plus"/></svg>新建请假</button>
+                    <button class="quick-action" data-action="nav" data-view="org"><svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-user"/></svg>邀请成员</button>
+                    <button class="quick-action" data-action="verify-audit"><svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-shield"/></svg>校验审计链</button>
+                    <button class="quick-action" data-action="nav" data-view="oauth"><svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-key"/></svg>新建 OAuth 客户端</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="section">
+                <div class="section-head">
+                  <h2>我的应用</h2>
+                  <span class="hint">6 个已接入 · 上限 12</span>
+                </div>
+                <div class="app-grid">
+                  <div class="app-card" data-action="nav" data-view="leave">
+                    <div class="app-icon"><svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><use href="#i-calendar"/></svg></div>
+                    <div class="app-meta">
+                      <div class="app-name">请假审批</div>
+                      <div class="app-desc">提交请假单、审批与假期记录</div>
+                      <div class="app-foot"><span class="badge badge--primary">站内</span><span>3 待办</span></div>
+                    </div>
+                  </div>
+                  <div class="app-card" data-action="nav" data-view="org">
+                    <div class="app-icon app-icon--cool"><svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7"><use href="#i-tree"/></svg></div>
+                    <div class="app-meta">
+                      <div class="app-name">组织架构</div>
+                      <div class="app-desc">部门树、成员关系与岗位</div>
+                      <div class="app-foot"><span class="badge badge--primary">站内</span><span>2 冲突</span></div>
+                    </div>
+                  </div>
+                  <div class="app-card" data-action="nav" data-view="rbac">
+                    <div class="app-icon app-icon--warm"><svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7"><use href="#i-shield"/></svg></div>
+                    <div class="app-meta">
+                      <div class="app-name">角色与权限</div>
+                      <div class="app-desc">角色、权限点与数据范围</div>
+                      <div class="app-foot"><span class="badge badge--primary">站内</span><span>5 个角色</span></div>
+                    </div>
+                  </div>
+                  <div class="app-card" data-action="nav" data-view="audit">
+                    <div class="app-icon app-icon--rose"><svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7"><use href="#i-receipt"/></svg></div>
+                    <div class="app-meta">
+                      <div class="app-name">审计日志</div>
+                      <div class="app-desc">全链路事件、链校验与归档</div>
+                      <div class="app-foot"><span class="badge badge--primary">站内</span><span>12,486 条</span></div>
+                    </div>
+                  </div>
+                  <div class="app-card" data-action="nav" data-view="files">
+                    <div class="app-icon app-icon--cool"><svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7"><use href="#i-folder"/></svg></div>
+                    <div class="app-meta">
+                      <div class="app-name">文件与任务</div>
+                      <div class="app-desc">对象存储、导入导出</div>
+                      <div class="app-foot"><span class="badge badge--primary">站内</span><span>2 运行中</span></div>
+                    </div>
+                  </div>
+                  <div class="app-card" data-action="toast" data-toast="第三方应用在新窗口打开">
+                    <div class="app-icon app-icon--warm">BI</div>
+                    <div class="app-meta">
+                      <div class="app-name">经营看板 <span class="badge badge--neutral">第三方</span></div>
+                      <div class="app-desc">外部 BI 系统，单点登录进入</div>
+                      <div class="app-foot"><span>最近 昨天</span><span>↗</span></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="card">
+                <div class="card-head"><h3>最近使用</h3><span class="small muted">按访问时间</span></div>
+                <div class="card-body tight">
+                  <div class="list">
+                    <div class="list-row">
+                      <div class="app-icon" style="width:32px;height:32px;font-size:13px">请</div>
+                      <div class="grow"><div class="title">请假审批</div><div class="sub">10 分钟前 · 审批了陈曦的申请</div></div>
+                      <button class="btn btn--ghost btn--sm" data-action="nav" data-view="leave">打开</button>
+                    </div>
+                    <div class="list-row">
+                      <div class="app-icon app-icon--rose" style="width:32px;height:32px;font-size:13px">审</div>
+                      <div class="grow"><div class="title">审计日志</div><div class="sub">今天 09:12 · 校验审计链</div></div>
+                      <button class="btn btn--ghost btn--sm" data-action="nav" data-view="audit">打开</button>
+                    </div>
+                    <div class="list-row">
+                      <div class="app-icon app-icon--cool" style="width:32px;height:32px;font-size:13px">组</div>
+                      <div class="grow"><div class="title">组织架构</div><div class="sub">昨天 17:40 · 调整了平台组负责人</div></div>
+                      <button class="btn btn--ghost btn--sm" data-action="nav" data-view="org">打开</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="stack">
+              <div class="card">
+                <div class="card-head"><h3>待我处理</h3><span class="badge badge--warn">3</span></div>
+                <div class="card-body tight">
+                  <div class="list">
+                    <div class="list-row">
+                      <span class="avatar">陈</span>
+                      <div class="grow">
+                        <div class="title">陈曦 · 年假 3 天</div>
+                        <div class="sub">12/01 – 12/03 · 2 小时前</div>
+                      </div>
+                      <button class="btn btn--sm btn--soft" data-action="open-leave" data-leave="1">审批</button>
+                    </div>
+                    <div class="list-row">
+                      <span class="avatar">周</span>
+                      <div class="grow">
+                        <div class="title">周敏 · 事假 1 天</div>
+                        <div class="sub">11/30 · 5 小时前</div>
+                      </div>
+                      <button class="btn btn--sm btn--soft" data-action="open-leave" data-leave="2">审批</button>
+                    </div>
+                    <div class="list-row">
+                      <span class="avatar">吴</span>
+                      <div class="grow">
+                        <div class="title">吴桐 · 调休 0.5 天</div>
+                        <div class="sub">11/29 · 昨天</div>
+                      </div>
+                      <button class="btn btn--sm btn--soft" data-action="open-leave" data-leave="3">审批</button>
+                    </div>
+                  </div>
+                </div>
+                <div class="card-foot"><button class="btn btn--ghost btn--sm" data-action="nav" data-view="leave">查看全部</button></div>
+              </div>
+
+              <div class="card">
+                <div class="card-head"><h3>安全与合规</h3></div>
+                <div class="card-body stack">
+                  <div class="row row--between">
+                    <div>
+                      <div class="small strong">审计链完整</div>
+                      <div class="small muted">最近校验 今天 09:12</div>
+                    </div>
+                    <span class="badge badge--ok">通过</span>
+                  </div>
+                  <div class="divider" style="margin:4px 0"></div>
+                  <div class="row row--between">
+                    <div>
+                      <div class="small strong">组织同步冲突</div>
+                      <div class="small muted">2 条待裁决 · 10:24 同步</div>
+                    </div>
+                    <button class="btn btn--sm" data-action="nav" data-view="org">处理</button>
+                  </div>
+                  <div class="divider" style="margin:4px 0"></div>
+                  <div class="row row--between">
+                    <div>
+                      <div class="small strong">限流</div>
+                      <div class="small muted">租户 600/min · 用户 120/min</div>
+                    </div>
+                    <span class="badge badge--ok">启用</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ═══ 我的待办 ═══ -->
+        

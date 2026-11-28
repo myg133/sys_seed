@@ -1,0 +1,149 @@
+<section class="view" data-view="rbac">
+          <div class="page-head">
+            <div>
+              <p class="eyebrow">组织与权限</p>
+              <h1>角色与权限</h1>
+              <p class="page-sub">权限点由 manifest 声明、迁移落库、启动时双向对账；前端与后端读同一份注册表。</p>
+            </div>
+            <div class="page-actions">
+              <button class="btn" data-action="toast" data-toast="已导出权限矩阵（CSV）">
+                <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-download"/></svg>导出矩阵
+              </button>
+              <button class="btn btn--primary" data-action="toast" data-toast="新建角色（原型）">
+                <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><use href="#i-plus"/></svg>新建角色
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid--roles">
+            <div class="card">
+              <div class="card-head"><h3>角色</h3><span class="small muted">5 个</span></div>
+              <div class="card-body tight">
+                <ul class="list" id="role-list">
+                  <li class="list-row" data-role="tenant-admin" style="cursor:pointer;padding:11px 10px;border-radius:10px" >
+                    <div class="grow"><div class="title strong">租户管理员 <span class="badge badge--primary">内置</span></div><div class="sub">8 人 · 全部业务权限</div></div>
+                  </li>
+                  <li class="list-row is-active" data-role="approver" style="cursor:pointer;padding:11px 10px;border-radius:10px;background:var(--primary-soft)">
+                    <div class="grow"><div class="title strong">审批人</div><div class="sub">23 人 · 请假审批</div></div>
+                  </li>
+                  <li class="list-row" data-role="employee" style="cursor:pointer;padding:11px 10px;border-radius:10px">
+                    <div class="grow"><div class="title strong">普通员工</div><div class="sub">126 人 · 自助服务</div></div>
+                  </li>
+                  <li class="list-row" data-role="auditor" style="cursor:pointer;padding:11px 10px;border-radius:10px">
+                    <div class="grow"><div class="title strong">审计员</div><div class="sub">3 人 · 只读审计</div></div>
+                  </li>
+                  <li class="list-row" data-role="custom" style="cursor:pointer;padding:11px 10px;border-radius:10px">
+                    <div class="grow"><div class="title strong">项目观察员</div><div class="sub">6 人 · 自定义</div></div>
+                  </li>
+                </ul>
+              </div>
+            </div>
+
+            <div class="stack">
+              <div class="card">
+                <div class="card-head">
+                  <div>
+                    <h3 id="role-title">审批人</h3>
+                    <div class="small muted" id="role-sub">23 名成员 · 数据范围：本部门及下级</div>
+                  </div>
+                  <div class="row" style="gap:6px">
+                    <button class="btn btn--sm" data-action="toast" data-toast="角色名称与描述已进入编辑态">重命名</button>
+                    <button class="btn btn--sm btn--danger" data-action="confirm-delete-role">删除</button>
+                  </div>
+                </div>
+                <div class="card-body" style="padding-top:0">
+                  <div class="tabs" id="role-tabs">
+                    <button class="is-active" data-role-tab="perm">权限点</button>
+                    <button data-role-tab="members">成员</button>
+                    <button data-role-tab="inherit">继承</button>
+                  </div>
+
+                  <div class="tab-panel is-active" data-role-panel="perm">
+                    <div class="row" style="justify-content:space-between;margin-bottom:10px">
+                      <span class="small muted">勾选即生效于该角色的全部成员（保存后刷新判定缓存）</span>
+                      <label class="checkbox"><input type="checkbox" data-perm-all /> 全选/清空</label>
+                    </div>
+                    <div class="table-wrap">
+                      <table class="matrix" id="perm-matrix">
+                        <thead><tr><th>权限点</th><th>查看</th><th>新建</th><th>编辑</th><th>删除</th><th>审批</th></tr></thead>
+                        <tbody>
+                          <tr class="module-row"><td colspan="6">请假 · leave</td></tr>
+                          <tr><td>请假单</td><td><input type="checkbox" checked data-perm="leave:request:read"></td><td><input type="checkbox" data-perm="leave:request:write"></td><td><input type="checkbox" data-perm="leave:request:write"></td><td><input type="checkbox"></td><td><input type="checkbox" checked data-perm="leave:request:approve"></td></tr>
+                          <tr class="module-row"><td colspan="6">组织 · org</td></tr>
+                          <tr><td>组织架构</td><td><input type="checkbox" checked data-perm="org:org-node:read"></td><td><input type="checkbox"></td><td><input type="checkbox"></td><td><input type="checkbox"></td><td><input type="checkbox"></td></tr>
+                          <tr><td>组织成员</td><td><input type="checkbox" checked data-perm="org:user-org:read"></td><td><input type="checkbox"></td><td><input type="checkbox"></td><td><input type="checkbox"></td><td><input type="checkbox"></td></tr>
+                          <tr><td>同步冲突</td><td><input type="checkbox"></td><td><input type="checkbox"></td><td><input type="checkbox"></td><td><input type="checkbox"></td><td><input type="checkbox"></td></tr>
+                          <tr class="module-row"><td colspan="6">审计 · audit</td></tr>
+                          <tr><td>审计日志</td><td><input type="checkbox" checked data-perm="audit:events:read"></td><td><input type="checkbox"></td><td><input type="checkbox"></td><td><input type="checkbox"></td><td><input type="checkbox"></td></tr>
+                          <tr><td>链校验 / 归档</td><td><input type="checkbox"></td><td><input type="checkbox"></td><td><input type="checkbox"></td><td><input type="checkbox"></td><td><input type="checkbox" class="revoked" disabled></td></tr>
+                          <tr class="module-row"><td colspan="6">应用 · app</td></tr>
+                          <tr><td>应用注册表</td><td><input type="checkbox" checked data-perm="app:registry:read"></td><td><input type="checkbox"></td><td><input type="checkbox"></td><td><input type="checkbox"></td><td><input type="checkbox"></td></tr>
+                        </tbody>
+                      </table>
+                    </div>
+
+                    <div class="divider"></div>
+                    <div class="grid grid--2" style="gap:14px">
+                      <div class="field" style="margin-bottom:0">
+                        <label class="field-label">数据范围</label>
+                        <select class="select">
+                          <option>本部门及下级（默认）</option>
+                          <option>仅本人</option>
+                          <option>本部门</option>
+                          <option>全租户</option>
+                        </select>
+                        <span class="field-hint">越权访问返回 404，不泄露资源是否存在。</span>
+                      </div>
+                      <div class="field" style="margin-bottom:0">
+                        <label class="field-label">条件权限</label>
+                        <div class="input" style="display:flex;align-items:center;background:var(--surface-2)">
+                          <span class="mono">$record.amount &lt;= 10000</span>
+                        </div>
+                        <span class="field-hint">示例：金额超过 1 万需二级审批。</span>
+                      </div>
+                    </div>
+
+                    <div class="save-bar is-dirty" style="position:static;margin-top:16px;opacity:1;transform:none;pointer-events:auto">
+                      <span class="grow">权限矩阵有 <strong>4</strong> 项未保存改动</span>
+                      <button class="btn btn--sm">放弃</button>
+                      <button class="btn btn--sm btn--primary" data-action="toast" data-toast="权限已保存，判定缓存将在下个请求生效">保存</button>
+                    </div>
+                  </div>
+
+                  <div class="tab-panel" data-role-panel="members">
+                    <div class="table-wrap">
+                      <table class="table">
+                        <thead><tr><th>成员</th><th>部门</th><th>加入时间</th><th style="text-align:right">操作</th></tr></thead>
+                        <tbody>
+                          <tr><td><div class="person"><span class="avatar">林</span><span>林知远</span></div></td><td>平台组</td><td class="muted">2026-03-01</td><td><div class="ops"><button class="btn btn--sm btn--ghost">移除</button></div></td></tr>
+                          <tr><td><div class="person"><span class="avatar">陈</span><span>陈曦</span></div></td><td>平台组</td><td class="muted">2026-04-12</td><td><div class="ops"><button class="btn btn--sm btn--ghost">移除</button></div></td></tr>
+                          <tr><td><div class="person"><span class="avatar">周</span><span>周敏</span></div></td><td>设计组</td><td class="muted">2026-05-08</td><td><div class="ops"><button class="btn btn--sm btn--ghost">移除</button></div></td></tr>
+                        </tbody>
+                      </table>
+                    </div>
+                    <button class="btn btn--sm" style="margin-top:12px" data-action="toast" data-toast="绑定成员需先有用户目录端点（缺口）">绑定成员</button>
+                  </div>
+
+                  <div class="tab-panel" data-role-panel="inherit">
+                    <div class="row row--between" style="padding:12px;border:1px solid var(--line);border-radius:10px">
+                      <div><div class="strong">继承自：普通员工</div><div class="small muted">基础自助权限，不可撤销</div></div>
+                      <span class="badge badge--neutral">只读</span>
+                    </div>
+                    <p class="small muted" style="margin-top:12px">角色可多层继承；权限为并集，冲突时以显式授予为准。</p>
+                  </div>
+                </div>
+              </div>
+
+              <div class="card">
+                <div class="card-head"><h3>字段级权限示例</h3><span class="badge badge--info">sandbox:demo:secret</span></div>
+                <div class="card-body small muted">
+                  没有该权限点时，示例条目的“内部备注”字段在表格与表单中都不渲染（不是置灰）。
+                  后端的 <span class="mono">SchemaProjector::project</span> 与前端过滤同口径。
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ═══ 应用注册表 ═══ -->
+        

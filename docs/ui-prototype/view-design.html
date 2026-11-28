@@ -1,0 +1,297 @@
+<section class="view" data-view="design">
+          <div class="page-head">
+            <div>
+              <p class="eyebrow">设计系统</p>
+              <h1>设计规范</h1>
+              <p class="page-sub">令牌、组件与三态；所有颜色只通过 CSS 变量消费，品牌主色运行期覆盖。</p>
+            </div>
+            <div class="page-actions">
+              <button class="btn" data-action="cycle-theme">切换主题查看暗色</button>
+            </div>
+          </div>
+
+          <div class="card section">
+            <div class="card-head"><h3>色彩</h3><span class="small muted">正文对比度亮色 11.8:1 · 暗色 12.4:1</span></div>
+            <div class="card-body">
+              <div class="grid grid--4" style="gap:10px">
+                <div><div style="height:46px;border-radius:10px;background:var(--primary)"></div><div class="small" style="margin-top:5px">主色 <span class="mono muted">--primary</span></div></div>
+                <div><div style="height:46px;border-radius:10px;background:var(--primary-soft);border:1px solid var(--line)"></div><div class="small" style="margin-top:5px">主色浅底 <span class="mono muted">--primary-soft</span></div></div>
+                <div><div style="height:46px;border-radius:10px;background:var(--ok)"></div><div class="small" style="margin-top:5px">成功 <span class="mono muted">--ok</span></div></div>
+                <div><div style="height:46px;border-radius:10px;background:var(--warn)"></div><div class="small" style="margin-top:5px">警告 <span class="mono muted">--warn</span></div></div>
+                <div><div style="height:46px;border-radius:10px;background:var(--danger)"></div><div class="small" style="margin-top:5px">危险 <span class="mono muted">--danger</span></div></div>
+                <div><div style="height:46px;border-radius:10px;background:var(--info)"></div><div class="small" style="margin-top:5px">信息 <span class="mono muted">--info</span></div></div>
+                <div><div style="height:46px;border-radius:10px;background:var(--surface);border:1px solid var(--line)"></div><div class="small" style="margin-top:5px">卡片 <span class="mono muted">--surface</span></div></div>
+                <div><div style="height:46px;border-radius:10px;background:var(--bg);border:1px solid var(--line)"></div><div class="small" style="margin-top:5px">页面底 <span class="mono muted">--bg</span></div></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid grid--2">
+            <div class="card">
+              <div class="card-head"><h3>字级</h3></div>
+              <div class="card-body stack">
+                <div><div class="eyebrow">EYEBROW · 12px</div><div style="font-size:25px;font-weight:600">页面标题 25px</div><div style="font-size:18px;font-weight:600">抽屉标题 18px</div><div style="font-size:15px;font-weight:500">区块标题 15px</div><div>正文 15px / 1.65 —— 长文阅读的舒适区。</div><div class="small muted">辅助文字 12.5px · 表格 13.5px</div></div>
+                <div class="divider"></div>
+                <div class="row wrap" style="gap:6px">
+                  <span class="badge badge--ok">已通过</span>
+                  <span class="badge badge--warn">待审批</span>
+                  <span class="badge badge--danger">已驳回</span>
+                  <span class="badge badge--info">进行中</span>
+                  <span class="badge badge--neutral">草稿</span>
+                  <span class="badge badge--primary">站内</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head"><h3>按钮与控件</h3></div>
+              <div class="card-body stack">
+                <div class="row wrap">
+                  <button class="btn btn--primary">主操作</button>
+                  <button class="btn">次操作</button>
+                  <button class="btn btn--soft">轻量</button>
+                  <button class="btn btn--ghost">幽灵</button>
+                  <button class="btn btn--danger">危险</button>
+                  <button class="btn" disabled>禁用</button>
+                </div>
+                <div class="field" style="margin:0">
+                  <label class="field-label">输入框 <span class="req">*</span></label>
+                  <input class="input" placeholder="聚焦时主色描边 + 3px 柔光环" />
+                </div>
+                <div class="row wrap"><div class="switch is-on" data-action="toggle-switch" role="switch" aria-checked="true" tabindex="0"></div><span class="small muted">开关</span><label class="checkbox"><input type="checkbox" checked /> 复选</label></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card section" style="margin-top:16px">
+            <div class="card-head"><h3>三态</h3><span class="small muted">空 · 错 · 加载</span></div>
+            <div class="card-body">
+              <div class="grid grid--3">
+                <div class="empty" style="border:1px dashed var(--line-strong);border-radius:12px">
+                  <div class="empty-icon"><svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7"><use href="#i-inbox"/></svg></div>
+                  <h3>还没有请假单</h3>
+                  <p>提交第一张请假单后，审批进度会显示在这里。</p>
+                  <button class="btn btn--sm btn--primary" data-action="new-leave">新建请假</button>
+                </div>
+                <div class="stack" style="gap:10px">
+                  <div class="error-box">
+                    <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" style="color:var(--danger);flex:0 0 auto"><use href="#i-alert"/></svg>
+                    <div class="grow">
+                      <div><strong>权限不足</strong></div>
+                      <div class="small muted">当前角色缺少 leave:request:approve。</div>
+                      <div class="code">INSUFFICIENT_PERMISSION</div>
+                      <div class="trace">trace_id: 01H8X7K2M9Q4R6T8V0W2Y4Z6A1</div>
+                      <button class="btn btn--sm" style="margin-top:8px" data-action="toast" data-toast="已重新请求（原型）">重试</button>
+                    </div>
+                  </div>
+                  <div class="small muted">错误体统一按 code + params 渲染中文，detail 不直接展示。</div>
+                </div>
+                <div class="stack" style="gap:12px">
+                  <div class="skeleton" style="width:60%"></div>
+                  <div class="skeleton" style="width:92%"></div>
+                  <div class="skeleton" style="width:78%"></div>
+                  <div class="skeleton" style="width:86%;height:48px"></div>
+                  <div class="small muted">列表首屏用骨架，切换视图不整页闪烁。</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head"><h3>响应式断点</h3></div>
+            <div class="card-body">
+              <div class="kv" style="grid-template-columns:150px 1fr">
+                <dt>≥ 1280px</dt><dd>侧栏 248px + 内容区；表格 7–9 列；抽屉 480px</dd>
+                <dt>1024–1279px</dt><dd>侧栏折叠为 76px 图标栏；卡片改两列</dd>
+                <dt>768–1023px</dt><dd>侧栏变抽屉；双栏页面上下堆叠</dd>
+                <dt>&lt; 768px</dt><dd>底部 Tab；表格转卡片；抽屉全屏；操作进“更多”</dd>
+              </div>
+              <div class="divider"></div>
+              <div class="small muted">触控目标 ≥ 44×44px；移动端输入框 16px 防缩放；底部安全区用 <span class="mono">env(safe-area-inset-bottom)</span>。</div>
+            </div>
+          </div>
+        </section>
+
+      </div>
+    </main>
+
+    <!-- ── 移动端底部 Tab ─────────────────────────────────── -->
+    <nav class="tabbar" aria-label="快捷导航">
+      <button class="is-active" data-action="nav" data-view="workbench">
+        <svg fill="none" stroke="currentColor" stroke-width="1.7"><use href="#i-grid"/></svg><span>工作台</span>
+      </button>
+      <button data-action="nav" data-view="inbox">
+        <svg fill="none" stroke="currentColor" stroke-width="1.7"><use href="#i-inbox"/></svg><span>待办</span>
+        <span class="badge-dot nav-count">3</span>
+      </button>
+      <button data-action="nav" data-view="apps">
+        <svg fill="none" stroke="currentColor" stroke-width="1.7"><use href="#i-apps"/></svg><span>应用</span>
+      </button>
+      <button data-action="nav" data-view="account">
+        <svg fill="none" stroke="currentColor" stroke-width="1.7"><use href="#i-user"/></svg><span>我的</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- ── 浮层 ─────────────────────────────────────────────── -->
+  <div class="scrim" id="scrim" data-action="close-overlays"></div>
+
+  <aside class="drawer" id="drawer" aria-hidden="true" aria-label="详情">
+    <div class="drawer-head">
+      <div class="grow">
+        <div class="row" style="gap:8px;margin-bottom:4px">
+          <span class="badge badge--warn" id="drawer-badge">待审批</span>
+          <span class="small muted" id="drawer-id">LV-2026-0142</span>
+        </div>
+        <h2 id="drawer-title">陈曦 · 年假 3 天</h2>
+        <div class="small muted" id="drawer-sub">提交于今天 09:40 · 审批 SLA 剩余 4 小时</div>
+      </div>
+      <button class="icon-btn" data-action="close-overlays" aria-label="关闭">
+        <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-close"/></svg>
+      </button>
+    </div>
+    <div class="drawer-body">
+      <dl class="kv" style="margin-bottom:18px">
+        <dt>申请人</dt><dd><div class="person"><span class="avatar" style="width:24px;height:24px;font-size:10px">陈</span>陈曦 · 平台组</div></dd>
+        <dt>请假类型</dt><dd>年假</dd>
+        <dt>请假区间</dt><dd id="drawer-range">2026-12-01 → 2026-12-03</dd>
+        <dt>天数</dt><dd id="drawer-days">3.0 天</dd>
+        <dt>事由</dt><dd id="drawer-reason">回老家，已与周敏完成值班交接。</dd>
+        <dt>直属上级</dt><dd>林知远</dd>
+      </dl>
+
+      <div class="small muted" style="margin-bottom:10px">流转记录</div>
+      <div class="timeline" id="drawer-timeline">
+        <div class="timeline-item">
+          <span class="timeline-dot is-done"></span>
+          <div><div class="timeline-title">创建草稿</div><div class="timeline-sub">陈曦 · 今天 09:38</div></div>
+        </div>
+        <div class="timeline-item">
+          <span class="timeline-dot is-done"></span>
+          <div><div class="timeline-title">提交审批</div><div class="timeline-sub">陈曦 · 今天 09:40</div></div>
+        </div>
+        <div class="timeline-item">
+          <span class="timeline-dot is-current"></span>
+          <div><div class="timeline-title">等待林知远处理</div><div class="timeline-sub">SLA 剩余 4 小时</div></div>
+        </div>
+      </div>
+
+      <div class="divider"></div>
+      <div class="field">
+        <label class="field-label">审批备注（可选）</label>
+        <textarea class="textarea" placeholder="驳回时请说明原因，会随通知发给申请人"></textarea>
+        <span class="field-hint">备注会写入审计事件，可用于后续追溯。</span>
+      </div>
+      <div class="row wrap small muted" style="gap:12px">
+        <span>相关审计 <a href="#" data-action="nav" data-view="audit">3 条</a></span>
+        <span>trace <span class="mono">01H8X…91c0</span></span>
+      </div>
+    </div>
+    <div class="drawer-foot">
+      <button class="btn" data-action="close-overlays">取消</button>
+      <button class="btn btn--danger" data-action="decide-reject">驳回</button>
+      <button class="btn btn--primary" data-action="decide-approve">通过并通知</button>
+    </div>
+  </aside>
+
+  <!-- 新建请假 -->
+  <div class="modal" id="leave-modal" role="dialog" aria-modal="true" aria-labelledby="leave-modal-title">
+    <div class="modal-head">
+      <div>
+        <h2 id="leave-modal-title">新建请假</h2>
+        <div class="sub">提交后进入待审批；草稿可稍后补全。</div>
+      </div>
+      <button class="icon-btn" data-action="close-overlays" aria-label="关闭">
+        <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-close"/></svg>
+      </button>
+    </div>
+    <div class="modal-body">
+      <div class="field">
+        <label class="field-label">请假类型 <span class="req">*</span></label>
+        <select class="select" id="leave-type"><option>年假</option><option>事假</option><option>调休</option><option>病假</option></select>
+      </div>
+      <div class="grid grid--2" style="gap:12px">
+        <div class="field">
+          <label class="field-label">开始日期 <span class="req">*</span></label>
+          <input class="input" type="date" id="leave-start" />
+        </div>
+        <div class="field">
+          <label class="field-label">结束日期 <span class="req">*</span></label>
+          <input class="input" type="date" id="leave-end" />
+        </div>
+      </div>
+      <div class="row row--between" style="margin:-4px 0 14px">
+        <span class="small muted">按工作日计算，自动扣除法定节假日</span>
+        <span class="small"><strong id="leave-days">0</strong> 天</span>
+      </div>
+      <div class="field">
+        <label class="field-label">事由 <span class="req">*</span></label>
+        <textarea class="textarea" id="leave-reason" placeholder="请简要说明，并注明工作交接安排"></textarea>
+        <span class="field-error" id="leave-error" hidden>
+          <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9"><use href="#i-alert"/></svg>
+          <span></span>
+        </span>
+      </div>
+      <div class="field" style="margin-bottom:0">
+        <label class="field-label">抄送</label>
+        <input class="input" placeholder="可选：@ 同事或输入邮箱" />
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn--ghost" data-action="save-draft">存为草稿</button>
+      <div class="grow"></div>
+      <button class="btn" data-action="close-overlays">取消</button>
+      <button class="btn btn--primary" data-action="submit-leave">提交审批</button>
+    </div>
+  </div>
+
+  <!-- 通用确认框 -->
+  <div class="modal" id="confirm-modal" role="dialog" aria-modal="true" aria-labelledby="confirm-title" style="width:min(440px,calc(100vw - 32px))">
+    <div class="modal-head">
+      <div>
+        <h2 id="confirm-title">确认操作</h2>
+        <div class="sub" id="confirm-sub">此操作不可撤销。</div>
+      </div>
+      <button class="icon-btn" data-action="close-overlays" aria-label="关闭">
+        <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-close"/></svg>
+      </button>
+    </div>
+    <div class="modal-body">
+      <div class="error-box" id="confirm-warn">
+        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" style="color:var(--danger);flex:0 0 auto"><use href="#i-alert"/></svg>
+        <div class="grow" id="confirm-text">请确认是否继续。</div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" data-action="close-overlays">取消</button>
+      <button class="btn btn--danger" data-action="confirm-yes" id="confirm-yes">确认</button>
+    </div>
+  </div>
+
+  <!-- 命令面板 -->
+  <div class="cmdk" id="cmdk" role="dialog" aria-modal="true" aria-label="命令面板">
+    <div class="cmdk-input">
+      <svg width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-search"/></svg>
+      <input id="cmdk-input" placeholder="输入页面、应用或动作…" autocomplete="off" />
+      <span class="kbd">ESC</span>
+    </div>
+    <div class="cmdk-list" id="cmdk-list">
+      <div class="cmdk-group">页面</div>
+      <div class="cmdk-item" data-cmdk-go="workbench"><svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7"><use href="#i-grid"/></svg>工作台<span class="kbd">G W</span></div>
+      <div class="cmdk-item" data-cmdk-go="leave"><svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7"><use href="#i-calendar"/></svg>请假审批<span class="kbd">G L</span></div>
+      <div class="cmdk-item" data-cmdk-go="org"><svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7"><use href="#i-tree"/></svg>组织架构</div>
+      <div class="cmdk-item" data-cmdk-go="rbac"><svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7"><use href="#i-shield"/></svg>角色与权限</div>
+      <div class="cmdk-item" data-cmdk-go="audit"><svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7"><use href="#i-receipt"/></svg>审计日志</div>
+      <div class="cmdk-item" data-cmdk-go="config"><svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7"><use href="#i-sliders"/></svg>系统配置</div>
+      <div class="cmdk-group">动作</div>
+      <div class="cmdk-item" data-cmdk-action="new-leave"><svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-plus"/></svg>新建请假</div>
+      <div class="cmdk-item" data-cmdk-action="verify-audit"><svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-shield"/></svg>校验审计链</div>
+      <div class="cmdk-item" data-cmdk-action="cycle-theme"><svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-sun"/></svg>切换主题</div>
+    </div>
+  </div>
+
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,135 @@
+<section class="view" data-view="leave">
+          <div class="page-head">
+            <div>
+              <p class="eyebrow">业务 · 审批</p>
+              <h1>请假审批</h1>
+              <p class="page-sub">共 12 张单，3 张待你审批。状态流转：草稿 → 待审批 → 已通过 / 已驳回。</p>
+            </div>
+            <div class="page-actions">
+              <button class="btn" data-action="toast" data-toast="已导出当前筛选结果为 CSV">
+                <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-download"/></svg>导出
+              </button>
+              <button class="btn btn--primary" data-action="new-leave">
+                <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><use href="#i-plus"/></svg>新建请假
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid--3 section">
+            <div class="stat is-accent"><span class="stat-label">待我审批</span><span class="stat-value">3</span><span class="stat-note">其中 1 张即将超时</span></div>
+            <div class="stat"><span class="stat-label">我发起的</span><span class="stat-value">6</span><span class="stat-note">2 张草稿待提交</span></div>
+            <div class="stat"><span class="stat-label">本月已通过</span><span class="stat-value">12</span><span class="stat-note">合计 18.5 天</span></div>
+          </div>
+
+          <div class="card">
+            <div class="toolbar">
+              <div class="seg" id="leave-seg">
+                <button class="is-active" data-leave-tab="pending">待我审批 <span class="count">3</span></button>
+                <button data-leave-tab="mine">我发起的 <span class="count">6</span></button>
+                <button data-leave-tab="all">全部 <span class="count">12</span></button>
+              </div>
+              <div class="grow"></div>
+              <div class="toolbar-search">
+                <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-search"/></svg>
+                <input type="search" placeholder="搜索申请人或事由" id="leave-search" />
+              </div>
+            </div>
+            <div class="toolbar" style="padding-top:11px;padding-bottom:11px">
+              <div class="chips" id="leave-chips">
+                <button class="chip is-active" data-status="all">全部状态</button>
+                <button class="chip" data-status="pending">待审批</button>
+                <button class="chip" data-status="approved">已通过</button>
+                <button class="chip" data-status="rejected">已驳回</button>
+                <button class="chip" data-status="draft">草稿</button>
+              </div>
+              <div class="grow"></div>
+              <span class="small muted">最近 30 天</span>
+            </div>
+
+            <div class="table-wrap">
+              <table class="table table--stack" id="leave-table">
+                <thead>
+                  <tr>
+                    <th>申请人</th><th>事由</th><th>请假区间</th><th style="text-align:right">天数</th>
+                    <th>状态</th><th>提交时间</th><th style="text-align:right">操作</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr class="is-clickable" data-action="open-leave" data-leave="1" data-status="pending" data-name="陈曦">
+                    <td data-label="申请人"><div class="person"><span class="avatar">陈</span><div><div class="strong">陈曦</div><div class="cell-sub">研发中心 · 平台组</div></div></div></td>
+                    <td data-label="事由">年假 · 回老家</td>
+                    <td data-label="区间" class="nowrap">12-01 → 12-03</td>
+                    <td data-label="天数" class="num">3.0</td>
+                    <td data-label="状态"><span class="badge badge--warn">待审批</span></td>
+                    <td data-label="提交时间" class="nowrap muted">今天 09:40</td>
+                    <td data-label="操作"><div class="ops"><button class="btn btn--sm btn--primary" data-action="quick-approve" data-leave="1">通过</button><button class="btn btn--sm" data-action="open-leave" data-leave="1">详情</button></div></td>
+                  </tr>
+                  <tr class="is-clickable" data-action="open-leave" data-leave="2" data-status="pending" data-name="周敏">
+                    <td data-label="申请人"><div class="person"><span class="avatar">周</span><div><div class="strong">周敏</div><div class="cell-sub">产品中心 · 设计组</div></div></div></td>
+                    <td data-label="事由">事假 · 房屋交接</td>
+                    <td data-label="区间" class="nowrap">11-30</td>
+                    <td data-label="天数" class="num">1.0</td>
+                    <td data-label="状态"><span class="badge badge--warn">待审批</span></td>
+                    <td data-label="提交时间" class="nowrap muted">今天 08:15</td>
+                    <td data-label="操作"><div class="ops"><button class="btn btn--sm btn--primary" data-action="quick-approve" data-leave="2">通过</button><button class="btn btn--sm" data-action="open-leave" data-leave="2">详情</button></div></td>
+                  </tr>
+                  <tr class="is-clickable" data-action="open-leave" data-leave="3" data-status="pending" data-name="吴桐">
+                    <td data-label="申请人"><div class="person"><span class="avatar">吴</span><div><div class="strong">吴桐</div><div class="cell-sub">研发中心 · 业务组</div></div></div></td>
+                    <td data-label="事由">调休 · 周末加班</td>
+                    <td data-label="区间" class="nowrap">11-29 下午</td>
+                    <td data-label="天数" class="num">0.5</td>
+                    <td data-label="状态"><span class="badge badge--warn">待审批</span></td>
+                    <td data-label="提交时间" class="nowrap muted">昨天 18:22</td>
+                    <td data-label="操作"><div class="ops"><button class="btn btn--sm btn--primary" data-action="quick-approve" data-leave="3">通过</button><button class="btn btn--sm" data-action="open-leave" data-leave="3">详情</button></div></td>
+                  </tr>
+                  <tr class="is-clickable" data-status="approved" data-name="林知远">
+                    <td data-label="申请人"><div class="person"><span class="avatar">林</span><div><div class="strong">林知远（我）</div><div class="cell-sub">研发中心 · 平台组</div></div></div></td>
+                    <td data-label="事由">年假 · 家庭出行</td>
+                    <td data-label="区间" class="nowrap">11-20 → 11-21</td>
+                    <td data-label="天数" class="num">2.0</td>
+                    <td data-label="状态"><span class="badge badge--ok">已通过</span></td>
+                    <td data-label="提交时间" class="nowrap muted">11-18 14:02</td>
+                    <td data-label="操作"><div class="ops"><button class="btn btn--sm btn--ghost" data-action="open-leave" data-leave="4">详情</button></div></td>
+                  </tr>
+                  <tr class="is-clickable" data-status="rejected" data-name="赵一">
+                    <td data-label="申请人"><div class="person"><span class="avatar">赵</span><div><div class="strong">赵一</div><div class="cell-sub">职能中心 · 财务组</div></div></div></td>
+                    <td data-label="事由">事假 · 个人事务</td>
+                    <td data-label="区间" class="nowrap">11-26</td>
+                    <td data-label="天数" class="num">1.0</td>
+                    <td data-label="状态"><span class="badge badge--danger">已驳回</span></td>
+                    <td data-label="提交时间" class="nowrap muted">11-24 16:30</td>
+                    <td data-label="操作"><div class="ops"><button class="btn btn--sm btn--ghost" data-action="open-leave" data-leave="5">详情</button></div></td>
+                  </tr>
+                  <tr class="is-clickable" data-status="draft" data-name="林知远">
+                    <td data-label="申请人"><div class="person"><span class="avatar">林</span><div><div class="strong">林知远（我）</div><div class="cell-sub">研发中心 · 平台组</div></div></div></td>
+                    <td data-label="事由">年假 · 待补充</td>
+                    <td data-label="区间" class="nowrap">12-24 → 12-26</td>
+                    <td data-label="天数" class="num">3.0</td>
+                    <td data-label="状态"><span class="badge badge--neutral">草稿</span></td>
+                    <td data-label="提交时间" class="nowrap muted">11-25 10:11</td>
+                    <td data-label="操作"><div class="ops"><button class="btn btn--sm" data-action="toast" data-toast="草稿已打开（原型）">继续编辑</button></div></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="table-pager">
+              <span>显示 6 条 · 共 12 条（游标分页，每页 20）</span>
+              <div class="row" style="gap:6px">
+                <button class="btn btn--sm btn--ghost" disabled>上一页</button>
+                <button class="btn btn--sm" data-action="toast" data-toast="已加载下一页（原型）">加载更多</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card" style="margin-top:16px">
+            <div class="card-head"><h3>审批口径提示</h3><span class="badge badge--info">权限驱动</span></div>
+            <div class="card-body small muted">
+              仅当角色包含 <span class="tag">leave:request:approve</span> 时，审批按钮才出现；
+              与你同部门或下级的单子才在“待我审批”中（数据范围由后端判定，越权返回 404 不泄露存在性）。
+            </div>
+          </div>
+        </section>
+
+        <!-- ═══ 沙箱（schema 驱动） ═══ -->
+        

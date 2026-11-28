@@ -1,0 +1,96 @@
+<section class="view" data-view="apps">
+          <div class="page-head">
+            <div>
+              <p class="eyebrow">平台治理</p>
+              <h1>应用注册表</h1>
+              <p class="page-sub">工作台展示全部已注册应用；导航只展示填写了入口地址的应用。</p>
+            </div>
+            <div class="page-actions">
+              <button class="btn" data-action="toast" data-toast="已刷新工作台缓存">刷新工作台</button>
+              <button class="btn btn--primary" data-action="toast" data-toast="注册应用（原型）">
+                <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><use href="#i-plus"/></svg>注册应用
+              </button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="toolbar">
+              <div class="seg"><button class="is-active">全部 <span class="count">7</span></button><button>站内</button><button>第三方</button></div>
+              <div class="grow"></div>
+              <div class="toolbar-search">
+                <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-search"/></svg>
+                <input type="search" placeholder="搜索应用名称" />
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="table table--stack">
+                <thead><tr><th>应用</th><th>类型</th><th>入口地址</th><th>可见范围</th><th>状态</th><th>最近访问</th><th style="text-align:right">操作</th></tr></thead>
+                <tbody>
+                  <tr data-status="all" data-name="请假审批">
+                    <td data-label="应用"><div class="person"><div class="app-icon" style="width:32px;height:32px"><svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-calendar"/></svg></div><div><div class="strong">请假审批</div><div class="cell-sub">leave</div></div></div></td>
+                    <td data-label="类型"><span class="badge badge--primary">站内</span></td>
+                    <td data-label="入口" class="mono">/leave</td><td data-label="可见范围">全部成员</td>
+                    <td data-label="状态"><span class="badge badge--ok">启用</span></td>
+                    <td data-label="最近访问" class="muted">10 分钟前</td>
+                    <td data-label="操作"><div class="ops"><button class="btn btn--sm btn--ghost" data-action="toast" data-toast="编辑应用（原型）">编辑</button></div></td>
+                  </tr>
+                  <tr data-status="all" data-name="组织架构">
+                    <td data-label="应用"><div class="person"><div class="app-icon app-icon--cool" style="width:32px;height:32px"><svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-tree"/></svg></div><div><div class="strong">组织架构</div><div class="cell-sub">org</div></div></div></td>
+                    <td data-label="类型"><span class="badge badge--primary">站内</span></td>
+                    <td data-label="入口" class="mono">/org</td><td data-label="可见范围">管理员</td>
+                    <td data-label="状态"><span class="badge badge--ok">启用</span></td>
+                    <td data-label="最近访问" class="muted">昨天</td>
+                    <td data-label="操作"><div class="ops"><button class="btn btn--sm btn--ghost" data-action="toast" data-toast="编辑应用（原型）">编辑</button></div></td>
+                  </tr>
+                  <tr data-status="all" data-name="经营看板">
+                    <td data-label="应用"><div class="person"><div class="app-icon app-icon--warm" style="width:32px;height:32px;font-size:11px">BI</div><div><div class="strong">经营看板</div><div class="cell-sub">bi-dashboard</div></div></div></td>
+                    <td data-label="类型"><span class="badge badge--neutral">第三方</span></td>
+                    <td data-label="入口" class="mono">https://bi.example.com</td><td data-label="可见范围">管理层</td>
+                    <td data-label="状态"><span class="badge badge--ok">启用</span></td>
+                    <td data-label="最近访问" class="muted">2 天前</td>
+                    <td data-label="操作"><div class="ops"><button class="btn btn--sm btn--ghost" data-action="toast" data-toast="编辑应用（原型）">编辑</button></div></td>
+                  </tr>
+                  <tr data-status="all" data-name="旧版门户">
+                    <td data-label="应用"><div class="person"><div class="app-icon" style="width:32px;height:32px;font-size:11px">旧</div><div><div class="strong">旧版门户</div><div class="cell-sub">legacy-portal</div></div></div></td>
+                    <td data-label="类型"><span class="badge badge--neutral">第三方</span></td>
+                    <td data-label="入口" class="muted">未填写</td><td data-label="可见范围">全部成员</td>
+                    <td data-label="状态"><span class="badge badge--warn">缺入口</span></td>
+                    <td data-label="最近访问" class="muted">—</td>
+                    <td data-label="操作"><div class="ops"><button class="btn btn--sm" data-action="toast" data-toast="请补充入口地址后再启用导航">补入口</button></div></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="table-pager"><span>4 条 · 共 7 条</span><button class="btn btn--sm">加载更多</button></div>
+          </div>
+
+          <div class="grid grid--2" style="margin-top:16px">
+            <div class="card">
+              <div class="card-head"><h3>工作台参数</h3><span class="badge badge--neutral">config</span></div>
+              <div class="card-body">
+                <div class="field">
+                  <label class="field-label">工作台最多展示应用数</label>
+                  <input class="input" type="number" value="12" />
+                  <span class="field-hint">对应 <span class="mono">app.workspace.maxApps</span>，每请求读取，改完即生效。</span>
+                </div>
+                <div class="field" style="margin-bottom:0">
+                  <label class="field-label">“最近使用”条数</label>
+                  <input class="input" type="number" value="6" />
+                  <span class="field-hint">对应 <span class="mono">app.recent.count</span>。</span>
+                </div>
+              </div>
+            </div>
+            <div class="card">
+              <div class="card-head"><h3>导航下发</h3></div>
+              <div class="card-body small muted">
+                导航由 <span class="mono">GET /api/apps/navigation</span> 合成 manifest 菜单与已注册应用；
+                第三方应用是整页跳转，不进 SPA 路由表。
+                <div class="divider"></div>
+                <div class="row row--between"><span>当前下发 8 项</span><button class="btn btn--sm btn--ghost" data-action="toast" data-toast="已复制导航 JSON">查看 JSON</button></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ═══ 审计日志 ═══ -->
+        

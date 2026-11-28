@@ -1,0 +1,117 @@
+<section class="view" data-view="config">
+          <div class="page-head">
+            <div>
+              <p class="eyebrow">开发者</p>
+              <h1>系统配置</h1>
+              <p class="page-sub">租户级配置与功能开关；改动在下个请求生效（带 epoch 缓存失效）。</p>
+            </div>
+            <div class="page-actions">
+              <span class="badge badge--neutral">角色：<span class="mono">config:entry:write</span></span>
+            </div>
+          </div>
+
+          <div class="grid grid--2">
+            <div class="card">
+              <div class="card-head"><h3>品牌</h3><span class="small muted">GET /api/config/branding</span></div>
+              <div class="card-body">
+                <div class="field">
+                  <label class="field-label">主色</label>
+                  <div class="swatch-row" id="swatches">
+                    <button class="swatch is-active" data-color="#3f7a6b" style="background:#3f7a6b" aria-label="雾松绿"></button>
+                    <button class="swatch" data-color="#4b6e8c" style="background:#4b6e8c" aria-label="远山蓝"></button>
+                    <button class="swatch" data-color="#8a6a4b" style="background:#8a6a4b" aria-label="胡桃棕"></button>
+                    <button class="swatch" data-color="#6b6f80" style="background:#6b6f80" aria-label="石墨灰"></button>
+                  </div>
+                  <span class="field-hint">只接受合法十六进制；非法或缺失时回落到中性色。</span>
+                </div>
+                <div class="field">
+                  <label class="field-label">系统名称</label>
+                  <input class="input" value="晴川科技 · 企业底座" />
+                </div>
+                <div class="field" style="margin-bottom:0">
+                  <label class="field-label">登录页预览</label>
+                  <div style="border:1px solid var(--line);border-radius:12px;padding:14px;background:var(--bg)">
+                    <div class="row" style="gap:10px">
+                      <div class="brand-mark" id="brand-preview">晴</div>
+                      <div><div class="strong" id="brand-preview-name">晴川科技 · 企业底座</div><div class="small muted">统一身份 · 组织 · 权限 · 审计</div></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head"><h3>功能开关</h3><span class="badge badge--neutral" id="config-change-badge">无变更</span></div>
+              <div class="card-body">
+                <div class="stack">
+                  <div class="row row--between" style="padding:8px 0">
+                    <div><div class="strong">请假审批模块</div><div class="small muted mono">module.leave.enabled</div></div>
+                    <div class="switch is-on" data-action="toggle-switch" data-dirty role="switch" aria-checked="true" tabindex="0"></div>
+                  </div>
+                  <div class="row row--between" style="padding:8px 0">
+                    <div><div class="strong">SCIM 自动同步</div><div class="small muted mono">org.scim.autoSync</div></div>
+                    <div class="switch is-on" data-action="toggle-switch" data-dirty role="switch" aria-checked="true" tabindex="0"></div>
+                  </div>
+                  <div class="row row--between" style="padding:8px 0">
+                    <div><div class="strong">OAuth 设备码</div><div class="small muted mono">oauth.deviceCode.enabled</div></div>
+                    <div class="switch" data-action="toggle-switch" data-dirty role="switch" aria-checked="false" tabindex="0"></div>
+                  </div>
+                  <div class="row row--between" style="padding:8px 0">
+                    <div><div class="strong">审计自动归档</div><div class="small muted mono">audit.archive.enabled</div></div>
+                    <div class="switch is-on" data-action="toggle-switch" data-dirty role="switch" aria-checked="true" tabindex="0"></div>
+                  </div>
+                </div>
+                <div class="divider"></div>
+                <div class="small muted">关闭模块后：菜单不再下发、接口返回 404；已产生的数据保留可查。</div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head"><h3>工作台与分页</h3></div>
+              <div class="card-body">
+                <div class="grid grid--2" style="gap:12px">
+                  <div class="field" style="margin-bottom:0"><label class="field-label">最近应用条数</label><input class="input" type="number" value="6" data-dirty /></div>
+                  <div class="field" style="margin-bottom:0"><label class="field-label">应用上限</label><input class="input" type="number" value="12" data-dirty /></div>
+                  <div class="field" style="margin-bottom:0"><label class="field-label">列表默认条数</label><input class="input" type="number" value="20" /></div>
+                  <div class="field" style="margin-bottom:0"><label class="field-label">列表上限</label><input class="input" type="number" value="200" disabled /></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head"><h3>限流</h3><span class="badge badge--ok">启用</span></div>
+              <div class="card-body">
+                <div class="grid grid--2" style="gap:12px">
+                  <div class="field" style="margin-bottom:0"><label class="field-label">租户 / 分钟</label><input class="input" type="number" value="600" /></div>
+                  <div class="field" style="margin-bottom:0"><label class="field-label">用户 / 分钟</label><input class="input" type="number" value="120" /></div>
+                  <div class="field" style="margin-bottom:0"><label class="field-label">单端点 / 分钟</label><input class="input" type="number" value="60" /></div>
+                  <div class="field" style="margin-bottom:0"><label class="field-label">窗口（秒）</label><input class="input" type="number" value="60" /></div>
+                </div>
+                <div class="error-box" style="margin-top:14px;background:var(--info-soft);border-color:color-mix(in srgb,var(--info) 26%,transparent)">
+                  <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" style="color:var(--info);flex:0 0 auto"><use href="#i-info"/></svg>
+                  <div class="small">配置读不到时限流 <strong>fail open</strong>（放行）而不是 500；就绪探针只在启用时检查限流存储。</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card" style="margin-top:16px">
+            <div class="card-head">
+              <h3>平台级参数</h3>
+              <span class="badge badge--warn">只读 · 需要 config:platform:read</span>
+            </div>
+            <div class="card-body small muted">
+              平台级配置（如 <span class="mono">theme.radius</span>、默认语言）由平台管理员维护，租户侧不可改。
+              当前角色有读权限但无写权限，因此控件为只读。
+            </div>
+          </div>
+
+          <div class="save-bar" id="config-save-bar">
+            <span class="grow"><strong>有未保存的改动</strong> · 保存后立即生效，无需重启</span>
+            <button class="btn btn--sm" data-action="discard-config">放弃</button>
+            <button class="btn btn--sm btn--primary" data-action="save-config">保存配置</button>
+          </div>
+        </section>
+
+        <!-- ═══ 账号与安全 ═══ -->
+        

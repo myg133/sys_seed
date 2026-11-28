@@ -1,0 +1,104 @@
+<section class="view" data-view="files">
+          <div class="page-head">
+            <div>
+              <p class="eyebrow">平台治理</p>
+              <h1>文件与任务</h1>
+              <p class="page-sub">对象存储支持分片上传与预签名下载；导入导出为异步任务，失败行可逐条查看。</p>
+            </div>
+            <div class="page-actions">
+              <button class="btn" data-action="toast" data-toast="已创建导出任务（原型）">
+                <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-download"/></svg>新建导出
+              </button>
+              <button class="btn btn--primary" data-action="toast" data-toast="请选择导入文件（原型）">
+                <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-upload"/></svg>新建导入
+              </button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-body" style="padding-bottom:0">
+              <div class="tabs" id="files-tabs">
+                <button class="is-active" data-files-tab="objects">文件 <span class="count">128</span></button>
+                <button data-files-tab="jobs">任务 <span class="count">2</span></button>
+              </div>
+            </div>
+
+            <div class="tab-panel is-active" data-files-panel="objects">
+              <div class="card-body" style="padding-bottom:0">
+                <div class="dropzone" data-action="toast" data-toast="已开始上传（原型）">
+                  <svg width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><use href="#i-upload"/></svg>
+                  <div><strong>拖拽文件到此处</strong>，或点击选择</div>
+                  <div class="small muted">单文件 ≤ 2 GB · 支持分片续传 · 上传后进入病毒扫描队列</div>
+                </div>
+              </div>
+              <div class="table-wrap" style="margin-top:16px">
+                <table class="table table--stack">
+                  <thead><tr><th>文件</th><th>大小</th><th>上传者</th><th>时间</th><th>状态</th><th style="text-align:right">操作</th></tr></thead>
+                  <tbody>
+                    <tr data-status="all" data-name="组织成员导入模板.xlsx">
+                      <td data-label="文件"><div class="strong">组织成员导入模板.xlsx</div><div class="cell-sub">imports/2026/11/</div></td>
+                      <td data-label="大小" class="num">24 KB</td><td data-label="上传者">林知远</td><td data-label="时间" class="muted">10:12</td>
+                      <td data-label="状态"><span class="badge badge--ok">就绪</span></td>
+                      <td data-label="操作"><div class="ops"><button class="btn btn--sm btn--ghost" data-action="toast" data-toast="已生成 5 分钟有效的下载链接">下载</button></div></td>
+                    </tr>
+                    <tr data-status="all" data-name="2026Q4-报销明细.xlsx">
+                      <td data-label="文件"><div class="strong">2026Q4-报销明细.xlsx</div><div class="cell-sub">finance/2026/q4/</div></td>
+                      <td data-label="大小" class="num">1.2 MB</td><td data-label="上传者">赵一</td><td data-label="时间" class="muted">昨天</td>
+                      <td data-label="状态"><span class="badge badge--ok">就绪</span></td>
+                      <td data-label="操作"><div class="ops"><button class="btn btn--sm btn--ghost" data-action="toast" data-toast="已生成 5 分钟有效的下载链接">下载</button></div></td>
+                    </tr>
+                    <tr data-status="all" data-name="合同扫描件-2026-011.pdf">
+                      <td data-label="文件"><div class="strong">合同扫描件-2026-011.pdf</div><div class="cell-sub">contracts/2026/</div></td>
+                      <td data-label="大小" class="num">8.4 MB</td><td data-label="上传者">周敏</td><td data-label="时间" class="muted">11-26</td>
+                      <td data-label="状态"><span class="badge badge--warn">扫描中</span></td>
+                      <td data-label="操作"><div class="ops"><span class="small muted">暂不可下载</span></div></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="table-pager"><span>3 条 · 共 128 条 · 已用 2.1 GB / 20 GB</span><button class="btn btn--sm">加载更多</button></div>
+            </div>
+
+            <div class="tab-panel" data-files-panel="jobs">
+              <div class="card-body">
+                <div class="stack">
+                  <div style="padding:14px;border:1px solid var(--line);border-radius:12px">
+                    <div class="row row--between" style="margin-bottom:8px">
+                      <div><div class="strong">成员批量导入</div><div class="small muted">2026-11-28 09:58 · 由林知远发起</div></div>
+                      <span class="badge badge--warn">3 行失败</span>
+                    </div>
+                    <div class="progress"><span style="width:100%"></span></div>
+                    <div class="row row--between" style="margin-top:8px">
+                      <span class="small muted">成功 117 · 失败 3 · 跳过 2</span>
+                      <button class="btn btn--sm" data-action="toast" data-toast="打开 3 条失败明细：邮箱重复（2）、部门不存在（1）">查看失败行</button>
+                    </div>
+                  </div>
+                  <div style="padding:14px;border:1px solid var(--line);border-radius:12px">
+                    <div class="row row--between" style="margin-bottom:8px">
+                      <div><div class="strong">审计日志导出（10 月）</div><div class="small muted">2026-11-28 10:20 · 由林知远发起</div></div>
+                      <span class="badge badge--info">进行中 64%</span>
+                    </div>
+                    <div class="progress"><span style="width:64%"></span></div>
+                    <div class="row row--between" style="margin-top:8px">
+                      <span class="small muted">预计剩余 1 分 20 秒</span>
+                      <button class="btn btn--sm btn--ghost" data-action="toast" data-toast="任务已取消（原型）">取消</button>
+                    </div>
+                  </div>
+                  <div style="padding:14px;border:1px solid var(--line);border-radius:12px">
+                    <div class="row row--between">
+                      <div><div class="strong">组织成员导入（昨日）</div><div class="small muted">2026-11-27 16:02 · 由沈岚发起</div></div>
+                      <span class="badge badge--ok">完成</span>
+                    </div>
+                    <div class="row row--between" style="margin-top:8px">
+                      <span class="small muted">成功 64 · 失败 0</span>
+                      <button class="btn btn--sm btn--ghost" data-action="toast" data-toast="导出结果已下载">下载结果</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ═══ OAuth 客户端 ═══ -->
+        

@@ -1,0 +1,105 @@
+<section class="view" data-view="account">
+          <div class="page-head">
+            <div>
+              <p class="eyebrow">个人</p>
+              <h1>账号与安全</h1>
+              <p class="page-sub">会话、第二因素与第三方授权都在这里收口。</p>
+            </div>
+            <div class="page-actions">
+              <button class="btn btn--danger" data-action="confirm-logout">退出全部会话</button>
+            </div>
+          </div>
+
+          <div class="grid grid--2">
+            <div class="card">
+              <div class="card-body row" style="gap:14px">
+                <span class="avatar" style="width:56px;height:56px;font-size:20px">林</span>
+                <div class="grow">
+                  <div style="font-size:18px;font-weight:600">林知远</div>
+                  <div class="small muted">lin.zhiyuan@qingchuan.com · QC-1001</div>
+                  <div class="row wrap" style="gap:6px;margin-top:8px">
+                    <span class="badge badge--primary">租户管理员</span>
+                    <span class="badge badge--neutral">平台负责人</span>
+                    <span class="badge badge--ok">MFA 已开启</span>
+                  </div>
+                </div>
+              </div>
+              <div class="card-foot"><button class="btn btn--sm" data-action="toast" data-toast="资料编辑（原型）">编辑资料</button></div>
+            </div>
+
+            <div class="card">
+              <div class="card-head"><h3>安全</h3></div>
+              <div class="card-body stack">
+                <div class="row row--between">
+                  <div><div class="strong">密码</div><div class="small muted">上次修改 2026-08-12</div></div>
+                  <button class="btn btn--sm" data-action="toast" data-toast="修改密码（原型）：需验证当前密码">修改</button>
+                </div>
+                <div class="divider" style="margin:2px 0"></div>
+                <div class="row row--between">
+                  <div><div class="strong">多因素认证</div><div class="small muted">TOTP · 已绑定 1 个验证器</div></div>
+                  <button class="btn btn--sm btn--danger" data-action="toast" data-toast="关闭 MFA 需二次验证（原型）">关闭</button>
+                </div>
+                <div class="divider" style="margin:2px 0"></div>
+                <div class="row row--between">
+                  <div><div class="strong">登录方式</div><div class="small muted">本地密码 + 企业 SSO（Okta）</div></div>
+                  <span class="badge badge--ok">正常</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid grid--2" style="margin-top:16px">
+            <div class="card">
+              <div class="card-head"><h3>活跃会话</h3><span class="small muted">3 个</span></div>
+              <div class="card-body tight">
+                <div class="list">
+                  <div class="list-row">
+                    <div class="grow"><div class="title">Chrome · macOS <span class="badge badge--primary">当前</span></div><div class="sub">10.8.4.12 · 上海 · 2 分钟前</div></div>
+                    <span class="small muted">—</span>
+                  </div>
+                  <div class="list-row">
+                    <div class="grow"><div class="title">Safari · iPhone</div><div class="sub">10.8.2.77 · 上海 · 3 小时前</div></div>
+                    <button class="btn btn--sm btn--ghost" data-action="toast" data-toast="会话已撤销">撤销</button>
+                  </div>
+                  <div class="list-row">
+                    <div class="grow"><div class="title">CLI 工具</div><div class="sub">10.8.4.31 · 杭州 · 昨天</div></div>
+                    <button class="btn btn--sm btn--ghost" data-action="toast" data-toast="会话已撤销">撤销</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head"><h3>我的授权</h3><span class="small muted">OAuth grants</span></div>
+              <div class="card-body tight">
+                <div class="list">
+                  <div class="list-row">
+                    <div class="app-icon" style="width:32px;height:32px;font-size:11px">BI</div>
+                    <div class="grow"><div class="title">经营看板</div><div class="sub">openid · profile · leave:read · 11-20 授权</div></div>
+                    <button class="btn btn--sm btn--danger" data-action="confirm-revoke">撤销</button>
+                  </div>
+                  <div class="list-row">
+                    <div class="app-icon app-icon--cool" style="width:32px;height:32px;font-size:11px">CLI</div>
+                    <div class="grow"><div class="title">CLI 工具</div><div class="sub">openid · audit:read · 10-08 授权</div></div>
+                    <button class="btn btn--sm btn--danger" data-action="confirm-revoke">撤销</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card" style="margin-top:16px">
+            <div class="card-head"><h3>偏好</h3></div>
+            <div class="card-body">
+              <div class="grid grid--3" style="gap:14px">
+                <div class="field" style="margin-bottom:0"><label class="field-label">界面语言</label><select class="select"><option>简体中文</option><option>English</option></select></div>
+                <div class="field" style="margin-bottom:0"><label class="field-label">时区</label><select class="select"><option>Asia/Shanghai (UTC+8)</option><option>UTC</option></select></div>
+                <div class="field" style="margin-bottom:0"><label class="field-label">主题</label><select class="select" id="theme-select"><option value="light">浅色（暖亚麻）</option><option value="dark">深色（暖夜）</option><option value="auto">跟随系统</option></select></div>
+              </div>
+              <div class="small muted" style="margin-top:10px">语言与时区只影响本机显示；已下发的模块菜单文案随租户语言，不随个人切换（已知 TD-049）。</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ═══ 设计规范 ═══ -->
+        

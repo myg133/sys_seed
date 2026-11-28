@@ -1,0 +1,70 @@
+<section class="view" data-view="sandbox">
+          <div class="page-head">
+            <div>
+              <p class="eyebrow">业务 · 元数据驱动</p>
+              <h1>示例条目</h1>
+              <p class="page-sub">由 <span class="mono">GET /api/schema/sandbox/demoItem</span> 下发字段渲染，前端不认识任何具体实体。</p>
+            </div>
+            <div class="page-actions">
+              <button class="btn">切换实体</button>
+              <button class="btn btn--primary" data-action="toast" data-toast="打开新建表单（由 schema 生成）">
+                <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><use href="#i-plus"/></svg>新建条目
+              </button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h3>字段能力</h3>
+              <span class="small muted">字段级权限已生效：当前角色无 <span class="tag">sandbox:demo:secret</span></span>
+            </div>
+            <div class="card-body">
+              <div class="chips">
+                <span class="chip">标题 · 必填 · ≤200</span>
+                <span class="chip">金额 · 数字 · ≥0</span>
+                <span class="chip">已付款 · 布尔</span>
+                <span class="chip">到期日 · 日期</span>
+                <span class="chip">负责人 · 引用 demoItem</span>
+                <span class="chip" style="opacity:.45;text-decoration:line-through">内部备注 · 无权限</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="card" style="margin-top:16px">
+            <div class="table-wrap">
+              <table class="table table--stack">
+                <thead><tr><th>标题</th><th>金额</th><th>已付款</th><th>到期日</th><th>负责人</th><th style="text-align:right">操作</th></tr></thead>
+                <tbody>
+                  <tr data-status="all" data-name="服务器续费">
+                    <td data-label="标题"><div class="strong">服务器续费</div><div class="cell-sub">2026 年度</div></td>
+                    <td data-label="金额" class="num">¥ 12,800.00</td>
+                    <td data-label="已付款"><span class="badge badge--ok">是</span></td>
+                    <td data-label="到期日" class="nowrap">2026-12-31</td>
+                    <td data-label="负责人">林知远</td>
+                    <td data-label="操作"><div class="ops"><button class="btn btn--sm" data-action="toast" data-toast="打开编辑表单">编辑</button></div></td>
+                  </tr>
+                  <tr data-status="all" data-name="团建预算">
+                    <td data-label="标题"><div class="strong">团建预算</div><div class="cell-sub">Q1</div></td>
+                    <td data-label="金额" class="num">¥ 6,000.00</td>
+                    <td data-label="已付款"><span class="badge badge--neutral">否</span></td>
+                    <td data-label="到期日" class="nowrap">2027-01-15</td>
+                    <td data-label="负责人">周敏</td>
+                    <td data-label="操作"><div class="ops"><button class="btn btn--sm" data-action="toast" data-toast="打开编辑表单">编辑</button></div></td>
+                  </tr>
+                  <tr data-status="all" data-name="设计外包">
+                    <td data-label="标题"><div class="strong">设计外包</div><div class="cell-sub">品牌改版</div></td>
+                    <td data-label="金额" class="num">¥ 48,000.00</td>
+                    <td data-label="已付款"><span class="badge badge--warn">部分</span></td>
+                    <td data-label="到期日" class="nowrap">2027-02-28</td>
+                    <td data-label="负责人">陈曦</td>
+                    <td data-label="操作"><div class="ops"><button class="btn btn--sm" data-action="toast" data-toast="打开编辑表单">编辑</button></div></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="table-pager"><span>游标：next_cursor = “eyJpZCI6IjE4In0”</span><button class="btn btn--sm">加载更多</button></div>
+          </div>
+        </section>
+
+        <!-- ═══ 组织架构 ═══ -->
+        

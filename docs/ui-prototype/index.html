@@ -1,0 +1,2204 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>企业底座 · UI 原型</title>
+  <meta name="description" content="多租户企业平台底座的 UI/UX 可交互原型" />
+  <link rel="stylesheet" href="app.css" />
+</head>
+<body>
+  <!-- ── 图标 sprite（描边风格，统一 24 栅格） ─────────────── -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.6"/><rect x="14" y="3" width="7" height="7" rx="1.6"/><rect x="3" y="14" width="7" height="7" rx="1.6"/><rect x="14" y="14" width="7" height="7" rx="1.6"/></symbol>
+      <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M4 13h4l2 3h4l2-3h4"/><path d="M5.5 5h13l2.5 8v4.5A1.5 1.5 0 0 1 19.5 19h-15A1.5 1.5 0 0 1 3 17.5V13z"/></symbol>
+      <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="16" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M8 14h2v2H8zM14 14h2v2h-2z"/></symbol>
+      <symbol id="i-flask" viewBox="0 0 24 24"><path d="M9 3h6M10 3v6l-5.6 9.2A1.6 1.6 0 0 0 5.8 21h12.4a1.6 1.6 0 0 0 1.4-2.8L14 9V3"/><path d="M7.5 15h9"/></symbol>
+      <symbol id="i-tree" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="5" rx="1.4"/><rect x="3" y="16" width="6" height="5" rx="1.4"/><rect x="15" y="16" width="6" height="5" rx="1.4"/><path d="M12 8v4M6 16v-2h12v2"/></symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7 3v5.5c0 4.4-2.9 8.2-7 9.5-4.1-1.3-7-5.1-7-9.5V6z"/><path d="M9 12l2 2 4-4"/></symbol>
+      <symbol id="i-apps" viewBox="0 0 24 24"><path d="M4 8.5V6a2 2 0 0 1 2-2h2.5M4 15.5V18a2 2 0 0 0 2 2h2.5M20 8.5V6a2 2 0 0 0-2-2h-2.5M20 15.5V18a2 2 0 0 1-2 2h-2.5"/><circle cx="12" cy="12" r="3"/></symbol>
+      <symbol id="i-receipt" viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h4"/></symbol>
+      <symbol id="i-bell" viewBox="0 0 24 24"><path d="M18 9a6 6 0 1 0-12 0c0 5-2 6-2 6h16s-2-1-2-6"/><path d="M10.5 20a2 2 0 0 0 3 0"/></symbol>
+      <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l2 2.5h8a1.5 1.5 0 0 1 1.5 1.5v8A1.5 1.5 0 0 1 19 19.5H5A1.5 1.5 0 0 1 3.5 18z"/></symbol>
+      <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="8" r="4"/><path d="M11 11l9 9M17 17l2-2M14.5 14.5l2-2"/></symbol>
+      <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+      <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></symbol>
+      <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+      <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.2 5.2l1.4 1.4M17.4 17.4l1.4 1.4M18.8 5.2l-1.4 1.4M6.6 17.4l-1.4 1.4"/></symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></symbol>
+      <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4"/></symbol>
+      <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></symbol>
+      <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+      <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+      <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1.5 1.5 0 0 0 1.5 1.5h13A1.5 1.5 0 0 0 20 19v-3"/></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></symbol>
+      <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-8 8"/><path d="M18 14v4.5A1.5 1.5 0 0 1 16.5 20h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10"/></symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4.5" y="10" width="15" height="10.5" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-13.7-5.3L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 13.7 5.3L20 16"/><path d="M20 20v-4h-4"/></symbol>
+      <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17.2v.3"/></symbol>
+      <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v.3"/></symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+      <symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></symbol>
+      <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v12M7 11l5 5 5-5"/><path d="M4 16v3a1.5 1.5 0 0 0 1.5 1.5h13A1.5 1.5 0 0 0 20 19v-3"/></symbol>
+      <symbol id="i-filter" viewBox="0 0 24 24"><path d="M3.5 6h17l-6.5 8v5.5l-4 2V14z"/></symbol>
+      <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3.5 9h17M3.5 15h17"/><path d="M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></symbol>
+      <symbol id="i-logout" viewBox="0 0 24 24"><path d="M14 5.5A1.5 1.5 0 0 0 12.5 4h-6A1.5 1.5 0 0 0 5 5.5v13A1.5 1.5 0 0 0 6.5 20h6a1.5 1.5 0 0 0 1.5-1.5"/><path d="M10 12h11M18 8.5l3.5 3.5-3.5 3.5"/></symbol>
+      <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3.5 12.5L12 17l8.5-4.5M3.5 16.5L12 21l8.5-4.5"/></symbol>
+    </defs>
+  </svg>
+
+  <div class="app" id="app">
+    <!-- ── 顶栏 ───────────────────────────────────────────── -->
+    <header class="topbar">
+      <button class="icon-btn" data-action="toggle-nav" aria-label="打开导航">
+        <svg class="ico" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-menu"/></svg>
+      </button>
+      <a class="brand" href="#workbench" data-action="nav" data-view="workbench" aria-label="返回工作台">
+        <span class="brand-mark">底</span>
+        <span class="brand-text row" style="gap:7px">
+          <span class="brand-name">企业底座</span>
+          <span class="brand-env">staging</span>
+        </span>
+      </a>
+
+      <span class="tenant-chip" title="当前租户（由登录时确定，切换需重新登录）">
+        <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><use href="#i-layers"/></svg>
+        <span>租户</span><strong>晴川科技</strong><span class="dot"></span>
+      </span>
+
+      <div class="topbar-spacer"></div>
+
+      <button class="search-trigger" data-action="open-cmdk" aria-label="打开命令面板">
+        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><use href="#i-search"/></svg>
+        <span class="label">搜索页面、应用或动作</span>
+        <span class="kbd">⌘K</span>
+      </button>
+
+      <button class="icon-btn" data-action="cycle-theme" title="切换主题（亮 / 暗 / 跟随系统）" aria-label="切换主题">
+        <svg class="theme-icon" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-sun"/></svg>
+      </button>
+
+      <button class="icon-btn" data-action="nav" data-view="notify" title="通知中心" aria-label="通知中心">
+        <svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-bell"/></svg>
+        <span class="badge-dot">5</span>
+      </button>
+
+      <button class="avatar" data-action="nav" data-view="account" title="林知远 · 租户管理员">林</button>
+    </header>
+
+    <!-- ── 侧栏 ───────────────────────────────────────────── -->
+    <aside class="sidebar" id="sidebar" aria-label="主导航">
+      <nav>
+        <div class="nav-group">
+          <div class="nav-group-title">总览</div>
+          <a class="nav-item is-active" href="#workbench" data-action="nav" data-view="workbench">
+            <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><use href="#i-grid"/></svg>
+            <span class="nav-label">工作台</span>
+          </a>
+          <a class="nav-item" href="#inbox" data-action="nav" data-view="inbox">
+            <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><use href="#i-inbox"/></svg>
+            <span class="nav-label">我的待办</span>
+            <span class="nav-count">3</span>
+          </a>
+        </div>
+
+        <div class="nav-group">
+          <div class="nav-group-title">业务</div>
+          <a class="nav-item" href="#leave" data-action="nav" data-view="leave">
+            <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><use href="#i-calendar"/></svg>
+            <span class="nav-label">请假审批</span>
+            <span class="nav-count">3</span>
+          </a>
+          <a class="nav-item" href="#sandbox" data-action="nav" data-view="sandbox">
+            <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><use href="#i-flask"/></svg>
+            <span class="nav-label">沙箱示例</span>
+          </a>
+        </div>
+
+        <div class="nav-group">
+          <div class="nav-group-title">组织与权限</div>
+          <a class="nav-item" href="#org" data-action="nav" data-view="org">
+            <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><use href="#i-tree"/></svg>
+            <span class="nav-label">组织架构</span>
+          </a>
+          <a class="nav-item" href="#rbac" data-action="nav" data-view="rbac">
+            <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><use href="#i-shield"/></svg>
+            <span class="nav-label">角色与权限</span>
+          </a>
+        </div>
+
+        <div class="nav-group">
+          <div class="nav-group-title">平台治理</div>
+          <a class="nav-item" href="#apps" data-action="nav" data-view="apps">
+            <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><use href="#i-apps"/></svg>
+            <span class="nav-label">应用注册表</span>
+          </a>
+          <a class="nav-item" href="#audit" data-action="nav" data-view="audit">
+            <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><use href="#i-receipt"/></svg>
+            <span class="nav-label">审计日志</span>
+          </a>
+          <a class="nav-item" href="#notify" data-action="nav" data-view="notify">
+            <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><use href="#i-bell"/></svg>
+            <span class="nav-label">通知中心</span>
+          </a>
+          <a class="nav-item" href="#files" data-action="nav" data-view="files">
+            <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><use href="#i-folder"/></svg>
+            <span class="nav-label">文件与任务</span>
+          </a>
+        </div>
+
+        <div class="nav-group">
+          <div class="nav-group-title">开发者</div>
+          <a class="nav-item" href="#oauth" data-action="nav" data-view="oauth">
+            <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><use href="#i-key"/></svg>
+            <span class="nav-label">OAuth 客户端</span>
+          </a>
+          <a class="nav-item" href="#config" data-action="nav" data-view="config">
+            <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><use href="#i-sliders"/></svg>
+            <span class="nav-label">系统配置</span>
+          </a>
+        </div>
+
+        <div class="nav-group">
+          <div class="nav-group-title">界面样例</div>
+          <a class="nav-item" href="#login" data-action="nav" data-view="login">
+            <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><use href="#i-lock"/></svg>
+            <span class="nav-label">登录页</span>
+          </a>
+          <a class="nav-item" href="#error" data-action="nav" data-view="error">
+            <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><use href="#i-alert"/></svg>
+            <span class="nav-label">错误页</span>
+          </a>
+        </div>
+
+        <div class="nav-group">
+          <div class="nav-group-title">个人</div>
+          <a class="nav-item" href="#account" data-action="nav" data-view="account">
+            <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><use href="#i-user"/></svg>
+            <span class="nav-label">账号与安全</span>
+          </a>
+          <a class="nav-item" href="#design" data-action="nav" data-view="design">
+            <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><use href="#i-sparkle"/></svg>
+            <span class="nav-label">设计规范</span>
+          </a>
+        </div>
+      </nav>
+
+      <div class="sidebar-foot">
+        <div class="row row--between"><span>v0.1.0</span><span>staging</span></div>
+        <div>已授权 23 个权限点</div>
+        <div><a href="#" data-action="toggle-nav" class="muted">收起侧栏</a></div>
+      </div>
+    </aside>
+    <div class="nav-scrim" data-action="toggle-nav"></div>
+
+    <!-- ── 主内容 ─────────────────────────────────────────── -->
+    <main class="main" id="main">
+      <div class="main-inner">
+
+        <!-- ═══ 工作台 ═══ -->
+        <section class="view is-active" data-view="workbench">
+          <div class="page-head">
+            <div>
+              <p class="eyebrow">总览 · 2026 年 11 月 28 日 星期五</p>
+              <h1>上午好，林知远</h1>
+              <p class="page-sub">3 张请假单等你审批，5 条未读通知。</p>
+            </div>
+            <div class="page-actions">
+              <button class="btn" data-action="open-cmdk">
+                <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-search"/></svg>快速查找
+              </button>
+              <button class="btn btn--primary" data-action="new-leave">
+                <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><use href="#i-plus"/></svg>新建请假
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid--4 section">
+            <div class="stat is-accent" data-action="nav" data-view="leave">
+              <span class="stat-label"><svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-clock"/></svg>待我审批</span>
+              <span class="stat-value">3</span>
+              <span class="stat-note">最早提交于 2 小时前</span>
+            </div>
+            <div class="stat" data-action="nav" data-view="notify">
+              <span class="stat-label"><svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-bell"/></svg>未读通知</span>
+              <span class="stat-value">5</span>
+              <span class="stat-note">其中 2 条为系统告警</span>
+            </div>
+            <div class="stat" data-action="nav" data-view="files">
+              <span class="stat-label"><svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-refresh"/></svg>进行中任务</span>
+              <span class="stat-value">2</span>
+              <span class="stat-note">1 个导入 · 1 个导出</span>
+            </div>
+            <div class="stat" data-action="nav" data-view="audit">
+              <span class="stat-label"><svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-receipt"/></svg>本周已处理</span>
+              <span class="stat-value">18</span>
+              <span class="stat-note">审计链完整 · 09:12 校验</span>
+            </div>
+          </div>
+
+          <div class="grid grid--sidebar">
+            <div class="stack">
+              <div class="card">
+                <div class="card-head"><h3>快捷开始</h3><span class="hint small muted">按角色可用</span></div>
+                <div class="card-body">
+                  <div class="quick-actions">
+                    <button class="quick-action" data-action="new-leave"><svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><use href="#i-plus"/></svg>新建请假</button>
+                    <button class="quick-action" data-action="nav" data-view="org"><svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-user"/></svg>邀请成员</button>
+                    <button class="quick-action" data-action="verify-audit"><svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-shield"/></svg>校验审计链</button>
+                    <button class="quick-action" data-action="nav" data-view="oauth"><svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-key"/></svg>新建 OAuth 客户端</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="section">
+                <div class="section-head">
+                  <h2>我的应用</h2>
+                  <span class="hint">6 个已接入 · 上限 12</span>
+                </div>
+                <div class="app-grid">
+                  <div class="app-card" data-action="nav" data-view="leave">
+                    <div class="app-icon"><svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><use href="#i-calendar"/></svg></div>
+                    <div class="app-meta">
+                      <div class="app-name">请假审批</div>
+                      <div class="app-desc">提交请假单、审批与假期记录</div>
+                      <div class="app-foot"><span class="badge badge--primary">站内</span><span>3 待办</span></div>
+                    </div>
+                  </div>
+                  <div class="app-card" data-action="nav" data-view="org">
+                    <div class="app-icon app-icon--cool"><svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7"><use href="#i-tree"/></svg></div>
+                    <div class="app-meta">
+                      <div class="app-name">组织架构</div>
+                      <div class="app-desc">部门树、成员关系与岗位</div>
+                      <div class="app-foot"><span class="badge badge--primary">站内</span><span>2 冲突</span></div>
+                    </div>
+                  </div>
+                  <div class="app-card" data-action="nav" data-view="rbac">
+                    <div class="app-icon app-icon--warm"><svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7"><use href="#i-shield"/></svg></div>
+                    <div class="app-meta">
+                      <div class="app-name">角色与权限</div>
+                      <div class="app-desc">角色、权限点与数据范围</div>
+                      <div class="app-foot"><span class="badge badge--primary">站内</span><span>5 个角色</span></div>
+                    </div>
+                  </div>
+                  <div class="app-card" data-action="nav" data-view="audit">
+                    <div class="app-icon app-icon--rose"><svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7"><use href="#i-receipt"/></svg></div>
+                    <div class="app-meta">
+                      <div class="app-name">审计日志</div>
+                      <div class="app-desc">全链路事件、链校验与归档</div>
+                      <div class="app-foot"><span class="badge badge--primary">站内</span><span>12,486 条</span></div>
+                    </div>
+                  </div>
+                  <div class="app-card" data-action="nav" data-view="files">
+                    <div class="app-icon app-icon--cool"><svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7"><use href="#i-folder"/></svg></div>
+                    <div class="app-meta">
+                      <div class="app-name">文件与任务</div>
+                      <div class="app-desc">对象存储、导入导出</div>
+                      <div class="app-foot"><span class="badge badge--primary">站内</span><span>2 运行中</span></div>
+                    </div>
+                  </div>
+                  <div class="app-card" data-action="toast" data-toast="第三方应用在新窗口打开">
+                    <div class="app-icon app-icon--warm">BI</div>
+                    <div class="app-meta">
+                      <div class="app-name">经营看板 <span class="badge badge--neutral">第三方</span></div>
+                      <div class="app-desc">外部 BI 系统，单点登录进入</div>
+                      <div class="app-foot"><span>最近 昨天</span><span>↗</span></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="card">
+                <div class="card-head"><h3>最近使用</h3><span class="small muted">按访问时间</span></div>
+                <div class="card-body tight">
+                  <div class="list">
+                    <div class="list-row">
+                      <div class="app-icon" style="width:32px;height:32px;font-size:13px">请</div>
+                      <div class="grow"><div class="title">请假审批</div><div class="sub">10 分钟前 · 审批了陈曦的申请</div></div>
+                      <button class="btn btn--ghost btn--sm" data-action="nav" data-view="leave">打开</button>
+                    </div>
+                    <div class="list-row">
+                      <div class="app-icon app-icon--rose" style="width:32px;height:32px;font-size:13px">审</div>
+                      <div class="grow"><div class="title">审计日志</div><div class="sub">今天 09:12 · 校验审计链</div></div>
+                      <button class="btn btn--ghost btn--sm" data-action="nav" data-view="audit">打开</button>
+                    </div>
+                    <div class="list-row">
+                      <div class="app-icon app-icon--cool" style="width:32px;height:32px;font-size:13px">组</div>
+                      <div class="grow"><div class="title">组织架构</div><div class="sub">昨天 17:40 · 调整了平台组负责人</div></div>
+                      <button class="btn btn--ghost btn--sm" data-action="nav" data-view="org">打开</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="stack">
+              <div class="card">
+                <div class="card-head"><h3>待我处理</h3><span class="badge badge--warn">3</span></div>
+                <div class="card-body tight">
+                  <div class="list">
+                    <div class="list-row">
+                      <span class="avatar">陈</span>
+                      <div class="grow">
+                        <div class="title">陈曦 · 年假 3 天</div>
+                        <div class="sub">12/01 – 12/03 · 2 小时前</div>
+                      </div>
+                      <button class="btn btn--sm btn--soft" data-action="open-leave" data-leave="1">审批</button>
+                    </div>
+                    <div class="list-row">
+                      <span class="avatar">周</span>
+                      <div class="grow">
+                        <div class="title">周敏 · 事假 1 天</div>
+                        <div class="sub">11/30 · 5 小时前</div>
+                      </div>
+                      <button class="btn btn--sm btn--soft" data-action="open-leave" data-leave="2">审批</button>
+                    </div>
+                    <div class="list-row">
+                      <span class="avatar">吴</span>
+                      <div class="grow">
+                        <div class="title">吴桐 · 调休 0.5 天</div>
+                        <div class="sub">11/29 · 昨天</div>
+                      </div>
+                      <button class="btn btn--sm btn--soft" data-action="open-leave" data-leave="3">审批</button>
+                    </div>
+                  </div>
+                </div>
+                <div class="card-foot"><button class="btn btn--ghost btn--sm" data-action="nav" data-view="leave">查看全部</button></div>
+              </div>
+
+              <div class="card">
+                <div class="card-head"><h3>安全与合规</h3></div>
+                <div class="card-body stack">
+                  <div class="row row--between">
+                    <div>
+                      <div class="small strong">审计链完整</div>
+                      <div class="small muted">最近校验 今天 09:12</div>
+                    </div>
+                    <span class="badge badge--ok">通过</span>
+                  </div>
+                  <div class="divider" style="margin:4px 0"></div>
+                  <div class="row row--between">
+                    <div>
+                      <div class="small strong">组织同步冲突</div>
+                      <div class="small muted">2 条待裁决 · 10:24 同步</div>
+                    </div>
+                    <button class="btn btn--sm" data-action="nav" data-view="org">处理</button>
+                  </div>
+                  <div class="divider" style="margin:4px 0"></div>
+                  <div class="row row--between">
+                    <div>
+                      <div class="small strong">限流</div>
+                      <div class="small muted">租户 600/min · 用户 120/min</div>
+                    </div>
+                    <span class="badge badge--ok">启用</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ═══ 我的待办 ═══ -->
+        <section class="view" data-view="inbox">
+          <div class="page-head">
+            <div>
+              <p class="eyebrow">总览</p>
+              <h1>我的待办</h1>
+              <p class="page-sub">需要你处理的审批与通知，按优先级排序。</p>
+            </div>
+            <div class="page-actions">
+              <div class="seg">
+                <button class="is-active">全部 <span class="count">6</span></button>
+                <button>审批 <span class="count">3</span></button>
+                <button>通知 <span class="count">3</span></button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head"><h3>审批请求</h3><span class="small muted">按 SLA 剩余时间排序</span></div>
+            <div class="card-body tight">
+              <div class="list">
+                <div class="list-row" style="padding:14px 8px">
+                  <span class="avatar">陈</span>
+                  <div class="grow">
+                    <div class="title strong">陈曦 · 年假 3 天 <span class="badge badge--warn">剩余 4 小时</span></div>
+                    <div class="sub">2026-12-01 至 2026-12-03 · “回老家，已交接给周敏”</div>
+                  </div>
+                  <button class="btn btn--sm" data-action="open-leave" data-leave="1">查看</button>
+                  <button class="btn btn--sm btn--primary" data-action="quick-approve" data-leave="1">通过</button>
+                </div>
+                <div class="list-row" style="padding:14px 8px">
+                  <span class="avatar">周</span>
+                  <div class="grow">
+                    <div class="title strong">周敏 · 事假 1 天</div>
+                    <div class="sub">2026-11-30 · “房屋交接，需半天办理”</div>
+                  </div>
+                  <button class="btn btn--sm" data-action="open-leave" data-leave="2">查看</button>
+                  <button class="btn btn--sm btn--primary" data-action="quick-approve" data-leave="2">通过</button>
+                </div>
+                <div class="list-row" style="padding:14px 8px">
+                  <span class="avatar">吴</span>
+                  <div class="grow">
+                    <div class="title strong">吴桐 · 调休 0.5 天</div>
+                    <div class="sub">2026-11-29 下午 · “上周六加班调休”</div>
+                  </div>
+                  <button class="btn btn--sm" data-action="open-leave" data-leave="3">查看</button>
+                  <button class="btn btn--sm btn--primary" data-action="quick-approve" data-leave="3">通过</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card" style="margin-top:16px">
+            <div class="card-head"><h3>通知</h3><button class="btn btn--ghost btn--sm" data-action="toast" data-toast="已全部标记为已读">全部已读</button></div>
+            <div class="card-body tight">
+              <div class="list">
+                <div class="list-row">
+                  <div class="app-icon app-icon--rose" style="width:32px;height:32px"><svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-alert"/></svg></div>
+                  <div class="grow"><div class="title">组织同步冲突需裁决</div><div class="sub">SCIM 同步发现 2 条冲突 · 10:24</div></div>
+                  <button class="btn btn--sm btn--ghost" data-action="nav" data-view="org">去处理</button>
+                </div>
+                <div class="list-row">
+                  <div class="app-icon app-icon--cool" style="width:32px;height:32px"><svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-folder"/></svg></div>
+                  <div class="grow"><div class="title">导入任务完成，3 行失败</div><div class="sub">成员批量导入 · 09:58</div></div>
+                  <button class="btn btn--sm btn--ghost" data-action="nav" data-view="files">查看</button>
+                </div>
+                <div class="list-row">
+                  <div class="app-icon" style="width:32px;height:32px"><svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-shield"/></svg></div>
+                  <div class="grow"><div class="title">审计链周校验通过</div><div class="sub">12,486 条事件 · 09:12</div></div>
+                  <span class="badge badge--ok">已读</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ═══ 请假审批 ═══ -->
+        <section class="view" data-view="leave">
+          <div class="page-head">
+            <div>
+              <p class="eyebrow">业务 · 审批</p>
+              <h1>请假审批</h1>
+              <p class="page-sub">共 12 张单，3 张待你审批。状态流转：草稿 → 待审批 → 已通过 / 已驳回。</p>
+            </div>
+            <div class="page-actions">
+              <button class="btn" data-action="toast" data-toast="已导出当前筛选结果为 CSV">
+                <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-download"/></svg>导出
+              </button>
+              <button class="btn btn--primary" data-action="new-leave">
+                <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><use href="#i-plus"/></svg>新建请假
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid--3 section">
+            <div class="stat is-accent"><span class="stat-label">待我审批</span><span class="stat-value">3</span><span class="stat-note">其中 1 张即将超时</span></div>
+            <div class="stat"><span class="stat-label">我发起的</span><span class="stat-value">6</span><span class="stat-note">2 张草稿待提交</span></div>
+            <div class="stat"><span class="stat-label">本月已通过</span><span class="stat-value">12</span><span class="stat-note">合计 18.5 天</span></div>
+          </div>
+
+          <div class="card">
+            <div class="toolbar">
+              <div class="seg" id="leave-seg">
+                <button class="is-active" data-leave-tab="pending">待我审批 <span class="count">3</span></button>
+                <button data-leave-tab="mine">我发起的 <span class="count">6</span></button>
+                <button data-leave-tab="all">全部 <span class="count">12</span></button>
+              </div>
+              <div class="grow"></div>
+              <div class="toolbar-search">
+                <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-search"/></svg>
+                <input type="search" placeholder="搜索申请人或事由" id="leave-search" />
+              </div>
+            </div>
+            <div class="toolbar" style="padding-top:11px;padding-bottom:11px">
+              <div class="chips" id="leave-chips">
+                <button class="chip is-active" data-status="all">全部状态</button>
+                <button class="chip" data-status="pending">待审批</button>
+                <button class="chip" data-status="approved">已通过</button>
+                <button class="chip" data-status="rejected">已驳回</button>
+                <button class="chip" data-status="draft">草稿</button>
+              </div>
+              <div class="grow"></div>
+              <span class="small muted">最近 30 天</span>
+            </div>
+
+            <div class="table-wrap">
+              <table class="table table--stack" id="leave-table">
+                <thead>
+                  <tr>
+                    <th>申请人</th><th>事由</th><th>请假区间</th><th style="text-align:right">天数</th>
+                    <th>状态</th><th>提交时间</th><th style="text-align:right">操作</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr class="is-clickable" data-action="open-leave" data-leave="1" data-status="pending" data-name="陈曦">
+                    <td data-label="申请人"><div class="person"><span class="avatar">陈</span><div><div class="strong">陈曦</div><div class="cell-sub">研发中心 · 平台组</div></div></div></td>
+                    <td data-label="事由">年假 · 回老家</td>
+                    <td data-label="区间" class="nowrap">12-01 → 12-03</td>
+                    <td data-label="天数" class="num">3.0</td>
+                    <td data-label="状态"><span class="badge badge--warn">待审批</span></td>
+                    <td data-label="提交时间" class="nowrap muted">今天 09:40</td>
+                    <td data-label="操作"><div class="ops"><button class="btn btn--sm btn--primary" data-action="quick-approve" data-leave="1">通过</button><button class="btn btn--sm" data-action="open-leave" data-leave="1">详情</button></div></td>
+                  </tr>
+                  <tr class="is-clickable" data-action="open-leave" data-leave="2" data-status="pending" data-name="周敏">
+                    <td data-label="申请人"><div class="person"><span class="avatar">周</span><div><div class="strong">周敏</div><div class="cell-sub">产品中心 · 设计组</div></div></div></td>
+                    <td data-label="事由">事假 · 房屋交接</td>
+                    <td data-label="区间" class="nowrap">11-30</td>
+                    <td data-label="天数" class="num">1.0</td>
+                    <td data-label="状态"><span class="badge badge--warn">待审批</span></td>
+                    <td data-label="提交时间" class="nowrap muted">今天 08:15</td>
+                    <td data-label="操作"><div class="ops"><button class="btn btn--sm btn--primary" data-action="quick-approve" data-leave="2">通过</button><button class="btn btn--sm" data-action="open-leave" data-leave="2">详情</button></div></td>
+                  </tr>
+                  <tr class="is-clickable" data-action="open-leave" data-leave="3" data-status="pending" data-name="吴桐">
+                    <td data-label="申请人"><div class="person"><span class="avatar">吴</span><div><div class="strong">吴桐</div><div class="cell-sub">研发中心 · 业务组</div></div></div></td>
+                    <td data-label="事由">调休 · 周末加班</td>
+                    <td data-label="区间" class="nowrap">11-29 下午</td>
+                    <td data-label="天数" class="num">0.5</td>
+                    <td data-label="状态"><span class="badge badge--warn">待审批</span></td>
+                    <td data-label="提交时间" class="nowrap muted">昨天 18:22</td>
+                    <td data-label="操作"><div class="ops"><button class="btn btn--sm btn--primary" data-action="quick-approve" data-leave="3">通过</button><button class="btn btn--sm" data-action="open-leave" data-leave="3">详情</button></div></td>
+                  </tr>
+                  <tr class="is-clickable" data-status="approved" data-name="林知远">
+                    <td data-label="申请人"><div class="person"><span class="avatar">林</span><div><div class="strong">林知远（我）</div><div class="cell-sub">研发中心 · 平台组</div></div></div></td>
+                    <td data-label="事由">年假 · 家庭出行</td>
+                    <td data-label="区间" class="nowrap">11-20 → 11-21</td>
+                    <td data-label="天数" class="num">2.0</td>
+                    <td data-label="状态"><span class="badge badge--ok">已通过</span></td>
+                    <td data-label="提交时间" class="nowrap muted">11-18 14:02</td>
+                    <td data-label="操作"><div class="ops"><button class="btn btn--sm btn--ghost" data-action="open-leave" data-leave="4">详情</button></div></td>
+                  </tr>
+                  <tr class="is-clickable" data-status="rejected" data-name="赵一">
+                    <td data-label="申请人"><div class="person"><span class="avatar">赵</span><div><div class="strong">赵一</div><div class="cell-sub">职能中心 · 财务组</div></div></div></td>
+                    <td data-label="事由">事假 · 个人事务</td>
+                    <td data-label="区间" class="nowrap">11-26</td>
+                    <td data-label="天数" class="num">1.0</td>
+                    <td data-label="状态"><span class="badge badge--danger">已驳回</span></td>
+                    <td data-label="提交时间" class="nowrap muted">11-24 16:30</td>
+                    <td data-label="操作"><div class="ops"><button class="btn btn--sm btn--ghost" data-action="open-leave" data-leave="5">详情</button></div></td>
+                  </tr>
+                  <tr class="is-clickable" data-status="draft" data-name="林知远">
+                    <td data-label="申请人"><div class="person"><span class="avatar">林</span><div><div class="strong">林知远（我）</div><div class="cell-sub">研发中心 · 平台组</div></div></div></td>
+                    <td data-label="事由">年假 · 待补充</td>
+                    <td data-label="区间" class="nowrap">12-24 → 12-26</td>
+                    <td data-label="天数" class="num">3.0</td>
+                    <td data-label="状态"><span class="badge badge--neutral">草稿</span></td>
+                    <td data-label="提交时间" class="nowrap muted">11-25 10:11</td>
+                    <td data-label="操作"><div class="ops"><button class="btn btn--sm" data-action="toast" data-toast="草稿已打开（原型）">继续编辑</button></div></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="table-pager">
+              <span>显示 6 条 · 共 12 条（游标分页，每页 20）</span>
+              <div class="row" style="gap:6px">
+                <button class="btn btn--sm btn--ghost" disabled>上一页</button>
+                <button class="btn btn--sm" data-action="toast" data-toast="已加载下一页（原型）">加载更多</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card" style="margin-top:16px">
+            <div class="card-head"><h3>审批口径提示</h3><span class="badge badge--info">权限驱动</span></div>
+            <div class="card-body small muted">
+              仅当角色包含 <span class="tag">leave:request:approve</span> 时，审批按钮才出现；
+              与你同部门或下级的单子才在“待我审批”中（数据范围由后端判定，越权返回 404 不泄露存在性）。
+            </div>
+          </div>
+        </section>
+
+        <!-- ═══ 沙箱（schema 驱动） ═══ -->
+        <section class="view" data-view="sandbox">
+          <div class="page-head">
+            <div>
+              <p class="eyebrow">业务 · 元数据驱动</p>
+              <h1>示例条目</h1>
+              <p class="page-sub">由 <span class="mono">GET /api/schema/sandbox/demoItem</span> 下发字段渲染，前端不认识任何具体实体。</p>
+            </div>
+            <div class="page-actions">
+              <button class="btn">切换实体</button>
+              <button class="btn btn--primary" data-action="toast" data-toast="打开新建表单（由 schema 生成）">
+                <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><use href="#i-plus"/></svg>新建条目
+              </button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h3>字段能力</h3>
+              <span class="small muted">字段级权限已生效：当前角色无 <span class="tag">sandbox:demo:secret</span></span>
+            </div>
+            <div class="card-body">
+              <div class="chips">
+                <span class="chip">标题 · 必填 · ≤200</span>
+                <span class="chip">金额 · 数字 · ≥0</span>
+                <span class="chip">已付款 · 布尔</span>
+                <span class="chip">到期日 · 日期</span>
+                <span class="chip">负责人 · 引用 demoItem</span>
+                <span class="chip" style="opacity:.45;text-decoration:line-through">内部备注 · 无权限</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="card" style="margin-top:16px">
+            <div class="table-wrap">
+              <table class="table table--stack">
+                <thead><tr><th>标题</th><th>金额</th><th>已付款</th><th>到期日</th><th>负责人</th><th style="text-align:right">操作</th></tr></thead>
+                <tbody>
+                  <tr data-status="all" data-name="服务器续费">
+                    <td data-label="标题"><div class="strong">服务器续费</div><div class="cell-sub">2026 年度</div></td>
+                    <td data-label="金额" class="num">¥ 12,800.00</td>
+                    <td data-label="已付款"><span class="badge badge--ok">是</span></td>
+                    <td data-label="到期日" class="nowrap">2026-12-31</td>
+                    <td data-label="负责人">林知远</td>
+                    <td data-label="操作"><div class="ops"><button class="btn btn--sm" data-action="toast" data-toast="打开编辑表单">编辑</button></div></td>
+                  </tr>
+                  <tr data-status="all" data-name="团建预算">
+                    <td data-label="标题"><div class="strong">团建预算</div><div class="cell-sub">Q1</div></td>
+                    <td data-label="金额" class="num">¥ 6,000.00</td>
+                    <td data-label="已付款"><span class="badge badge--neutral">否</span></td>
+                    <td data-label="到期日" class="nowrap">2027-01-15</td>
+                    <td data-label="负责人">周敏</td>
+                    <td data-label="操作"><div class="ops"><button class="btn btn--sm" data-action="toast" data-toast="打开编辑表单">编辑</button></div></td>
+                  </tr>
+                  <tr data-status="all" data-name="设计外包">
+                    <td data-label="标题"><div class="strong">设计外包</div><div class="cell-sub">品牌改版</div></td>
+                    <td data-label="金额" class="num">¥ 48,000.00</td>
+                    <td data-label="已付款"><span class="badge badge--warn">部分</span></td>
+                    <td data-label="到期日" class="nowrap">2027-02-28</td>
+                    <td data-label="负责人">陈曦</td>
+                    <td data-label="操作"><div class="ops"><button class="btn btn--sm" data-action="toast" data-toast="打开编辑表单">编辑</button></div></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="table-pager"><span>游标：next_cursor = “eyJpZCI6IjE4In0”</span><button class="btn btn--sm">加载更多</button></div>
+          </div>
+        </section>
+
+        <!-- ═══ 组织架构 ═══ -->
+        <section class="view" data-view="org">
+          <div class="page-head">
+            <div>
+              <p class="eyebrow">组织与权限</p>
+              <h1>组织架构</h1>
+              <p class="page-sub">部门树、成员关系与岗位；支持 SCIM 同步与冲突裁决。</p>
+            </div>
+            <div class="page-actions">
+              <button class="btn" data-action="toast" data-toast="已触发 SCIM 全量同步（原型）">
+                <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><use href="#i-refresh"/></svg>全量同步
+              </button>
+              <button class="btn btn--primary" data-action="toast" data-toast="新增成员需后端补 GET /api/iam/users（缺口）">
+                <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><use href="#i-plus"/></svg>添加成员
+              </button>
+            </div>
+          </div>
+
+          <div class="error-box" style="background:var(--warn-soft);border-color:color-mix(in srgb,var(--warn) 26%,transparent);margin-bottom:16px">
+            <svg width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" style="color:var(--warn);flex:0 0 auto"><use href="#i-alert"/></svg>
+            <div class="grow">
+              <div style="font-weight:500">SCIM 同步发现 2 条冲突，需裁决后才会生效</div>
+              <div class="small muted">上次同步 今天 10:24 · 来源 Okta · 影响 2 名成员</div>
+            </div>
+            <button class="btn btn--sm" data-action="toast" data-toast="打开冲突裁决（原型）">去裁决</button>
+          </div>
+
+          <div class="grid grid--split">
+            <div class="card">
+              <div class="card-head"><h3>部门</h3><button class="icon-btn" data-action="toast" data-toast="新增部门（原型）" aria-label="新增部门"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><use href="#i-plus"/></svg></button></div>
+              <div class="card-body tight">
+                <ul class="tree" id="org-tree">
+                  <li>
+                    <div class="node is-active" data-org="晴川科技" data-count="72">
+                      <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7"><use href="#i-layers"/></svg>晴川科技<span class="count">72</span>
+                    </div>
+                    <ul class="children">
+                      <li>
+                        <div class="node" data-org="研发中心" data-count="42">
+                          <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7"><use href="#i-chevron-down"/></svg>研发中心<span class="count">42</span>
+                        </div>
+                        <ul class="children">
+                          <li><div class="node" data-org="平台组" data-count="14"><span style="width:15px"></span>平台组<span class="count">14</span></div></li>
+                          <li><div class="node" data-org="业务组" data-count="18"><span style="width:15px"></span>业务组<span class="count">18</span></div></li>
+                          <li><div class="node" data-org="质量组" data-count="10"><span style="width:15px"></span>质量组<span class="count">10</span></div></li>
+                        </ul>
+                      </li>
+                      <li>
+                        <div class="node" data-org="产品中心" data-count="18">
+                          <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7"><use href="#i-chevron-down"/></svg>产品中心<span class="count">18</span>
+                        </div>
+                        <ul class="children">
+                          <li><div class="node" data-org="设计组" data-count="8"><span style="width:15px"></span>设计组<span class="count">8</span></div></li>
+                          <li><div class="node" data-org="产品组" data-count="10"><span style="width:15px"></span>产品组<span class="count">10</span></div></li>
+                        </ul>
+                      </li>
+                      <li><div class="node" data-org="职能中心" data-count="12"><span style="width:15px"></span>职能中心<span class="count">12</span></div></li>
+                    </ul>
+                  </li>
+                </ul>
+              </div>
+              <div class="card-foot" style="justify-content:flex-start">
+                <span class="small muted">拖动节点可调整层级（移动后立即审计）</span>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="toolbar">
+                <div>
+                  <h3 id="org-title" style="font-size:14.5px">晴川科技 · 成员</h3>
+                  <div class="small muted" id="org-sub">72 人 · 5 个部门</div>
+                </div>
+                <div class="grow"></div>
+                <div class="toolbar-search" style="min-width:180px">
+                  <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-search"/></svg>
+                  <input type="search" placeholder="搜索姓名或工号" />
+                </div>
+              </div>
+              <div class="table-wrap">
+                <table class="table">
+                  <thead><tr><th>成员</th><th>工号</th><th>岗位</th><th>直属上级</th><th>状态</th><th style="text-align:right">操作</th></tr></thead>
+                  <tbody id="org-members">
+                    <tr>
+                      <td><div class="person"><span class="avatar">林</span><div><div class="strong">林知远</div><div class="cell-sub">lin.zhiyuan@qingchuan.com</div></div></div></td>
+                      <td class="mono">QC-1001</td><td>平台负责人</td><td class="muted">—</td>
+                      <td><span class="badge badge--ok">在职</span></td>
+                      <td><div class="ops"><button class="btn btn--sm btn--ghost" data-action="toast" data-toast="打开成员详情抽屉">详情</button></div></td>
+                    </tr>
+                    <tr>
+                      <td><div class="person"><span class="avatar">陈</span><div><div class="strong">陈曦</div><div class="cell-sub">chen.xi@qingchuan.com</div></div></div></td>
+                      <td class="mono">QC-1042</td><td>后端工程师</td><td class="muted">林知远</td>
+                      <td><span class="badge badge--ok">在职</span></td>
+                      <td><div class="ops"><button class="btn btn--sm btn--ghost" data-action="toast" data-toast="打开成员详情抽屉">详情</button></div></td>
+                    </tr>
+                    <tr>
+                      <td><div class="person"><span class="avatar">周</span><div><div class="strong">周敏</div><div class="cell-sub">zhou.min@qingchuan.com</div></div></div></td>
+                      <td class="mono">QC-2011</td><td>交互设计师</td><td class="muted">顾南</td>
+                      <td><span class="badge badge--ok">在职</span></td>
+                      <td><div class="ops"><button class="btn btn--sm btn--ghost" data-action="toast" data-toast="打开成员详情抽屉">详情</button></div></td>
+                    </tr>
+                    <tr>
+                      <td><div class="person"><span class="avatar">吴</span><div><div class="strong">吴桐</div><div class="cell-sub">wu.tong@qingchuan.com</div></div></div></td>
+                      <td class="mono">QC-1088</td><td>前端工程师</td><td class="muted">林知远</td>
+                      <td><span class="badge badge--warn">同步冲突</span></td>
+                      <td><div class="ops"><button class="btn btn--sm" data-action="toast" data-toast="打开冲突裁决（原型）">裁决</button></div></td>
+                    </tr>
+                    <tr>
+                      <td><div class="person"><span class="avatar">赵</span><div><div class="strong">赵一</div><div class="cell-sub">zhao.yi@qingchuan.com</div></div></div></td>
+                      <td class="mono">QC-3007</td><td>财务专员</td><td class="muted">沈岚</td>
+                      <td><span class="badge badge--neutral">停用</span></td>
+                      <td><div class="ops"><button class="btn btn--sm btn--ghost" data-action="toast" data-toast="打开成员详情抽屉">详情</button></div></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="table-pager"><span>5 条 · 共 72 条</span><button class="btn btn--sm">加载更多</button></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ═══ 角色与权限 ═══ -->
+        <section class="view" data-view="rbac">
+          <div class="page-head">
+            <div>
+              <p class="eyebrow">组织与权限</p>
+              <h1>角色与权限</h1>
+              <p class="page-sub">权限点由 manifest 声明、迁移落库、启动时双向对账；前端与后端读同一份注册表。</p>
+            </div>
+            <div class="page-actions">
+              <button class="btn" data-action="toast" data-toast="已导出权限矩阵（CSV）">
+                <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-download"/></svg>导出矩阵
+              </button>
+              <button class="btn btn--primary" data-action="toast" data-toast="新建角色（原型）">
+                <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><use href="#i-plus"/></svg>新建角色
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid--roles">
+            <div class="card">
+              <div class="card-head"><h3>角色</h3><span class="small muted">5 个</span></div>
+              <div class="card-body tight">
+                <ul class="list" id="role-list">
+                  <li class="list-row" data-role="tenant-admin" style="cursor:pointer;padding:11px 10px;border-radius:10px" >
+                    <div class="grow"><div class="title strong">租户管理员 <span class="badge badge--primary">内置</span></div><div class="sub">8 人 · 全部业务权限</div></div>
+                  </li>
+                  <li class="list-row is-active" data-role="approver" style="cursor:pointer;padding:11px 10px;border-radius:10px;background:var(--primary-soft)">
+                    <div class="grow"><div class="title strong">审批人</div><div class="sub">23 人 · 请假审批</div></div>
+                  </li>
+                  <li class="list-row" data-role="employee" style="cursor:pointer;padding:11px 10px;border-radius:10px">
+                    <div class="grow"><div class="title strong">普通员工</div><div class="sub">126 人 · 自助服务</div></div>
+                  </li>
+                  <li class="list-row" data-role="auditor" style="cursor:pointer;padding:11px 10px;border-radius:10px">
+                    <div class="grow"><div class="title strong">审计员</div><div class="sub">3 人 · 只读审计</div></div>
+                  </li>
+                  <li class="list-row" data-role="custom" style="cursor:pointer;padding:11px 10px;border-radius:10px">
+                    <div class="grow"><div class="title strong">项目观察员</div><div class="sub">6 人 · 自定义</div></div>
+                  </li>
+                </ul>
+              </div>
+            </div>
+
+            <div class="stack">
+              <div class="card">
+                <div class="card-head">
+                  <div>
+                    <h3 id="role-title">审批人</h3>
+                    <div class="small muted" id="role-sub">23 名成员 · 数据范围：本部门及下级</div>
+                  </div>
+                  <div class="row" style="gap:6px">
+                    <button class="btn btn--sm" data-action="toast" data-toast="角色名称与描述已进入编辑态">重命名</button>
+                    <button class="btn btn--sm btn--danger" data-action="confirm-delete-role">删除</button>
+                  </div>
+                </div>
+                <div class="card-body" style="padding-top:0">
+                  <div class="tabs" id="role-tabs">
+                    <button class="is-active" data-role-tab="perm">权限点</button>
+                    <button data-role-tab="members">成员</button>
+                    <button data-role-tab="inherit">继承</button>
+                  </div>
+
+                  <div class="tab-panel is-active" data-role-panel="perm">
+                    <div class="row" style="justify-content:space-between;margin-bottom:10px">
+                      <span class="small muted">勾选即生效于该角色的全部成员（保存后刷新判定缓存）</span>
+                      <label class="checkbox"><input type="checkbox" data-perm-all /> 全选/清空</label>
+                    </div>
+                    <div class="table-wrap">
+                      <table class="matrix" id="perm-matrix">
+                        <thead><tr><th>权限点</th><th>查看</th><th>新建</th><th>编辑</th><th>删除</th><th>审批</th></tr></thead>
+                        <tbody>
+                          <tr class="module-row"><td colspan="6">请假 · leave</td></tr>
+                          <tr><td>请假单</td><td><input type="checkbox" checked data-perm="leave:request:read"></td><td><input type="checkbox" data-perm="leave:request:write"></td><td><input type="checkbox" data-perm="leave:request:write"></td><td><input type="checkbox"></td><td><input type="checkbox" checked data-perm="leave:request:approve"></td></tr>
+                          <tr class="module-row"><td colspan="6">组织 · org</td></tr>
+                          <tr><td>组织架构</td><td><input type="checkbox" checked data-perm="org:org-node:read"></td><td><input type="checkbox"></td><td><input type="checkbox"></td><td><input type="checkbox"></td><td><input type="checkbox"></td></tr>
+                          <tr><td>组织成员</td><td><input type="checkbox" checked data-perm="org:user-org:read"></td><td><input type="checkbox"></td><td><input type="checkbox"></td><td><input type="checkbox"></td><td><input type="checkbox"></td></tr>
+                          <tr><td>同步冲突</td><td><input type="checkbox"></td><td><input type="checkbox"></td><td><input type="checkbox"></td><td><input type="checkbox"></td><td><input type="checkbox"></td></tr>
+                          <tr class="module-row"><td colspan="6">审计 · audit</td></tr>
+                          <tr><td>审计日志</td><td><input type="checkbox" checked data-perm="audit:events:read"></td><td><input type="checkbox"></td><td><input type="checkbox"></td><td><input type="checkbox"></td><td><input type="checkbox"></td></tr>
+                          <tr><td>链校验 / 归档</td><td><input type="checkbox"></td><td><input type="checkbox"></td><td><input type="checkbox"></td><td><input type="checkbox"></td><td><input type="checkbox" class="revoked" disabled></td></tr>
+                          <tr class="module-row"><td colspan="6">应用 · app</td></tr>
+                          <tr><td>应用注册表</td><td><input type="checkbox" checked data-perm="app:registry:read"></td><td><input type="checkbox"></td><td><input type="checkbox"></td><td><input type="checkbox"></td><td><input type="checkbox"></td></tr>
+                        </tbody>
+                      </table>
+                    </div>
+
+                    <div class="divider"></div>
+                    <div class="grid grid--2" style="gap:14px">
+                      <div class="field" style="margin-bottom:0">
+                        <label class="field-label">数据范围</label>
+                        <select class="select">
+                          <option>本部门及下级（默认）</option>
+                          <option>仅本人</option>
+                          <option>本部门</option>
+                          <option>全租户</option>
+                        </select>
+                        <span class="field-hint">越权访问返回 404，不泄露资源是否存在。</span>
+                      </div>
+                      <div class="field" style="margin-bottom:0">
+                        <label class="field-label">条件权限</label>
+                        <div class="input" style="display:flex;align-items:center;background:var(--surface-2)">
+                          <span class="mono">$record.amount &lt;= 10000</span>
+                        </div>
+                        <span class="field-hint">示例：金额超过 1 万需二级审批。</span>
+                      </div>
+                    </div>
+
+                    <div class="save-bar is-dirty" style="position:static;margin-top:16px;opacity:1;transform:none;pointer-events:auto">
+                      <span class="grow">权限矩阵有 <strong>4</strong> 项未保存改动</span>
+                      <button class="btn btn--sm">放弃</button>
+                      <button class="btn btn--sm btn--primary" data-action="toast" data-toast="权限已保存，判定缓存将在下个请求生效">保存</button>
+                    </div>
+                  </div>
+
+                  <div class="tab-panel" data-role-panel="members">
+                    <div class="table-wrap">
+                      <table class="table">
+                        <thead><tr><th>成员</th><th>部门</th><th>加入时间</th><th style="text-align:right">操作</th></tr></thead>
+                        <tbody>
+                          <tr><td><div class="person"><span class="avatar">林</span><span>林知远</span></div></td><td>平台组</td><td class="muted">2026-03-01</td><td><div class="ops"><button class="btn btn--sm btn--ghost">移除</button></div></td></tr>
+                          <tr><td><div class="person"><span class="avatar">陈</span><span>陈曦</span></div></td><td>平台组</td><td class="muted">2026-04-12</td><td><div class="ops"><button class="btn btn--sm btn--ghost">移除</button></div></td></tr>
+                          <tr><td><div class="person"><span class="avatar">周</span><span>周敏</span></div></td><td>设计组</td><td class="muted">2026-05-08</td><td><div class="ops"><button class="btn btn--sm btn--ghost">移除</button></div></td></tr>
+                        </tbody>
+                      </table>
+                    </div>
+                    <button class="btn btn--sm" style="margin-top:12px" data-action="toast" data-toast="绑定成员需先有用户目录端点（缺口）">绑定成员</button>
+                  </div>
+
+                  <div class="tab-panel" data-role-panel="inherit">
+                    <div class="row row--between" style="padding:12px;border:1px solid var(--line);border-radius:10px">
+                      <div><div class="strong">继承自：普通员工</div><div class="small muted">基础自助权限，不可撤销</div></div>
+                      <span class="badge badge--neutral">只读</span>
+                    </div>
+                    <p class="small muted" style="margin-top:12px">角色可多层继承；权限为并集，冲突时以显式授予为准。</p>
+                  </div>
+                </div>
+              </div>
+
+              <div class="card">
+                <div class="card-head"><h3>字段级权限示例</h3><span class="badge badge--info">sandbox:demo:secret</span></div>
+                <div class="card-body small muted">
+                  没有该权限点时，示例条目的“内部备注”字段在表格与表单中都不渲染（不是置灰）。
+                  后端的 <span class="mono">SchemaProjector::project</span> 与前端过滤同口径。
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ═══ 应用注册表 ═══ -->
+        <section class="view" data-view="apps">
+          <div class="page-head">
+            <div>
+              <p class="eyebrow">平台治理</p>
+              <h1>应用注册表</h1>
+              <p class="page-sub">工作台展示全部已注册应用；导航只展示填写了入口地址的应用。</p>
+            </div>
+            <div class="page-actions">
+              <button class="btn" data-action="toast" data-toast="已刷新工作台缓存">刷新工作台</button>
+              <button class="btn btn--primary" data-action="toast" data-toast="注册应用（原型）">
+                <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><use href="#i-plus"/></svg>注册应用
+              </button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="toolbar">
+              <div class="seg"><button class="is-active">全部 <span class="count">7</span></button><button>站内</button><button>第三方</button></div>
+              <div class="grow"></div>
+              <div class="toolbar-search">
+                <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-search"/></svg>
+                <input type="search" placeholder="搜索应用名称" />
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="table table--stack">
+                <thead><tr><th>应用</th><th>类型</th><th>入口地址</th><th>可见范围</th><th>状态</th><th>最近访问</th><th style="text-align:right">操作</th></tr></thead>
+                <tbody>
+                  <tr data-status="all" data-name="请假审批">
+                    <td data-label="应用"><div class="person"><div class="app-icon" style="width:32px;height:32px"><svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-calendar"/></svg></div><div><div class="strong">请假审批</div><div class="cell-sub">leave</div></div></div></td>
+                    <td data-label="类型"><span class="badge badge--primary">站内</span></td>
+                    <td data-label="入口" class="mono">/leave</td><td data-label="可见范围">全部成员</td>
+                    <td data-label="状态"><span class="badge badge--ok">启用</span></td>
+                    <td data-label="最近访问" class="muted">10 分钟前</td>
+                    <td data-label="操作"><div class="ops"><button class="btn btn--sm btn--ghost" data-action="toast" data-toast="编辑应用（原型）">编辑</button></div></td>
+                  </tr>
+                  <tr data-status="all" data-name="组织架构">
+                    <td data-label="应用"><div class="person"><div class="app-icon app-icon--cool" style="width:32px;height:32px"><svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-tree"/></svg></div><div><div class="strong">组织架构</div><div class="cell-sub">org</div></div></div></td>
+                    <td data-label="类型"><span class="badge badge--primary">站内</span></td>
+                    <td data-label="入口" class="mono">/org</td><td data-label="可见范围">管理员</td>
+                    <td data-label="状态"><span class="badge badge--ok">启用</span></td>
+                    <td data-label="最近访问" class="muted">昨天</td>
+                    <td data-label="操作"><div class="ops"><button class="btn btn--sm btn--ghost" data-action="toast" data-toast="编辑应用（原型）">编辑</button></div></td>
+                  </tr>
+                  <tr data-status="all" data-name="经营看板">
+                    <td data-label="应用"><div class="person"><div class="app-icon app-icon--warm" style="width:32px;height:32px;font-size:11px">BI</div><div><div class="strong">经营看板</div><div class="cell-sub">bi-dashboard</div></div></div></td>
+                    <td data-label="类型"><span class="badge badge--neutral">第三方</span></td>
+                    <td data-label="入口" class="mono">https://bi.example.com</td><td data-label="可见范围">管理层</td>
+                    <td data-label="状态"><span class="badge badge--ok">启用</span></td>
+                    <td data-label="最近访问" class="muted">2 天前</td>
+                    <td data-label="操作"><div class="ops"><button class="btn btn--sm btn--ghost" data-action="toast" data-toast="编辑应用（原型）">编辑</button></div></td>
+                  </tr>
+                  <tr data-status="all" data-name="旧版门户">
+                    <td data-label="应用"><div class="person"><div class="app-icon" style="width:32px;height:32px;font-size:11px">旧</div><div><div class="strong">旧版门户</div><div class="cell-sub">legacy-portal</div></div></div></td>
+                    <td data-label="类型"><span class="badge badge--neutral">第三方</span></td>
+                    <td data-label="入口" class="muted">未填写</td><td data-label="可见范围">全部成员</td>
+                    <td data-label="状态"><span class="badge badge--warn">缺入口</span></td>
+                    <td data-label="最近访问" class="muted">—</td>
+                    <td data-label="操作"><div class="ops"><button class="btn btn--sm" data-action="toast" data-toast="请补充入口地址后再启用导航">补入口</button></div></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="table-pager"><span>4 条 · 共 7 条</span><button class="btn btn--sm">加载更多</button></div>
+          </div>
+
+          <div class="grid grid--2" style="margin-top:16px">
+            <div class="card">
+              <div class="card-head"><h3>工作台参数</h3><span class="badge badge--neutral">config</span></div>
+              <div class="card-body">
+                <div class="field">
+                  <label class="field-label">工作台最多展示应用数</label>
+                  <input class="input" type="number" value="12" />
+                  <span class="field-hint">对应 <span class="mono">app.workspace.maxApps</span>，每请求读取，改完即生效。</span>
+                </div>
+                <div class="field" style="margin-bottom:0">
+                  <label class="field-label">“最近使用”条数</label>
+                  <input class="input" type="number" value="6" />
+                  <span class="field-hint">对应 <span class="mono">app.recent.count</span>。</span>
+                </div>
+              </div>
+            </div>
+            <div class="card">
+              <div class="card-head"><h3>导航下发</h3></div>
+              <div class="card-body small muted">
+                导航由 <span class="mono">GET /api/apps/navigation</span> 合成 manifest 菜单与已注册应用；
+                第三方应用是整页跳转，不进 SPA 路由表。
+                <div class="divider"></div>
+                <div class="row row--between"><span>当前下发 8 项</span><button class="btn btn--sm btn--ghost" data-action="toast" data-toast="已复制导航 JSON">查看 JSON</button></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ═══ 审计日志 ═══ -->
+        <section class="view" data-view="audit">
+          <div class="page-head">
+            <div>
+              <p class="eyebrow">平台治理</p>
+              <h1>审计日志</h1>
+              <p class="page-sub">哈希链式存储，逐条可校验；写操作均带 trace_id 与前后快照。</p>
+            </div>
+            <div class="page-actions">
+              <button class="btn" data-action="archive-audit">
+                <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><use href="#i-folder"/></svg>归档
+              </button>
+              <button class="btn btn--primary" data-action="verify-audit" id="verify-btn">
+                <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><use href="#i-shield"/></svg>立即校验
+              </button>
+            </div>
+          </div>
+
+          <div class="card section" style="border-color:color-mix(in srgb,var(--ok) 28%,var(--line))">
+            <div class="card-body row wrap" style="gap:14px">
+              <div class="app-icon" style="background:var(--ok-soft);color:var(--ok);border-color:color-mix(in srgb,var(--ok) 20%,transparent)">
+                <svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><use href="#i-shield"/></svg>
+              </div>
+              <div class="grow">
+                <div class="row" style="gap:8px"><strong id="verify-title">审计链完整</strong><span class="badge badge--ok" id="verify-badge">校验通过</span></div>
+                <div class="small muted" id="verify-sub">最近校验 今天 09:12 · 12,486 条事件 · 连续哈希一致</div>
+              </div>
+              <div class="small muted">上次归档：2026-11-01</div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="toolbar">
+              <div class="chips">
+                <button class="chip is-active">全部事件</button>
+                <button class="chip">认证</button>
+                <button class="chip">授权</button>
+                <button class="chip">组织</button>
+                <button class="chip">业务</button>
+              </div>
+              <div class="grow"></div>
+              <div class="toolbar-search">
+                <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-search"/></svg>
+                <input type="search" placeholder="操作者、对象或 trace_id" />
+              </div>
+              <select class="select" style="width:auto"><option>最近 24 小时</option><option>最近 7 天</option><option>自定义</option></select>
+            </div>
+
+            <div class="table-wrap">
+              <table class="table table--stack" id="audit-table">
+                <thead><tr><th>时间</th><th>事件</th><th>操作者</th><th>对象</th><th>结果</th><th>trace</th><th></th></tr></thead>
+                <tbody>
+                  <tr class="is-clickable" data-action="toggle-audit">
+                    <td data-label="时间" class="nowrap muted">11-28 10:24:07</td>
+                    <td data-label="事件"><div class="strong">组织同步冲突</div><div class="cell-sub">org.sync.conflict</div></td>
+                    <td data-label="操作者">system</td>
+                    <td data-label="对象">吴桐（QC-1088）</td>
+                    <td data-label="结果"><span class="badge badge--warn">部分成功</span></td>
+                    <td data-label="trace" class="mono">01H8X…4f2a</td>
+                    <td><svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-chevron-down"/></svg></td>
+                  </tr>
+                  <tr class="row-detail" hidden><td colspan="7" style="background:var(--surface-2)">
+                    <div class="grid grid--2" style="gap:16px">
+                      <div>
+                        <div class="small muted" style="margin-bottom:6px">变更详情（已脱敏）</div>
+                        <pre class="mono" style="margin:0;white-space:pre-wrap;color:var(--ink-2)">{
+  "before": { "title": "前端工程师", "managerId": "QC-1001" },
+  "after":  { "title": "高级前端工程师", "managerId": "QC-1001" },
+  "source": "scim:okta"
+}</pre>
+                      </div>
+                      <div>
+                        <div class="small muted" style="margin-bottom:6px">链路信息</div>
+                        <div class="kv">
+                          <dt>链序号</dt><dd class="mono">#12486</dd>
+                          <dt>记录哈希</dt><dd class="mono" style="word-break:break-all">9f2c…d41e</dd>
+                          <dt>IP / UA</dt><dd class="mono">10.8.2.31 · Okta-SCIM/1.0</dd>
+                          <dt>租户</dt><dd class="mono">qingchuan</dd>
+                        </div>
+                      </div>
+                    </div>
+                  </td></tr>
+
+                  <tr class="is-clickable" data-action="toggle-audit">
+                    <td data-label="时间" class="nowrap muted">11-28 09:40:12</td>
+                    <td data-label="事件"><div class="strong">提交请假单</div><div class="cell-sub">leave.request.submit</div></td>
+                    <td data-label="操作者">陈曦</td>
+                    <td data-label="对象">请假单 LV-2026-0142</td>
+                    <td data-label="结果"><span class="badge badge--ok">成功</span></td>
+                    <td data-label="trace" class="mono">01H8X…91c0</td>
+                    <td><svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-chevron-down"/></svg></td>
+                  </tr>
+                  <tr class="row-detail" hidden><td colspan="7" style="background:var(--surface-2)">
+                    <div class="kv">
+                      <dt>状态流转</dt><dd><span class="badge badge--neutral">draft</span> → <span class="badge badge--warn">pending</span></dd>
+                      <dt>链序号</dt><dd class="mono">#12485</dd>
+                      <dt>IP / UA</dt><dd class="mono">10.8.4.12 · Chrome/131 (macOS)</dd>
+                    </div>
+                  </td></tr>
+
+                  <tr class="is-clickable" data-action="toggle-audit">
+                    <td data-label="时间" class="nowrap muted">11-28 09:12:44</td>
+                    <td data-label="事件"><div class="strong">审计链校验</div><div class="cell-sub">audit.chain.verify</div></td>
+                    <td data-label="操作者">林知远</td>
+                    <td data-label="对象">租户审计链</td>
+                    <td data-label="结果"><span class="badge badge--ok">成功</span></td>
+                    <td data-label="trace" class="mono">01H8X…77ab</td>
+                    <td><svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-chevron-down"/></svg></td>
+                  </tr>
+                  <tr class="row-detail" hidden><td colspan="7" style="background:var(--surface-2)">
+                    <div class="kv"><dt>校验范围</dt><dd>12,486 条</dd><dt>耗时</dt><dd>842 ms</dd><dt>结论</dt><dd>哈希链一致，无缺口</dd></div>
+                  </td></tr>
+
+                  <tr class="is-clickable" data-action="toggle-audit">
+                    <td data-label="时间" class="nowrap muted">11-28 08:02:19</td>
+                    <td data-label="事件"><div class="strong">撤销登录会话</div><div class="cell-sub">iam.session.revoke</div></td>
+                    <td data-label="操作者">林知远</td>
+                    <td data-label="对象">会话 sess_8fa2</td>
+                    <td data-label="结果"><span class="badge badge--ok">成功</span></td>
+                    <td data-label="trace" class="mono">01H8X…1d33</td>
+                    <td><svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-chevron-down"/></svg></td>
+                  </tr>
+                  <tr class="row-detail" hidden><td colspan="7" style="background:var(--surface-2)">
+                    <div class="kv"><dt>原因</dt><dd>用户在“账号与安全”主动下线</dd><dt>链序号</dt><dd class="mono">#12483</dd></div>
+                  </td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="table-pager"><span>显示 4 条 · 共 12,486 条（游标）</span><button class="btn btn--sm">加载更多</button></div>
+          </div>
+
+          <p class="small muted" style="margin-top:12px">
+            无 <span class="tag">audit:verify:run</span> 权限时“立即校验”不渲染；
+            无 <span class="tag">audit:archive:run</span> 时“归档”不渲染。本页数据默认保留 180 天。
+          </p>
+        </section>
+
+        <!-- ═══ 通知中心 ═══ -->
+        <section class="view" data-view="notify">
+          <div class="page-head">
+            <div>
+              <p class="eyebrow">平台治理</p>
+              <h1>通知中心</h1>
+              <p class="page-sub">模板按事件键维护，多语言渲染；投递失败可重投，死信可追踪。</p>
+            </div>
+            <div class="page-actions">
+              <button class="btn btn--primary" data-action="toast" data-toast="新建模板（原型）">
+                <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><use href="#i-plus"/></svg>新建模板
+              </button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-body" style="padding-bottom:0">
+              <div class="tabs" id="notify-tabs">
+                <button class="is-active" data-notify-tab="templates">模板 <span class="count">8</span></button>
+                <button data-notify-tab="deliveries">投递记录</button>
+                <button data-notify-tab="prefs">我的偏好</button>
+              </div>
+            </div>
+
+            <div class="tab-panel is-active" data-notify-panel="templates">
+              <div class="toolbar">
+                <div class="chips"><button class="chip is-active">全部</button><button class="chip">站内</button><button class="chip">邮件</button></div>
+                <div class="grow"></div>
+                <div class="toolbar-search"><svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-search"/></svg><input type="search" placeholder="搜索模板名或事件键" /></div>
+              </div>
+              <div class="table-wrap">
+                <table class="table table--stack">
+                  <thead><tr><th>模板</th><th>事件键</th><th>渠道</th><th>语言</th><th>状态</th><th>更新时间</th><th style="text-align:right">操作</th></tr></thead>
+                  <tbody>
+                    <tr data-status="all" data-name="请假待审批">
+                      <td data-label="模板"><div class="strong">请假待审批</div><div class="cell-sub">通知审批人处理</div></td>
+                      <td data-label="事件键" class="mono">leave.request.pending</td>
+                      <td data-label="渠道"><span class="badge badge--info">站内</span> <span class="badge badge--neutral">邮件</span></td>
+                      <td data-label="语言">zh-CN / en-US</td>
+                      <td data-label="状态"><span class="badge badge--ok">启用</span></td>
+                      <td data-label="更新" class="muted">11-20</td>
+                      <td data-label="操作"><div class="ops"><button class="btn btn--sm btn--ghost" data-action="preview-template">预览</button><button class="btn btn--sm btn--ghost">编辑</button></div></td>
+                    </tr>
+                    <tr data-status="all" data-name="审批结果">
+                      <td data-label="模板"><div class="strong">审批结果通知</div><div class="cell-sub">告知申请人结果</div></td>
+                      <td data-label="事件键" class="mono">leave.request.decided</td>
+                      <td data-label="渠道"><span class="badge badge--info">站内</span></td>
+                      <td data-label="语言">zh-CN / en-US</td>
+                      <td data-label="状态"><span class="badge badge--ok">启用</span></td>
+                      <td data-label="更新" class="muted">11-18</td>
+                      <td data-label="操作"><div class="ops"><button class="btn btn--sm btn--ghost" data-action="preview-template">预览</button><button class="btn btn--sm btn--ghost">编辑</button></div></td>
+                    </tr>
+                    <tr data-status="all" data-name="同步冲突告警">
+                      <td data-label="模板"><div class="strong">同步冲突告警</div><div class="cell-sub">发给租户管理员</div></td>
+                      <td data-label="事件键" class="mono">org.sync.conflict</td>
+                      <td data-label="渠道"><span class="badge badge--info">站内</span> <span class="badge badge--neutral">邮件</span></td>
+                      <td data-label="语言">zh-CN</td>
+                      <td data-label="状态"><span class="badge badge--warn">草稿</span></td>
+                      <td data-label="更新" class="muted">11-26</td>
+                      <td data-label="操作"><div class="ops"><button class="btn btn--sm btn--ghost" data-action="preview-template">预览</button><button class="btn btn--sm btn--ghost">编辑</button></div></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="tab-panel" data-notify-panel="deliveries">
+              <div class="toolbar">
+                <div class="chips"><button class="chip is-active">全部</button><button class="chip">失败</button><button class="chip">死信</button></div>
+                <div class="grow"></div>
+                <span class="small muted">近 24 小时 · 成功率 98.6%</span>
+              </div>
+              <div class="table-wrap">
+                <table class="table table--stack">
+                  <thead><tr><th>收件人</th><th>模板</th><th>渠道</th><th>状态</th><th>时间</th><th style="text-align:right">操作</th></tr></thead>
+                  <tbody>
+                    <tr><td data-label="收件人">陈曦</td><td data-label="模板">请假待审批</td><td data-label="渠道">站内</td><td data-label="状态"><span class="badge badge--ok">已送达</span></td><td data-label="时间" class="muted">10:02</td><td data-label="操作"><div class="ops"><span class="small muted">—</span></div></td></tr>
+                    <tr><td data-label="收件人">周敏</td><td data-label="模板">审批结果通知</td><td data-label="渠道">邮件</td><td data-label="状态"><span class="badge badge--danger">失败</span></td><td data-label="时间" class="muted">09:51</td><td data-label="操作"><div class="ops"><button class="btn btn--sm" data-action="toast" data-toast="已重新投递，等待回执">重投</button></div></td></tr>
+                    <tr><td data-label="收件人">林知远</td><td data-label="模板">同步冲突告警</td><td data-label="渠道">站内</td><td data-label="状态"><span class="badge badge--warn">重试中</span></td><td data-label="时间" class="muted">10:24</td><td data-label="操作"><div class="ops"><span class="small muted">第 2 次</span></div></td></tr>
+                    <tr><td data-label="收件人">赵一</td><td data-label="模板">审批结果通知</td><td data-label="渠道">邮件</td><td data-label="状态"><span class="badge badge--danger">死信</span></td><td data-label="时间" class="muted">昨天 18:07</td><td data-label="操作"><div class="ops"><button class="btn btn--sm" data-action="toast" data-toast="已查看死信详情">详情</button></div></td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="tab-panel" data-notify-panel="prefs">
+              <div class="card-body">
+                <div class="stack" style="max-width:560px">
+                  <div class="row row--between" style="padding:12px 0;border-bottom:1px solid var(--line)">
+                    <div><div class="strong">站内通知</div><div class="small muted">审批、系统告警与任务完成</div></div>
+                    <div class="switch is-on" data-action="toggle-switch" role="switch" aria-checked="true" tabindex="0"></div>
+                  </div>
+                  <div class="row row--between" style="padding:12px 0;border-bottom:1px solid var(--line)">
+                    <div><div class="strong">邮件通知</div><div class="small muted">发送到 lin.zhiyuan@qingchuan.com</div></div>
+                    <div class="switch is-on" data-action="toggle-switch" role="switch" aria-checked="true" tabindex="0"></div>
+                  </div>
+                  <div class="row row--between" style="padding:12px 0;border-bottom:1px solid var(--line)">
+                    <div><div class="strong">每日摘要</div><div class="small muted">每天 09:00 汇总待办（时区 Asia/Shanghai）</div></div>
+                    <div class="switch" data-action="toggle-switch" role="switch" aria-checked="false" tabindex="0"></div>
+                  </div>
+                  <div class="field" style="margin-top:8px">
+                    <label class="field-label">免打扰时段</label>
+                    <div class="input-group">
+                      <input class="input" type="time" value="20:00" />
+                      <span class="row muted">至</span>
+                      <input class="input" type="time" value="08:30" />
+                    </div>
+                    <span class="field-hint">免打扰期间仅保留站内通知，邮件顺延到次日。</span>
+                  </div>
+                  <div class="row" style="justify-content:flex-end"><button class="btn btn--primary" data-action="toast" data-toast="通知偏好已保存">保存偏好</button></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ═══ 文件与任务 ═══ -->
+        <section class="view" data-view="files">
+          <div class="page-head">
+            <div>
+              <p class="eyebrow">平台治理</p>
+              <h1>文件与任务</h1>
+              <p class="page-sub">对象存储支持分片上传与预签名下载；导入导出为异步任务，失败行可逐条查看。</p>
+            </div>
+            <div class="page-actions">
+              <button class="btn" data-action="toast" data-toast="已创建导出任务（原型）">
+                <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-download"/></svg>新建导出
+              </button>
+              <button class="btn btn--primary" data-action="toast" data-toast="请选择导入文件（原型）">
+                <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-upload"/></svg>新建导入
+              </button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-body" style="padding-bottom:0">
+              <div class="tabs" id="files-tabs">
+                <button class="is-active" data-files-tab="objects">文件 <span class="count">128</span></button>
+                <button data-files-tab="jobs">任务 <span class="count">2</span></button>
+              </div>
+            </div>
+
+            <div class="tab-panel is-active" data-files-panel="objects">
+              <div class="card-body" style="padding-bottom:0">
+                <div class="dropzone" data-action="toast" data-toast="已开始上传（原型）">
+                  <svg width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><use href="#i-upload"/></svg>
+                  <div><strong>拖拽文件到此处</strong>，或点击选择</div>
+                  <div class="small muted">单文件 ≤ 2 GB · 支持分片续传 · 上传后进入病毒扫描队列</div>
+                </div>
+              </div>
+              <div class="table-wrap" style="margin-top:16px">
+                <table class="table table--stack">
+                  <thead><tr><th>文件</th><th>大小</th><th>上传者</th><th>时间</th><th>状态</th><th style="text-align:right">操作</th></tr></thead>
+                  <tbody>
+                    <tr data-status="all" data-name="组织成员导入模板.xlsx">
+                      <td data-label="文件"><div class="strong">组织成员导入模板.xlsx</div><div class="cell-sub">imports/2026/11/</div></td>
+                      <td data-label="大小" class="num">24 KB</td><td data-label="上传者">林知远</td><td data-label="时间" class="muted">10:12</td>
+                      <td data-label="状态"><span class="badge badge--ok">就绪</span></td>
+                      <td data-label="操作"><div class="ops"><button class="btn btn--sm btn--ghost" data-action="toast" data-toast="已生成 5 分钟有效的下载链接">下载</button></div></td>
+                    </tr>
+                    <tr data-status="all" data-name="2026Q4-报销明细.xlsx">
+                      <td data-label="文件"><div class="strong">2026Q4-报销明细.xlsx</div><div class="cell-sub">finance/2026/q4/</div></td>
+                      <td data-label="大小" class="num">1.2 MB</td><td data-label="上传者">赵一</td><td data-label="时间" class="muted">昨天</td>
+                      <td data-label="状态"><span class="badge badge--ok">就绪</span></td>
+                      <td data-label="操作"><div class="ops"><button class="btn btn--sm btn--ghost" data-action="toast" data-toast="已生成 5 分钟有效的下载链接">下载</button></div></td>
+                    </tr>
+                    <tr data-status="all" data-name="合同扫描件-2026-011.pdf">
+                      <td data-label="文件"><div class="strong">合同扫描件-2026-011.pdf</div><div class="cell-sub">contracts/2026/</div></td>
+                      <td data-label="大小" class="num">8.4 MB</td><td data-label="上传者">周敏</td><td data-label="时间" class="muted">11-26</td>
+                      <td data-label="状态"><span class="badge badge--warn">扫描中</span></td>
+                      <td data-label="操作"><div class="ops"><span class="small muted">暂不可下载</span></div></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="table-pager"><span>3 条 · 共 128 条 · 已用 2.1 GB / 20 GB</span><button class="btn btn--sm">加载更多</button></div>
+            </div>
+
+            <div class="tab-panel" data-files-panel="jobs">
+              <div class="card-body">
+                <div class="stack">
+                  <div style="padding:14px;border:1px solid var(--line);border-radius:12px">
+                    <div class="row row--between" style="margin-bottom:8px">
+                      <div><div class="strong">成员批量导入</div><div class="small muted">2026-11-28 09:58 · 由林知远发起</div></div>
+                      <span class="badge badge--warn">3 行失败</span>
+                    </div>
+                    <div class="progress"><span style="width:100%"></span></div>
+                    <div class="row row--between" style="margin-top:8px">
+                      <span class="small muted">成功 117 · 失败 3 · 跳过 2</span>
+                      <button class="btn btn--sm" data-action="toast" data-toast="打开 3 条失败明细：邮箱重复（2）、部门不存在（1）">查看失败行</button>
+                    </div>
+                  </div>
+                  <div style="padding:14px;border:1px solid var(--line);border-radius:12px">
+                    <div class="row row--between" style="margin-bottom:8px">
+                      <div><div class="strong">审计日志导出（10 月）</div><div class="small muted">2026-11-28 10:20 · 由林知远发起</div></div>
+                      <span class="badge badge--info">进行中 64%</span>
+                    </div>
+                    <div class="progress"><span style="width:64%"></span></div>
+                    <div class="row row--between" style="margin-top:8px">
+                      <span class="small muted">预计剩余 1 分 20 秒</span>
+                      <button class="btn btn--sm btn--ghost" data-action="toast" data-toast="任务已取消（原型）">取消</button>
+                    </div>
+                  </div>
+                  <div style="padding:14px;border:1px solid var(--line);border-radius:12px">
+                    <div class="row row--between">
+                      <div><div class="strong">组织成员导入（昨日）</div><div class="small muted">2026-11-27 16:02 · 由沈岚发起</div></div>
+                      <span class="badge badge--ok">完成</span>
+                    </div>
+                    <div class="row row--between" style="margin-top:8px">
+                      <span class="small muted">成功 64 · 失败 0</span>
+                      <button class="btn btn--sm btn--ghost" data-action="toast" data-toast="导出结果已下载">下载结果</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ═══ OAuth 客户端 ═══ -->
+        <section class="view" data-view="oauth">
+          <div class="page-head">
+            <div>
+              <p class="eyebrow">开发者</p>
+              <h1>OAuth 客户端</h1>
+              <p class="page-sub">出站 IdP：授权码 + PKCE、设备码与令牌内省；与登录令牌共用同一套 ES256 密钥。</p>
+            </div>
+            <div class="page-actions">
+              <button class="btn btn--primary" data-action="toast" data-toast="新建客户端（原型）：请记录 client_secret，仅展示一次">
+                <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><use href="#i-plus"/></svg>新建客户端
+              </button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-body" style="padding-bottom:0">
+              <div class="tabs" id="oauth-tabs">
+                <button class="is-active" data-oauth-tab="clients">客户端 <span class="count">4</span></button>
+                <button data-oauth-tab="grants">授权记录</button>
+                <button data-oauth-tab="device">设备批准</button>
+              </div>
+            </div>
+
+            <div class="tab-panel is-active" data-oauth-panel="clients">
+              <div class="table-wrap">
+                <table class="table table--stack">
+                  <thead><tr><th>客户端</th><th>client_id</th><th>类型</th><th>回调 / 入口</th><th>状态</th><th style="text-align:right">操作</th></tr></thead>
+                  <tbody>
+                    <tr data-status="all" data-name="经营看板">
+                      <td data-label="客户端"><div class="strong">经营看板</div><div class="cell-sub">confidential</div></td>
+                      <td data-label="client_id" class="mono">bi-dashboard</td>
+                      <td data-label="类型"><span class="badge badge--primary">机密</span></td>
+                      <td data-label="回调" class="mono small">https://bi.example.com/callback</td>
+                      <td data-label="状态"><span class="badge badge--ok">启用</span></td>
+                      <td data-label="操作"><div class="ops"><button class="btn btn--sm btn--ghost" data-action="toast" data-toast="已复制 client_id">复制 ID</button><button class="btn btn--sm btn--danger" data-action="confirm-delete-client">删除</button></div></td>
+                    </tr>
+                    <tr data-status="all" data-name="CLI 工具">
+                      <td data-label="客户端"><div class="strong">CLI 工具</div><div class="cell-sub">public + device code</div></td>
+                      <td data-label="client_id" class="mono">qc-cli</td>
+                      <td data-label="类型"><span class="badge badge--neutral">公开</span></td>
+                      <td data-label="回调" class="mono small">urn:ietf:wg:oauth:2.0:oob</td>
+                      <td data-label="状态"><span class="badge badge--ok">启用</span></td>
+                      <td data-label="操作"><div class="ops"><button class="btn btn--sm btn--ghost" data-action="toast" data-toast="已复制 client_id">复制 ID</button><button class="btn btn--sm btn--danger" data-action="confirm-delete-client">删除</button></div></td>
+                    </tr>
+                    <tr data-status="all" data-name="移动端 App">
+                      <td data-label="客户端"><div class="strong">移动端 App</div><div class="cell-sub">public + PKCE</div></td>
+                      <td data-label="client_id" class="mono">qc-mobile</td>
+                      <td data-label="类型"><span class="badge badge--neutral">公开</span></td>
+                      <td data-label="回调" class="mono small">qcapp://oauth/callback</td>
+                      <td data-label="状态"><span class="badge badge--warn">停用</span></td>
+                      <td data-label="操作"><div class="ops"><button class="btn btn--sm btn--ghost" data-action="toast" data-toast="已复制 client_id">复制 ID</button><button class="btn btn--sm btn--danger" data-action="confirm-delete-client">删除</button></div></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="card-body" style="padding-top:0">
+                <div class="row wrap small muted" style="gap:16px">
+                  <span>发现文档 <span class="mono">/.well-known/oauth-authorization-server</span></span>
+                  <span>JWKS <span class="mono">/.well-known/jwks.json</span></span>
+                  <a href="#" data-action="toast" data-toast="已复制发现文档地址">复制</a>
+                </div>
+              </div>
+            </div>
+
+            <div class="tab-panel" data-oauth-panel="grants">
+              <div class="toolbar">
+                <div class="chips"><button class="chip is-active">全部</button><button class="chip">有效</button><button class="chip">已撤销</button></div>
+                <div class="grow"></div>
+                <span class="small muted">用户可在此自助撤销；管理员可代为撤销</span>
+              </div>
+              <div class="table-wrap">
+                <table class="table table--stack">
+                  <thead><tr><th>用户</th><th>客户端</th><th>scope</th><th>授权时间</th><th>状态</th><th style="text-align:right">操作</th></tr></thead>
+                  <tbody>
+                    <tr><td data-label="用户">林知远</td><td data-label="客户端">经营看板</td><td data-label="scope"><span class="tag">openid</span> <span class="tag">profile</span> <span class="tag">leave:read</span></td><td data-label="授权时间" class="muted">11-20 14:02</td><td data-label="状态"><span class="badge badge--ok">有效</span></td><td data-label="操作"><div class="ops"><button class="btn btn--sm btn--danger" data-action="confirm-revoke">撤销</button></div></td></tr>
+                    <tr><td data-label="用户">陈曦</td><td data-label="客户端">CLI 工具</td><td data-label="scope"><span class="tag">openid</span> <span class="tag">audit:read</span></td><td data-label="授权时间" class="muted">11-26 09:31</td><td data-label="状态"><span class="badge badge--ok">有效</span></td><td data-label="操作"><div class="ops"><button class="btn btn--sm btn--danger" data-action="confirm-revoke">撤销</button></div></td></tr>
+                    <tr><td data-label="用户">周敏</td><td data-label="客户端">移动端 App</td><td data-label="scope"><span class="tag">openid</span> <span class="tag">profile</span></td><td data-label="授权时间" class="muted">10-02 11:15</td><td data-label="状态"><span class="badge badge--neutral">已撤销</span></td><td data-label="操作"><div class="ops"><span class="small muted">—</span></div></td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="tab-panel" data-oauth-panel="device">
+              <div class="card-body">
+                <div class="grid grid--2">
+                  <div>
+                    <h3 style="font-size:15px;margin-bottom:6px">批准设备登录</h3>
+                    <p class="small muted" style="margin-bottom:14px">用户在 CLI 或电视端看到 8 位代码后，在此输入并确认。此页面为公开路由，未登录会先引导登录。</p>
+                    <div class="field">
+                      <label class="field-label">设备代码</label>
+                      <input class="input mono" placeholder="例如 WDJB-MJHT" style="letter-spacing:.12em;text-transform:uppercase" />
+                      <span class="field-hint">代码 10 分钟内有效，仅可使用一次。</span>
+                    </div>
+                    <button class="btn btn--primary" data-action="toast" data-toast="设备已批准：CLI 工具 · scope openid profile">批准设备</button>
+                  </div>
+                  <div class="card" style="background:var(--surface-2);box-shadow:none">
+                    <div class="card-body">
+                      <div class="small muted" style="margin-bottom:8px">安全提示</div>
+                      <ul class="stack small" style="gap:6px;color:var(--ink-2)">
+                        <li>· 只批准你本人发起的设备登录</li>
+                        <li>· 批准后可在“账号与安全 → 我的授权”撤销</li>
+                        <li>· 令牌内省接口仅限运维角色调用</li>
+                      </ul>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ═══ 系统配置 ═══ -->
+        <section class="view" data-view="config">
+          <div class="page-head">
+            <div>
+              <p class="eyebrow">开发者</p>
+              <h1>系统配置</h1>
+              <p class="page-sub">租户级配置与功能开关；改动在下个请求生效（带 epoch 缓存失效）。</p>
+            </div>
+            <div class="page-actions">
+              <span class="badge badge--neutral">角色：<span class="mono">config:entry:write</span></span>
+            </div>
+          </div>
+
+          <div class="grid grid--2">
+            <div class="card">
+              <div class="card-head"><h3>品牌</h3><span class="small muted">GET /api/config/branding</span></div>
+              <div class="card-body">
+                <div class="field">
+                  <label class="field-label">主色</label>
+                  <div class="swatch-row" id="swatches">
+                    <button class="swatch is-active" data-color="#3f7a6b" style="background:#3f7a6b" aria-label="雾松绿"></button>
+                    <button class="swatch" data-color="#4b6e8c" style="background:#4b6e8c" aria-label="远山蓝"></button>
+                    <button class="swatch" data-color="#8a6a4b" style="background:#8a6a4b" aria-label="胡桃棕"></button>
+                    <button class="swatch" data-color="#6b6f80" style="background:#6b6f80" aria-label="石墨灰"></button>
+                  </div>
+                  <span class="field-hint">只接受合法十六进制；非法或缺失时回落到中性色。</span>
+                </div>
+                <div class="field">
+                  <label class="field-label">系统名称</label>
+                  <input class="input" value="晴川科技 · 企业底座" />
+                </div>
+                <div class="field" style="margin-bottom:0">
+                  <label class="field-label">登录页预览</label>
+                  <div style="border:1px solid var(--line);border-radius:12px;padding:14px;background:var(--bg)">
+                    <div class="row" style="gap:10px">
+                      <div class="brand-mark" id="brand-preview">晴</div>
+                      <div><div class="strong" id="brand-preview-name">晴川科技 · 企业底座</div><div class="small muted">统一身份 · 组织 · 权限 · 审计</div></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head"><h3>功能开关</h3><span class="badge badge--neutral" id="config-change-badge">无变更</span></div>
+              <div class="card-body">
+                <div class="stack">
+                  <div class="row row--between" style="padding:8px 0">
+                    <div><div class="strong">请假审批模块</div><div class="small muted mono">module.leave.enabled</div></div>
+                    <div class="switch is-on" data-action="toggle-switch" data-dirty role="switch" aria-checked="true" tabindex="0"></div>
+                  </div>
+                  <div class="row row--between" style="padding:8px 0">
+                    <div><div class="strong">SCIM 自动同步</div><div class="small muted mono">org.scim.autoSync</div></div>
+                    <div class="switch is-on" data-action="toggle-switch" data-dirty role="switch" aria-checked="true" tabindex="0"></div>
+                  </div>
+                  <div class="row row--between" style="padding:8px 0">
+                    <div><div class="strong">OAuth 设备码</div><div class="small muted mono">oauth.deviceCode.enabled</div></div>
+                    <div class="switch" data-action="toggle-switch" data-dirty role="switch" aria-checked="false" tabindex="0"></div>
+                  </div>
+                  <div class="row row--between" style="padding:8px 0">
+                    <div><div class="strong">审计自动归档</div><div class="small muted mono">audit.archive.enabled</div></div>
+                    <div class="switch is-on" data-action="toggle-switch" data-dirty role="switch" aria-checked="true" tabindex="0"></div>
+                  </div>
+                </div>
+                <div class="divider"></div>
+                <div class="small muted">关闭模块后：菜单不再下发、接口返回 404；已产生的数据保留可查。</div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head"><h3>工作台与分页</h3></div>
+              <div class="card-body">
+                <div class="grid grid--2" style="gap:12px">
+                  <div class="field" style="margin-bottom:0"><label class="field-label">最近应用条数</label><input class="input" type="number" value="6" data-dirty /></div>
+                  <div class="field" style="margin-bottom:0"><label class="field-label">应用上限</label><input class="input" type="number" value="12" data-dirty /></div>
+                  <div class="field" style="margin-bottom:0"><label class="field-label">列表默认条数</label><input class="input" type="number" value="20" /></div>
+                  <div class="field" style="margin-bottom:0"><label class="field-label">列表上限</label><input class="input" type="number" value="200" disabled /></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head"><h3>限流</h3><span class="badge badge--ok">启用</span></div>
+              <div class="card-body">
+                <div class="grid grid--2" style="gap:12px">
+                  <div class="field" style="margin-bottom:0"><label class="field-label">租户 / 分钟</label><input class="input" type="number" value="600" /></div>
+                  <div class="field" style="margin-bottom:0"><label class="field-label">用户 / 分钟</label><input class="input" type="number" value="120" /></div>
+                  <div class="field" style="margin-bottom:0"><label class="field-label">单端点 / 分钟</label><input class="input" type="number" value="60" /></div>
+                  <div class="field" style="margin-bottom:0"><label class="field-label">窗口（秒）</label><input class="input" type="number" value="60" /></div>
+                </div>
+                <div class="error-box" style="margin-top:14px;background:var(--info-soft);border-color:color-mix(in srgb,var(--info) 26%,transparent)">
+                  <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" style="color:var(--info);flex:0 0 auto"><use href="#i-info"/></svg>
+                  <div class="small">配置读不到时限流 <strong>fail open</strong>（放行）而不是 500；就绪探针只在启用时检查限流存储。</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card" style="margin-top:16px">
+            <div class="card-head">
+              <h3>平台级参数</h3>
+              <span class="badge badge--warn">只读 · 需要 config:platform:read</span>
+            </div>
+            <div class="card-body small muted">
+              平台级配置（如 <span class="mono">theme.radius</span>、默认语言）由平台管理员维护，租户侧不可改。
+              当前角色有读权限但无写权限，因此控件为只读。
+            </div>
+          </div>
+
+          <div class="save-bar" id="config-save-bar">
+            <span class="grow"><strong>有未保存的改动</strong> · 保存后立即生效，无需重启</span>
+            <button class="btn btn--sm" data-action="discard-config">放弃</button>
+            <button class="btn btn--sm btn--primary" data-action="save-config">保存配置</button>
+          </div>
+        </section>
+
+        <!-- ═══ 账号与安全 ═══ -->
+        <section class="view" data-view="account">
+          <div class="page-head">
+            <div>
+              <p class="eyebrow">个人</p>
+              <h1>账号与安全</h1>
+              <p class="page-sub">会话、第二因素与第三方授权都在这里收口。</p>
+            </div>
+            <div class="page-actions">
+              <button class="btn btn--danger" data-action="confirm-logout">退出全部会话</button>
+            </div>
+          </div>
+
+          <div class="grid grid--2">
+            <div class="card">
+              <div class="card-body row" style="gap:14px">
+                <span class="avatar" style="width:56px;height:56px;font-size:20px">林</span>
+                <div class="grow">
+                  <div style="font-size:18px;font-weight:600">林知远</div>
+                  <div class="small muted">lin.zhiyuan@qingchuan.com · QC-1001</div>
+                  <div class="row wrap" style="gap:6px;margin-top:8px">
+                    <span class="badge badge--primary">租户管理员</span>
+                    <span class="badge badge--neutral">平台负责人</span>
+                    <span class="badge badge--ok">MFA 已开启</span>
+                  </div>
+                </div>
+              </div>
+              <div class="card-foot"><button class="btn btn--sm" data-action="toast" data-toast="资料编辑（原型）">编辑资料</button></div>
+            </div>
+
+            <div class="card">
+              <div class="card-head"><h3>安全</h3></div>
+              <div class="card-body stack">
+                <div class="row row--between">
+                  <div><div class="strong">密码</div><div class="small muted">上次修改 2026-08-12</div></div>
+                  <button class="btn btn--sm" data-action="toast" data-toast="修改密码（原型）：需验证当前密码">修改</button>
+                </div>
+                <div class="divider" style="margin:2px 0"></div>
+                <div class="row row--between">
+                  <div><div class="strong">多因素认证</div><div class="small muted">TOTP · 已绑定 1 个验证器</div></div>
+                  <button class="btn btn--sm btn--danger" data-action="toast" data-toast="关闭 MFA 需二次验证（原型）">关闭</button>
+                </div>
+                <div class="divider" style="margin:2px 0"></div>
+                <div class="row row--between">
+                  <div><div class="strong">登录方式</div><div class="small muted">本地密码 + 企业 SSO（Okta）</div></div>
+                  <span class="badge badge--ok">正常</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid grid--2" style="margin-top:16px">
+            <div class="card">
+              <div class="card-head"><h3>活跃会话</h3><span class="small muted">3 个</span></div>
+              <div class="card-body tight">
+                <div class="list">
+                  <div class="list-row">
+                    <div class="grow"><div class="title">Chrome · macOS <span class="badge badge--primary">当前</span></div><div class="sub">10.8.4.12 · 上海 · 2 分钟前</div></div>
+                    <span class="small muted">—</span>
+                  </div>
+                  <div class="list-row">
+                    <div class="grow"><div class="title">Safari · iPhone</div><div class="sub">10.8.2.77 · 上海 · 3 小时前</div></div>
+                    <button class="btn btn--sm btn--ghost" data-action="toast" data-toast="会话已撤销">撤销</button>
+                  </div>
+                  <div class="list-row">
+                    <div class="grow"><div class="title">CLI 工具</div><div class="sub">10.8.4.31 · 杭州 · 昨天</div></div>
+                    <button class="btn btn--sm btn--ghost" data-action="toast" data-toast="会话已撤销">撤销</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head"><h3>我的授权</h3><span class="small muted">OAuth grants</span></div>
+              <div class="card-body tight">
+                <div class="list">
+                  <div class="list-row">
+                    <div class="app-icon" style="width:32px;height:32px;font-size:11px">BI</div>
+                    <div class="grow"><div class="title">经营看板</div><div class="sub">openid · profile · leave:read · 11-20 授权</div></div>
+                    <button class="btn btn--sm btn--danger" data-action="confirm-revoke">撤销</button>
+                  </div>
+                  <div class="list-row">
+                    <div class="app-icon app-icon--cool" style="width:32px;height:32px;font-size:11px">CLI</div>
+                    <div class="grow"><div class="title">CLI 工具</div><div class="sub">openid · audit:read · 10-08 授权</div></div>
+                    <button class="btn btn--sm btn--danger" data-action="confirm-revoke">撤销</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card" style="margin-top:16px">
+            <div class="card-head"><h3>偏好</h3></div>
+            <div class="card-body">
+              <div class="grid grid--3" style="gap:14px">
+                <div class="field" style="margin-bottom:0"><label class="field-label">界面语言</label><select class="select"><option>简体中文</option><option>English</option></select></div>
+                <div class="field" style="margin-bottom:0"><label class="field-label">时区</label><select class="select"><option>Asia/Shanghai (UTC+8)</option><option>UTC</option></select></div>
+                <div class="field" style="margin-bottom:0"><label class="field-label">主题</label><select class="select" id="theme-select"><option value="light">浅色（暖亚麻）</option><option value="dark">深色（暖夜）</option><option value="auto">跟随系统</option></select></div>
+              </div>
+              <div class="small muted" style="margin-top:10px">语言与时区只影响本机显示；已下发的模块菜单文案随租户语言，不随个人切换（已知 TD-049）。</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ═══ 登录页 ═══ -->
+        <section class="view" data-view="login">
+          <div class="page-head">
+            <div>
+              <p class="eyebrow">界面样例 · 认证</p>
+              <h1>登录页</h1>
+              <p class="page-sub">租户由用户填写（D98）；企业 SSO 入口按租户探测后出现；错误按稳定错误码渲染。</p>
+            </div>
+            <div class="page-actions">
+              <div class="seg" id="login-state-seg">
+                <button class="is-active" data-login-state-btn="default">默认</button>
+                <button data-login-state-btn="bad-credentials">凭证错误</button>
+                <button data-login-state-btn="sso-required">强制 SSO</button>
+                <button data-login-state-btn="tenant-missing">缺租户</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="login-stage" id="login-stage" data-state="default">
+            <div class="login-brand">
+              <div class="login-brand-inner">
+                <div class="brand-mark login-brand-mark">底</div>
+                <h2>晴川科技 · 企业底座</h2>
+                <p class="login-brand-lede">统一身份、组织、权限与审计。<br />一次登录，进入你被授权的所有应用。</p>
+                <ul class="login-points">
+                  <li><svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><use href="#i-check"/></svg>多租户隔离，数据不越界</li>
+                  <li><svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><use href="#i-check"/></svg>角色与数据范围统一授权</li>
+                  <li><svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><use href="#i-check"/></svg>全链路审计，可追溯</li>
+                </ul>
+                <div class="login-brand-foot">v0.1.0 · staging · 私有化部署</div>
+              </div>
+            </div>
+
+            <div class="login-panel">
+              <div class="login-card">
+                <h2>登录</h2>
+                <p class="login-lede" id="login-lede">使用租户账号登录，或选择企业账号。</p>
+
+                <div class="login-alert" id="login-alert" hidden>
+                  <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><use href="#i-alert"/></svg>
+                  <div class="grow">
+                    <strong id="login-alert-title">提示</strong>
+                    <div class="small" id="login-alert-body"></div>
+                    <div class="mono login-alert-code" id="login-alert-code"></div>
+                  </div>
+                </div>
+
+                <form id="login-form" novalidate>
+                  <div class="field">
+                    <label class="field-label" for="login-tenant">租户 <span class="req">*</span></label>
+                    <input class="input" id="login-tenant" value="qingchuan" autocomplete="organization" />
+                    <span class="field-hint">由管理员提供，通常是企业短名。</span>
+                  </div>
+                  <div class="field login-password">
+                    <label class="field-label" for="login-user">账号</label>
+                    <input class="input" id="login-user" value="lin.zhiyuan" autocomplete="username" />
+                  </div>
+                  <div class="field login-password">
+                    <label class="field-label" for="login-pass">密码</label>
+                    <input class="input" id="login-pass" type="password" value="demo-password" autocomplete="current-password" />
+                    <div class="row row--between" style="margin-top:2px">
+                      <label class="checkbox"><input type="checkbox" checked /> 记住租户</label>
+                      <a href="#" data-action="toast" data-toast="已发送重置邮件（原型）">忘记密码？</a>
+                    </div>
+                  </div>
+                  <button class="btn btn--primary login-submit" type="submit">登录</button>
+                </form>
+
+                <div class="login-alt">或</div>
+                <div class="login-sso" id="login-sso">
+                  <button class="btn login-sso-btn" type="button" data-action="toast" data-toast="跳转企业 IdP（原型）">
+                    <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><use href="#i-shield"/></svg>
+                    使用企业账号（Okta）
+                  </button>
+                  <button class="btn login-sso-btn" type="button" data-action="toast" data-toast="LDAP 登录（原型）">
+                    <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><use href="#i-layers"/></svg>
+                    使用目录账号（LDAP）
+                  </button>
+                </div>
+
+                <p class="login-foot">登录即表示同意《服务条款》与《隐私政策》</p>
+              </div>
+              <div class="login-meta">
+                <span>简体中文</span><span>Asia/Shanghai</span><span>UTC+8</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ═══ 错误页 ═══ -->
+        <section class="view" data-view="error">
+          <div class="page-head">
+            <div>
+              <p class="eyebrow">界面样例 · 异常</p>
+              <h1>错误页</h1>
+              <p class="page-sub">按 ProblemDetails 的 code 渲染中文，始终展示 trace_id；404 不泄露资源是否存在。</p>
+            </div>
+          </div>
+
+          <div class="error-gallery">
+            <article class="error-page error-page--warn">
+              <div class="error-icon"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><use href="#i-shield"/></svg></div>
+              <div class="error-code">403</div>
+              <h3>没有权限访问这个页面</h3>
+              <p>当前角色缺少 <span class="mono">aibridge:run:kill</span>。请联系租户管理员，或切换到有权限的账号。</p>
+              <div class="error-meta">
+                <span class="tag">INSUFFICIENT_PERMISSION</span>
+                <span class="mono">trace 01H8X7K2M9Q4R6T8</span>
+              </div>
+              <div class="row" style="gap:8px">
+                <button class="btn btn--primary btn--sm" data-action="nav" data-view="workbench">返回工作台</button>
+                <button class="btn btn--sm" data-action="toast" data-toast="返回登录页切换账号（原型）">切换账号</button>
+              </div>
+            </article>
+
+            <article class="error-page">
+              <div class="error-icon"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><use href="#i-search"/></svg></div>
+              <div class="error-code">404</div>
+              <h3>页面不存在</h3>
+              <p>地址可能已变更，或该资源不在你的租户范围内。为避免泄露信息，这两种情况返回同一页面。</p>
+              <div class="error-meta">
+                <span class="tag">RESOURCE_NOT_FOUND</span>
+                <span class="mono">trace 01H8X8A1B2C3D4E5</span>
+              </div>
+              <div class="row" style="gap:8px">
+                <button class="btn btn--primary btn--sm" data-action="nav" data-view="workbench">回到工作台</button>
+                <button class="btn btn--sm" data-action="toast" data-toast="已复制地址（原型）">复制地址</button>
+              </div>
+            </article>
+
+            <article class="error-page error-page--danger">
+              <div class="error-icon"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><use href="#i-alert"/></svg></div>
+              <div class="error-code">500</div>
+              <h3>服务出现异常</h3>
+              <p>请求已记录，可稍后重试。如果反复出现，请把 trace_id 提供给运维。</p>
+              <div class="error-meta">
+                <span class="tag">INTERNAL_ERROR</span>
+                <span class="mono">trace 01H8X9C7D6E5F4A3</span>
+              </div>
+              <div class="row" style="gap:8px">
+                <button class="btn btn--primary btn--sm" data-action="toast" data-toast="正在重试（原型）">重试</button>
+                <button class="btn btn--sm" data-action="toast" data-toast="已复制 trace_id">复制 trace</button>
+              </div>
+            </article>
+
+            <article class="error-page error-page--info">
+              <div class="error-icon"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><use href="#i-clock"/></svg></div>
+              <div class="error-code">503</div>
+              <h3>服务暂时不可用</h3>
+              <p>系统正在升级或依赖未就绪，预计 10 分钟内恢复。已保存的内容不会丢失。</p>
+              <div class="error-meta">
+                <span class="tag">MODULE_UNAVAILABLE</span>
+                <span class="mono">trace 01H8XAD9E8F7G6B5</span>
+              </div>
+              <div class="row" style="gap:8px">
+                <button class="btn btn--primary btn--sm" data-action="toast" data-toast="已订阅恢复通知（原型）">恢复后通知我</button>
+                <button class="btn btn--sm" data-action="toast" data-toast="查看状态页（原型）">状态页</button>
+              </div>
+            </article>
+          </div>
+
+          <div class="card" style="margin-top:16px">
+            <div class="card-head"><h3>错误页的三条规则</h3><span class="badge badge--info">ProblemDetails</span></div>
+            <div class="card-body small muted">
+              ① 用户文案由前端按 <span class="mono">code</span> 渲染，后端不拼中文；
+              ② 任何错误都展示 <span class="mono">trace_id</span>，便于按链路排障；
+              ③ 资源越权与不存在返回同一 404，不泄露存在性。
+            </div>
+          </div>
+        </section>
+
+        <!-- ═══ 设计规范 ═══ -->
+        <section class="view" data-view="design">
+          <div class="page-head">
+            <div>
+              <p class="eyebrow">设计系统</p>
+              <h1>设计规范</h1>
+              <p class="page-sub">令牌、组件与三态；所有颜色只通过 CSS 变量消费，品牌主色运行期覆盖。</p>
+            </div>
+            <div class="page-actions">
+              <button class="btn" data-action="cycle-theme">切换主题查看暗色</button>
+            </div>
+          </div>
+
+          <div class="card section">
+            <div class="card-head"><h3>色彩</h3><span class="small muted">正文对比度亮色 11.8:1 · 暗色 12.4:1</span></div>
+            <div class="card-body">
+              <div class="grid grid--4" style="gap:10px">
+                <div><div style="height:46px;border-radius:10px;background:var(--primary)"></div><div class="small" style="margin-top:5px">主色 <span class="mono muted">--primary</span></div></div>
+                <div><div style="height:46px;border-radius:10px;background:var(--primary-soft);border:1px solid var(--line)"></div><div class="small" style="margin-top:5px">主色浅底 <span class="mono muted">--primary-soft</span></div></div>
+                <div><div style="height:46px;border-radius:10px;background:var(--ok)"></div><div class="small" style="margin-top:5px">成功 <span class="mono muted">--ok</span></div></div>
+                <div><div style="height:46px;border-radius:10px;background:var(--warn)"></div><div class="small" style="margin-top:5px">警告 <span class="mono muted">--warn</span></div></div>
+                <div><div style="height:46px;border-radius:10px;background:var(--danger)"></div><div class="small" style="margin-top:5px">危险 <span class="mono muted">--danger</span></div></div>
+                <div><div style="height:46px;border-radius:10px;background:var(--info)"></div><div class="small" style="margin-top:5px">信息 <span class="mono muted">--info</span></div></div>
+                <div><div style="height:46px;border-radius:10px;background:var(--surface);border:1px solid var(--line)"></div><div class="small" style="margin-top:5px">卡片 <span class="mono muted">--surface</span></div></div>
+                <div><div style="height:46px;border-radius:10px;background:var(--bg);border:1px solid var(--line)"></div><div class="small" style="margin-top:5px">页面底 <span class="mono muted">--bg</span></div></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid grid--2">
+            <div class="card">
+              <div class="card-head"><h3>字级</h3></div>
+              <div class="card-body stack">
+                <div><div class="eyebrow">EYEBROW · 12px</div><div style="font-size:25px;font-weight:600">页面标题 25px</div><div style="font-size:18px;font-weight:600">抽屉标题 18px</div><div style="font-size:15px;font-weight:500">区块标题 15px</div><div>正文 15px / 1.65 —— 长文阅读的舒适区。</div><div class="small muted">辅助文字 12.5px · 表格 13.5px</div></div>
+                <div class="divider"></div>
+                <div class="row wrap" style="gap:6px">
+                  <span class="badge badge--ok">已通过</span>
+                  <span class="badge badge--warn">待审批</span>
+                  <span class="badge badge--danger">已驳回</span>
+                  <span class="badge badge--info">进行中</span>
+                  <span class="badge badge--neutral">草稿</span>
+                  <span class="badge badge--primary">站内</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head"><h3>按钮与控件</h3></div>
+              <div class="card-body stack">
+                <div class="row wrap">
+                  <button class="btn btn--primary">主操作</button>
+                  <button class="btn">次操作</button>
+                  <button class="btn btn--soft">轻量</button>
+                  <button class="btn btn--ghost">幽灵</button>
+                  <button class="btn btn--danger">危险</button>
+                  <button class="btn" disabled>禁用</button>
+                </div>
+                <div class="field" style="margin:0">
+                  <label class="field-label">输入框 <span class="req">*</span></label>
+                  <input class="input" placeholder="聚焦时主色描边 + 3px 柔光环" />
+                </div>
+                <div class="row wrap"><div class="switch is-on" data-action="toggle-switch" role="switch" aria-checked="true" tabindex="0"></div><span class="small muted">开关</span><label class="checkbox"><input type="checkbox" checked /> 复选</label></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card section" style="margin-top:16px">
+            <div class="card-head"><h3>三态</h3><span class="small muted">空 · 错 · 加载</span></div>
+            <div class="card-body">
+              <div class="grid grid--3">
+                <div class="empty" style="border:1px dashed var(--line-strong);border-radius:12px">
+                  <div class="empty-icon"><svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7"><use href="#i-inbox"/></svg></div>
+                  <h3>还没有请假单</h3>
+                  <p>提交第一张请假单后，审批进度会显示在这里。</p>
+                  <button class="btn btn--sm btn--primary" data-action="new-leave">新建请假</button>
+                </div>
+                <div class="stack" style="gap:10px">
+                  <div class="error-box">
+                    <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" style="color:var(--danger);flex:0 0 auto"><use href="#i-alert"/></svg>
+                    <div class="grow">
+                      <div><strong>权限不足</strong></div>
+                      <div class="small muted">当前角色缺少 leave:request:approve。</div>
+                      <div class="code">INSUFFICIENT_PERMISSION</div>
+                      <div class="trace">trace_id: 01H8X7K2M9Q4R6T8V0W2Y4Z6A1</div>
+                      <button class="btn btn--sm" style="margin-top:8px" data-action="toast" data-toast="已重新请求（原型）">重试</button>
+                    </div>
+                  </div>
+                  <div class="small muted">错误体统一按 code + params 渲染中文，detail 不直接展示。</div>
+                </div>
+                <div class="stack" style="gap:12px">
+                  <div class="skeleton" style="width:60%"></div>
+                  <div class="skeleton" style="width:92%"></div>
+                  <div class="skeleton" style="width:78%"></div>
+                  <div class="skeleton" style="width:86%;height:48px"></div>
+                  <div class="small muted">列表首屏用骨架，切换视图不整页闪烁。</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head"><h3>响应式断点</h3></div>
+            <div class="card-body">
+              <div class="kv" style="grid-template-columns:150px 1fr">
+                <dt>≥ 1280px</dt><dd>侧栏 248px + 内容区；表格 7–9 列；抽屉 480px</dd>
+                <dt>1024–1279px</dt><dd>侧栏折叠为 76px 图标栏；卡片改两列</dd>
+                <dt>768–1023px</dt><dd>侧栏变抽屉；双栏页面上下堆叠</dd>
+                <dt>&lt; 768px</dt><dd>底部 Tab；表格转卡片；抽屉全屏；操作进“更多”</dd>
+              </div>
+              <div class="divider"></div>
+              <div class="small muted">触控目标 ≥ 44×44px；移动端输入框 16px 防缩放；底部安全区用 <span class="mono">env(safe-area-inset-bottom)</span>。</div>
+            </div>
+          </div>
+        </section>
+
+      </div>
+    </main>
+
+    <!-- ── 移动端底部 Tab ─────────────────────────────────── -->
+    <nav class="tabbar" aria-label="快捷导航">
+      <button class="is-active" data-action="nav" data-view="workbench">
+        <svg fill="none" stroke="currentColor" stroke-width="1.7"><use href="#i-grid"/></svg><span>工作台</span>
+      </button>
+      <button data-action="nav" data-view="inbox">
+        <svg fill="none" stroke="currentColor" stroke-width="1.7"><use href="#i-inbox"/></svg><span>待办</span>
+        <span class="badge-dot nav-count">3</span>
+      </button>
+      <button data-action="nav" data-view="apps">
+        <svg fill="none" stroke="currentColor" stroke-width="1.7"><use href="#i-apps"/></svg><span>应用</span>
+      </button>
+      <button data-action="nav" data-view="account">
+        <svg fill="none" stroke="currentColor" stroke-width="1.7"><use href="#i-user"/></svg><span>我的</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- ── 浮层 ─────────────────────────────────────────────── -->
+  <div class="scrim" id="scrim" data-action="close-overlays"></div>
+
+  <aside class="drawer" id="drawer" aria-hidden="true" aria-label="详情">
+    <div class="drawer-head">
+      <div class="grow">
+        <div class="row" style="gap:8px;margin-bottom:4px">
+          <span class="badge badge--warn" id="drawer-badge">待审批</span>
+          <span class="small muted" id="drawer-id">LV-2026-0142</span>
+        </div>
+        <h2 id="drawer-title">陈曦 · 年假 3 天</h2>
+        <div class="small muted" id="drawer-sub">提交于今天 09:40 · 审批 SLA 剩余 4 小时</div>
+      </div>
+      <button class="icon-btn" data-action="close-overlays" aria-label="关闭">
+        <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-close"/></svg>
+      </button>
+    </div>
+    <div class="drawer-body">
+      <dl class="kv" style="margin-bottom:18px">
+        <dt>申请人</dt><dd><div class="person"><span class="avatar" style="width:24px;height:24px;font-size:10px">陈</span>陈曦 · 平台组</div></dd>
+        <dt>请假类型</dt><dd>年假</dd>
+        <dt>请假区间</dt><dd id="drawer-range">2026-12-01 → 2026-12-03</dd>
+        <dt>天数</dt><dd id="drawer-days">3.0 天</dd>
+        <dt>事由</dt><dd id="drawer-reason">回老家，已与周敏完成值班交接。</dd>
+        <dt>直属上级</dt><dd>林知远</dd>
+      </dl>
+
+      <div class="small muted" style="margin-bottom:10px">流转记录</div>
+      <div class="timeline" id="drawer-timeline">
+        <div class="timeline-item">
+          <span class="timeline-dot is-done"></span>
+          <div><div class="timeline-title">创建草稿</div><div class="timeline-sub">陈曦 · 今天 09:38</div></div>
+        </div>
+        <div class="timeline-item">
+          <span class="timeline-dot is-done"></span>
+          <div><div class="timeline-title">提交审批</div><div class="timeline-sub">陈曦 · 今天 09:40</div></div>
+        </div>
+        <div class="timeline-item">
+          <span class="timeline-dot is-current"></span>
+          <div><div class="timeline-title">等待林知远处理</div><div class="timeline-sub">SLA 剩余 4 小时</div></div>
+        </div>
+      </div>
+
+      <div class="divider"></div>
+      <div class="field">
+        <label class="field-label">审批备注（可选）</label>
+        <textarea class="textarea" placeholder="驳回时请说明原因，会随通知发给申请人"></textarea>
+        <span class="field-hint">备注会写入审计事件，可用于后续追溯。</span>
+      </div>
+      <div class="row wrap small muted" style="gap:12px">
+        <span>相关审计 <a href="#" data-action="nav" data-view="audit">3 条</a></span>
+        <span>trace <span class="mono">01H8X…91c0</span></span>
+      </div>
+    </div>
+    <div class="drawer-foot">
+      <button class="btn" data-action="close-overlays">取消</button>
+      <button class="btn btn--danger" data-action="decide-reject">驳回</button>
+      <button class="btn btn--primary" data-action="decide-approve">通过并通知</button>
+    </div>
+  </aside>
+
+  <!-- 新建请假 -->
+  <div class="modal" id="leave-modal" role="dialog" aria-modal="true" aria-labelledby="leave-modal-title">
+    <div class="modal-head">
+      <div>
+        <h2 id="leave-modal-title">新建请假</h2>
+        <div class="sub">提交后进入待审批；草稿可稍后补全。</div>
+      </div>
+      <button class="icon-btn" data-action="close-overlays" aria-label="关闭">
+        <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-close"/></svg>
+      </button>
+    </div>
+    <div class="modal-body">
+      <div class="field">
+        <label class="field-label">请假类型 <span class="req">*</span></label>
+        <select class="select" id="leave-type"><option>年假</option><option>事假</option><option>调休</option><option>病假</option></select>
+      </div>
+      <div class="grid grid--2" style="gap:12px">
+        <div class="field">
+          <label class="field-label">开始日期 <span class="req">*</span></label>
+          <input class="input" type="date" id="leave-start" />
+        </div>
+        <div class="field">
+          <label class="field-label">结束日期 <span class="req">*</span></label>
+          <input class="input" type="date" id="leave-end" />
+        </div>
+      </div>
+      <div class="row row--between" style="margin:-4px 0 14px">
+        <span class="small muted">按工作日计算，自动扣除法定节假日</span>
+        <span class="small"><strong id="leave-days">0</strong> 天</span>
+      </div>
+      <div class="field">
+        <label class="field-label">事由 <span class="req">*</span></label>
+        <textarea class="textarea" id="leave-reason" placeholder="请简要说明，并注明工作交接安排"></textarea>
+        <span class="field-error" id="leave-error" hidden>
+          <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9"><use href="#i-alert"/></svg>
+          <span></span>
+        </span>
+      </div>
+      <div class="field" style="margin-bottom:0">
+        <label class="field-label">抄送</label>
+        <input class="input" placeholder="可选：@ 同事或输入邮箱" />
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn--ghost" data-action="save-draft">存为草稿</button>
+      <div class="grow"></div>
+      <button class="btn" data-action="close-overlays">取消</button>
+      <button class="btn btn--primary" data-action="submit-leave">提交审批</button>
+    </div>
+  </div>
+
+  <!-- 通用确认框 -->
+  <div class="modal" id="confirm-modal" role="dialog" aria-modal="true" aria-labelledby="confirm-title" style="width:min(440px,calc(100vw - 32px))">
+    <div class="modal-head">
+      <div>
+        <h2 id="confirm-title">确认操作</h2>
+        <div class="sub" id="confirm-sub">此操作不可撤销。</div>
+      </div>
+      <button class="icon-btn" data-action="close-overlays" aria-label="关闭">
+        <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-close"/></svg>
+      </button>
+    </div>
+    <div class="modal-body">
+      <div class="error-box" id="confirm-warn">
+        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" style="color:var(--danger);flex:0 0 auto"><use href="#i-alert"/></svg>
+        <div class="grow" id="confirm-text">请确认是否继续。</div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" data-action="close-overlays">取消</button>
+      <button class="btn btn--danger" data-action="confirm-yes" id="confirm-yes">确认</button>
+    </div>
+  </div>
+
+  <!-- 命令面板 -->
+  <div class="cmdk" id="cmdk" role="dialog" aria-modal="true" aria-label="命令面板">
+    <div class="cmdk-input">
+      <svg width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-search"/></svg>
+      <input id="cmdk-input" placeholder="输入页面、应用或动作…" autocomplete="off" />
+      <span class="kbd">ESC</span>
+    </div>
+    <div class="cmdk-list" id="cmdk-list">
+      <div class="cmdk-group">页面</div>
+      <div class="cmdk-item" data-cmdk-go="workbench"><svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7"><use href="#i-grid"/></svg>工作台<span class="kbd">G W</span></div>
+      <div class="cmdk-item" data-cmdk-go="leave"><svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7"><use href="#i-calendar"/></svg>请假审批<span class="kbd">G L</span></div>
+      <div class="cmdk-item" data-cmdk-go="org"><svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7"><use href="#i-tree"/></svg>组织架构</div>
+      <div class="cmdk-item" data-cmdk-go="rbac"><svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7"><use href="#i-shield"/></svg>角色与权限</div>
+      <div class="cmdk-item" data-cmdk-go="audit"><svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7"><use href="#i-receipt"/></svg>审计日志</div>
+      <div class="cmdk-item" data-cmdk-go="config"><svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7"><use href="#i-sliders"/></svg>系统配置</div>
+      <div class="cmdk-group">动作</div>
+      <div class="cmdk-item" data-cmdk-action="new-leave"><svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-plus"/></svg>新建请假</div>
+      <div class="cmdk-item" data-cmdk-action="verify-audit"><svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-shield"/></svg>校验审计链</div>
+      <div class="cmdk-item" data-cmdk-action="cycle-theme"><svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><use href="#i-sun"/></svg>切换主题</div>
+    </div>
+  </div>
+
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
