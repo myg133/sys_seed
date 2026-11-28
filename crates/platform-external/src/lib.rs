@@ -34,6 +34,7 @@ mod app_config;
 mod capability;
 mod config;
 mod manifest;
+mod manifest_registry;
 
 pub use app_config::{
     AppConfigError, AppConfigService, ConfigChange, ConfigTarget, DEFAULT_TTL, EffectiveConfig,
@@ -52,4 +53,8 @@ pub use manifest::{
     EventDelivery, ExternalManifest, Issue, MAX_ADMIN_PAGES, MAX_MANIFEST_BYTES, ManifestError,
     MenuSpec, PermissionSpec, PermissionType, Placement, Reachability, RuntimeRoute, RuntimeSpec,
     Severity, TenantScopedSpec,
+};
+pub use manifest_registry::{
+    ManifestAction, ManifestBundle, ManifestChange, ManifestRegistry, ManifestStatus,
+    ManifestVersion, RegistryError,
 };
