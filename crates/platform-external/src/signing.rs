@@ -196,6 +196,7 @@ impl Signer {
         self.remember_nonce(&signed.nonce)
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn compute(
         &self,
         method: &str,
@@ -215,6 +216,7 @@ impl Signer {
         Ok(self.compute_with(secret, method, path, context, timestamp, nonce, body))
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn compute_with(
         &self,
         secret: &[u8],
