@@ -37,6 +37,7 @@ mod config;
 mod gateway;
 mod manifest;
 mod manifest_registry;
+mod pg_store;
 mod signing;
 
 pub use app_config::{
@@ -70,4 +71,5 @@ pub use manifest_registry::{
     ManifestAction, ManifestBundle, ManifestChange, ManifestRegistry, ManifestStatus,
     ManifestVersion, RegistryError,
 };
+pub use pg_store::{PgAppConfigStore, PgStoreError};
 pub use signing::{MAX_CLOCK_SKEW, NONCE_WINDOW, SignContext, SignError, SignedContext, Signer};
