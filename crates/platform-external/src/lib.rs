@@ -34,6 +34,7 @@ mod app_config;
 mod audit_ingest;
 mod capability;
 mod config;
+mod gateway;
 mod manifest;
 mod manifest_registry;
 mod signing;
@@ -47,13 +48,18 @@ pub use audit_ingest::{
     MAX_BATCH, MAX_CHANGED_KEYS, RejectedEvent, Resource,
 };
 #[cfg(feature = "http")]
+pub mod audit_http;
+#[cfg(feature = "http")]
 pub mod http;
+#[cfg(feature = "http")]
+pub mod manifest_http;
 
 pub use capability::{Capability, UnknownCapability};
 pub use config::{
     ConfigDescriptor, ConfigOption, ConfigScope, ConfigType, UnknownConfigScope, UnknownConfigType,
     merge_layers,
 };
+pub use gateway::{Caller, GatewayError, GatewayPolicy, RouteRule, signed_headers};
 pub use manifest::{
     ADMIN_COMPONENTS, AdminPage, AdminSection, AdminSpec, BusinessPath, ErrorCodeSpec,
     EventDelivery, ExternalManifest, Issue, MAX_ADMIN_PAGES, MAX_MANIFEST_BYTES, ManifestError,

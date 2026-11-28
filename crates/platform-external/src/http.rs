@@ -28,24 +28,7 @@ use serde_json::{Value, json};
 use crate::app_config::{AppConfigService, ConfigTarget};
 use crate::config::ConfigScope;
 
-/// 调用者上下文，由装配层的认证中间件注入。
-#[derive(Debug, Clone)]
-pub struct Caller {
-    /// 租户 ID。
-    pub tenant_id: String,
-    /// 用户 ID；系统调用可为 `None`。
-    pub user_id: Option<String>,
-}
-
-impl Caller {
-    /// 构造。
-    pub fn new(tenant_id: impl Into<String>, user_id: Option<String>) -> Self {
-        Self {
-            tenant_id: tenant_id.into(),
-            user_id,
-        }
-    }
-}
+pub use crate::gateway::Caller;
 
 /// Router 状态。
 #[derive(Clone)]
@@ -308,7 +291,7 @@ mod tests {
         let (status, body) = get(
             app(),
             "/api/config/apps/demo",
-            Caller::new("t1", Some("u1".into())),
+            Caller::new("t1", Some("u1".into()), vec![]),
         )
         .await;
         assert_eq!(status, StatusCode::OK);
@@ -328,7 +311,7 @@ mod tests {
                     .method("PUT")
                     .uri("/api/config/apps/demo")
                     .header("content-type", "application/json")
-                    .extension(Caller::new("t1", Some("admin".into())))
+                    .extension(Caller::new("t1", Some("admin".into()), vec![]))
                     .body(Body::from(
                         json!({
                             "scope": "tenant",
@@ -345,7 +328,7 @@ mod tests {
         let (status, body) = get(
             app,
             "/api/config/apps/demo",
-            Caller::new("t1", Some("u1".into())),
+            Caller::new("t1", Some("u1".into()), vec![]),
         )
         .await;
         assert_eq!(status, StatusCode::OK);

@@ -58,7 +58,8 @@ impl ManifestStatus {
 }
 
 /// 一次发布/激活的输入。
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ManifestBundle {
     /// 应用 ID；必须与 manifest 的 `id` 一致。
     pub app_id: String,
