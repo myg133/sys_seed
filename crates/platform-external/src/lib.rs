@@ -31,6 +31,7 @@
 #![warn(missing_docs)]
 
 mod app_config;
+mod audit_ingest;
 mod capability;
 mod config;
 mod manifest;
@@ -39,6 +40,10 @@ mod manifest_registry;
 pub use app_config::{
     AppConfigError, AppConfigService, ConfigChange, ConfigTarget, DEFAULT_TTL, EffectiveConfig,
     EffectiveItem, SourceLayer,
+};
+pub use audit_ingest::{
+    Actor, AuditEvent, AuditIngestService, DEFAULT_SEEN_CAPACITY, IngestError, IngestResult,
+    MAX_BATCH, MAX_CHANGED_KEYS, RejectedEvent, Resource,
 };
 #[cfg(feature = "http")]
 pub mod http;

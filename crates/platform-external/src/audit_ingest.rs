@@ -1,0 +1,418 @@
+//! 审计事件接收（契约 §8.3）。
+//!
+//! 本模块只做**接收侧纯逻辑**：批次上限、必填校验、幂等去重、敏感键拒绝。
+//! 真正的入链（哈希链、按租户串行）由装配层调用 `platform-audit` 完成。
+//!
+//! # 幂等
+//!
+//! `eventId` 是幂等键。窗口按 FIFO 保留最近 N 条（默认 100k），
+//! 超出后淘汰最旧的 —— 足够覆盖接入方的重试窗口，又不会无限增长。
+//!
+//! # 部分成功
+//!
+//! 单条事件非法只拒绝该条，不影响同批其它事件；批次级错误（超过 100 条）
+//! 直接返回 `Err`，因为那通常是调用方实现问题。
+
+use std::collections::{HashSet, VecDeque};
+use std::fmt;
+use std::sync::Mutex;
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+/// 单批上限（契约 §8.3）。
+pub const MAX_BATCH: usize = 100;
+/// 单事件 `changedKeys` 上限（契约 §8.4）。
+pub const MAX_CHANGED_KEYS: usize = 200;
+/// 幂等窗口默认大小。
+pub const DEFAULT_SEEN_CAPACITY: usize = 100_000;
+
+/// 敏感键（小写匹配；契约 §8.1 禁止落值）。
+const SENSITIVE_KEYS: [&str; 8] = [
+    "token",
+    "password",
+    "secret",
+    "authorization",
+    "cookie",
+    "accesskey",
+    "privatekey",
+    "credential",
+];
+
+/// 事件主体。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AuditEvent {
+    /// 全局唯一，幂等键。
+    pub event_id: String,
+    /// RFC 3339 UTC。
+    pub occurred_at: String,
+    /// 模块 ID。
+    pub module: String,
+    /// 租户 ID。
+    pub tenant_id: String,
+    /// 操作者。
+    pub actor: Actor,
+    /// `<resource>.<verb>`。
+    pub action: String,
+    /// 资源。
+    pub resource: Resource,
+    /// `success` / `failure`。
+    pub result: String,
+    /// 失败时的错误码。
+    #[serde(default)]
+    pub error_code: Option<String>,
+    /// 链路 ID。
+    pub trace_id: String,
+    /// 来源 IP（可选）。
+    #[serde(default)]
+    pub source_ip: Option<String>,
+    /// 配置变更 key（可选）。
+    #[serde(default)]
+    pub changed_keys: Vec<String>,
+    /// 变更前（已脱敏）。
+    #[serde(default)]
+    pub before: Option<Value>,
+    /// 变更后（已脱敏）。
+    #[serde(default)]
+    pub after: Option<Value>,
+    /// 配置 revision（可选）。
+    #[serde(default)]
+    pub revision: Option<String>,
+}
+
+/// 操作者。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Actor {
+    /// `user` / `system`。
+    pub r#type: String,
+    /// 用户 ID。
+    pub user_id: String,
+}
+
+/// 资源。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Resource {
+    /// 资源类型。
+    pub r#type: String,
+    /// 资源 ID。
+    pub id: String,
+}
+
+/// 单条被拒绝的事件。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RejectedEvent {
+    /// 事件 ID（缺失时为空）。
+    pub event_id: String,
+    /// 稳定错误码。
+    pub code: &'static str,
+    /// 英文说明。
+    pub message: String,
+}
+
+/// 接收结果。
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct IngestResult {
+    /// 新接受的事件 ID。
+    pub accepted: Vec<String>,
+    /// 重复事件 ID。
+    pub duplicates: Vec<String>,
+    /// 被拒绝的事件。
+    pub rejected: Vec<RejectedEvent>,
+}
+
+/// 批次级错误。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IngestError {
+    /// 稳定错误码。
+    pub code: &'static str,
+    /// 英文说明。
+    pub message: String,
+}
+
+impl fmt::Display for IngestError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}: {}", self.code, self.message)
+    }
+}
+
+impl std::error::Error for IngestError {}
+
+const CODE_BATCH: &str = "AUDIT_BATCH_TOO_LARGE";
+const CODE_EVENT_ID: &str = "AUDIT_EVENT_ID_INVALID";
+const CODE_REQUIRED: &str = "AUDIT_EVENT_FIELD_MISSING";
+const CODE_RESULT: &str = "AUDIT_RESULT_INVALID";
+const CODE_ERROR_CODE: &str = "AUDIT_ERROR_CODE_MISSING";
+const CODE_SENSITIVE: &str = "AUDIT_SENSITIVE_PAYLOAD_REJECTED";
+const CODE_CHANGED_KEYS: &str = "AUDIT_CHANGED_KEYS_TOO_LARGE";
+
+struct Seen {
+    set: HashSet<String>,
+    order: VecDeque<String>,
+    capacity: usize,
+}
+
+impl Seen {
+    fn new(capacity: usize) -> Self {
+        Self {
+            set: HashSet::new(),
+            order: VecDeque::new(),
+            capacity,
+        }
+    }
+
+    fn contains(&self, id: &str) -> bool {
+        self.set.contains(id)
+    }
+
+    fn insert(&mut self, id: String) {
+        if self.set.insert(id.clone()) {
+            self.order.push_back(id);
+            while self.order.len() > self.capacity {
+                if let Some(old) = self.order.pop_front() {
+                    self.set.remove(&old);
+                }
+            }
+        }
+    }
+}
+
+/// 审计接收服务（进程内幂等窗口）。
+pub struct AuditIngestService {
+    seen: Mutex<Seen>,
+}
+
+impl Default for AuditIngestService {
+    fn default() -> Self {
+        Self::new(DEFAULT_SEEN_CAPACITY)
+    }
+}
+
+impl AuditIngestService {
+    /// 指定幂等窗口大小。
+    pub fn new(capacity: usize) -> Self {
+        Self {
+            seen: Mutex::new(Seen::new(capacity.max(1))),
+        }
+    }
+
+    /// 接收一批事件。
+    pub fn ingest(&self, events: Vec<AuditEvent>) -> Result<IngestResult, IngestError> {
+        if events.len() > MAX_BATCH {
+            return Err(IngestError {
+                code: CODE_BATCH,
+                message: format!("batch has {} events; limit is {MAX_BATCH}", events.len()),
+            });
+        }
+
+        let mut result = IngestResult::default();
+        let mut seen = self.seen.lock().unwrap_or_else(|e| e.into_inner());
+        let mut batch_ids: HashSet<String> = HashSet::new();
+
+        for event in events {
+            if event.event_id.trim().is_empty() {
+                result
+                    .rejected
+                    .push(reject("", CODE_EVENT_ID, "eventId is empty"));
+                continue;
+            }
+            if !batch_ids.insert(event.event_id.clone()) || seen.contains(&event.event_id) {
+                result.duplicates.push(event.event_id);
+                continue;
+            }
+            if let Some((code, message)) = validate(&event) {
+                result.rejected.push(reject(&event.event_id, code, message));
+                continue;
+            }
+            seen.insert(event.event_id.clone());
+            result.accepted.push(event.event_id);
+        }
+
+        Ok(result)
+    }
+}
+
+fn reject(event_id: &str, code: &'static str, message: impl Into<String>) -> RejectedEvent {
+    RejectedEvent {
+        event_id: event_id.to_string(),
+        code,
+        message: message.into(),
+    }
+}
+
+fn validate(event: &AuditEvent) -> Option<(&'static str, String)> {
+    for (name, value) in [
+        ("occurredAt", event.occurred_at.as_str()),
+        ("module", event.module.as_str()),
+        ("tenantId", event.tenant_id.as_str()),
+        ("action", event.action.as_str()),
+        ("traceId", event.trace_id.as_str()),
+        ("actor.userId", event.actor.user_id.as_str()),
+        ("resource.type", event.resource.r#type.as_str()),
+        ("resource.id", event.resource.id.as_str()),
+    ] {
+        if value.trim().is_empty() {
+            return Some((CODE_REQUIRED, format!("{name} is empty")));
+        }
+    }
+
+    if event.actor.r#type != "user" && event.actor.r#type != "system" {
+        return Some((
+            CODE_REQUIRED,
+            format!(
+                "actor.type must be user or system, got {}",
+                event.actor.r#type
+            ),
+        ));
+    }
+
+    match event.result.as_str() {
+        "success" => {}
+        "failure" => {
+            if event.error_code.as_deref().unwrap_or("").trim().is_empty() {
+                return Some((CODE_ERROR_CODE, "failure requires errorCode".into()));
+            }
+        }
+        other => {
+            return Some((
+                CODE_RESULT,
+                format!("result must be success or failure, got {other}"),
+            ));
+        }
+    }
+
+    if event.changed_keys.len() > MAX_CHANGED_KEYS {
+        return Some((
+            CODE_CHANGED_KEYS,
+            format!(
+                "changedKeys has {} items; limit is {MAX_CHANGED_KEYS}",
+                event.changed_keys.len()
+            ),
+        ));
+    }
+
+    for payload in [&event.before, &event.after].into_iter().flatten() {
+        if let Some(key) = find_sensitive(payload) {
+            return Some((
+                CODE_SENSITIVE,
+                format!("sensitive key `{key}` must not appear in audit payload"),
+            ));
+        }
+    }
+
+    None
+}
+
+fn find_sensitive(value: &Value) -> Option<String> {
+    match value {
+        Value::Object(map) => {
+            for (key, child) in map {
+                let lower = key.to_ascii_lowercase();
+                if SENSITIVE_KEYS.iter().any(|s| lower.contains(s)) {
+                    return Some(key.clone());
+                }
+                if let Some(found) = find_sensitive(child) {
+                    return Some(found);
+                }
+            }
+            None
+        }
+        Value::Array(items) => items.iter().find_map(find_sensitive),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn event(id: &str) -> AuditEvent {
+        AuditEvent {
+            event_id: id.to_string(),
+            occurred_at: "2026-11-28T06:20:11Z".to_string(),
+            module: "demo".to_string(),
+            tenant_id: "t1".to_string(),
+            actor: Actor {
+                r#type: "user".to_string(),
+                user_id: "u1".to_string(),
+            },
+            action: "config.update".to_string(),
+            resource: Resource {
+                r#type: "app".to_string(),
+                id: "demo".to_string(),
+            },
+            result: "success".to_string(),
+            error_code: None,
+            trace_id: "trace-1".to_string(),
+            source_ip: None,
+            changed_keys: vec!["app.demo.mode".to_string()],
+            before: None,
+            after: None,
+            revision: Some("1".to_string()),
+        }
+    }
+
+    #[test]
+    fn accepts_valid_batch() {
+        let service = AuditIngestService::default();
+        let result = service.ingest(vec![event("e1"), event("e2")]).unwrap();
+        assert_eq!(result.accepted, vec!["e1", "e2"]);
+        assert!(result.duplicates.is_empty());
+        assert!(result.rejected.is_empty());
+    }
+
+    #[test]
+    fn duplicate_in_same_batch() {
+        let service = AuditIngestService::default();
+        let result = service.ingest(vec![event("e1"), event("e1")]).unwrap();
+        assert_eq!(result.accepted, vec!["e1"]);
+        assert_eq!(result.duplicates, vec!["e1"]);
+    }
+
+    #[test]
+    fn duplicate_across_batches() {
+        let service = AuditIngestService::default();
+        service.ingest(vec![event("e1")]).unwrap();
+        let result = service.ingest(vec![event("e1")]).unwrap();
+        assert!(result.accepted.is_empty());
+        assert_eq!(result.duplicates, vec!["e1"]);
+    }
+
+    #[test]
+    fn missing_required_field_is_rejected() {
+        let service = AuditIngestService::default();
+        let mut bad = event("e1");
+        bad.tenant_id.clear();
+        let result = service.ingest(vec![bad]).unwrap();
+        assert_eq!(result.rejected[0].code, CODE_REQUIRED);
+        assert!(result.accepted.is_empty());
+    }
+
+    #[test]
+    fn failure_requires_error_code() {
+        let service = AuditIngestService::default();
+        let mut bad = event("e1");
+        bad.result = "failure".to_string();
+        let result = service.ingest(vec![bad]).unwrap();
+        assert_eq!(result.rejected[0].code, CODE_ERROR_CODE);
+    }
+
+    #[test]
+    fn sensitive_payload_is_rejected() {
+        let service = AuditIngestService::default();
+        let mut bad = event("e1");
+        bad.after = Some(serde_json::json!({"accessToken": "x"}));
+        let result = service.ingest(vec![bad]).unwrap();
+        assert_eq!(result.rejected[0].code, CODE_SENSITIVE);
+    }
+
+    #[test]
+    fn batch_limit_is_enforced() {
+        let service = AuditIngestService::default();
+        let events: Vec<AuditEvent> = (0..=MAX_BATCH).map(|i| event(&format!("e{i}"))).collect();
+        let err = service.ingest(events).unwrap_err();
+        assert_eq!(err.code, CODE_BATCH);
+    }
+}
