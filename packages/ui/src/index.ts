@@ -355,3 +355,42 @@ export function cellValue<Row>(row: Row, column: TableColumn<Row>): string {
   const value = record[column.key];
   return value === undefined || value === null ? '' : String(value);
 }
+
+/* -------------------------------------------------------------------------- */
+/* UI 重构层（REQ-020）—— 骨架 / 表格 / 徽章 / 面板                            */
+/* -------------------------------------------------------------------------- */
+//
+// 与上面 `buttonClass` / `tableClass` 等**既有** API 并存，不替换：
+// 既有类名（`base-button` / `base-table` / …）被 422 条 shell 测试与
+// 多个页面依赖，改词法会连环破。新一层用 `base-ui-*` 前缀，样式在 `tokens.css`。
+//
+// 主题机制：`@base/theme` 的 `--base-*`（9 个语义令牌，契约冻结）
+// + `themes.ts` 的 `--ui-*`（主题层，可自由增删主题）。
+
+export {
+  badgeClass,
+  buttonClass as uiButtonClass,
+  cardClass as uiCardClass,
+  emptyClass,
+  iconClass,
+  inputClass as uiInputClass,
+  noticeClass,
+  panelClass,
+  segmentedClass,
+  tableWrapClass,
+  type BadgeTone,
+  type ButtonVariant as UiButtonVariant,
+  type NoticeTone,
+  type Size as UiSize,
+} from './classes.js';
+
+import Card from './Card.svelte';
+import Empty from './Empty.svelte';
+import Icon from './Icon.svelte';
+import Badge from './Badge.svelte';
+import Table from './Table.svelte';
+import Notice from './Notice.svelte';
+import Button from './Button.svelte';
+
+export { Button, Badge, Card, Empty, Icon, Notice, Table };
+export type { IconName } from './classes.js';

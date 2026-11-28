@@ -7,12 +7,20 @@ import { describe, expect, it } from 'vitest';
 import {
   applyBranding,
   applyTheme,
+  applyThemeDefinition,
   currentMode,
+  currentThemeName,
   defaultTheme,
+  DEFAULT_THEME_NAME,
   mergeTheme,
   resolvePrimaryColor,
   setThemeMode,
+  THEMES,
+  THEME_NEUTRAL,
+  THEME_SOFT,
+  themeByName,
   themeTokens,
+  themeTokensByName,
   type ThemeTarget,
 } from '../src/index';
 
@@ -232,6 +240,68 @@ describe('@base/theme 的颜色字面量扫描（AC-S-073 步骤 4 / D95）', ()
     const matched = filesWithColorLiterals('theme').map((file) =>
       relative(REPO_ROOT, file).split('\\').join('/'),
     );
-    expect(matched).toEqual(['packages/theme/src/tokens.ts']);
+    // `tokens.ts` = 9 个契约令牌；`themes.ts` = 主题层的 `--ui-*` 令牌。
+    // 两者都是**主题定义**，注释与逻辑代码里仍然一个颜色字面量都不许有。
+    expect(matched).toEqual(['packages/theme/src/themes.ts', 'packages/theme/src/tokens.ts']);
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* 主题层（`--ui-*`）—— REQ-020 UI 重构                                        */
+/* -------------------------------------------------------------------------- */
+
+describe('@base/theme 的扩展主题层（`--ui-*`）', () => {
+  it('主题层不碰 `--base-*` 契约令牌（9 个精确集合仍成立）', () => {
+    const { target, properties } = fakeDocument();
+
+    for (const theme of THEMES) {
+      applyThemeDefinition(theme, { target });
+      // `--base-*` 一个都不许写：那是 `applyTheme` 的职责（AC-S-073 精确集合）。
+      expect([...properties.keys()].filter((name) => name.startsWith('--base-'))).toEqual([]);
+    }
+  });
+
+  it('每个内置主题都写齐 `--ui-*` 令牌，且键集合完全一致', () => {
+    const expected = Object.keys(THEME_NEUTRAL.tokens).sort();
+    expect(expected.length).toBeGreaterThan(0);
+
+    for (const theme of THEMES) {
+      const { target, properties } = fakeDocument();
+      applyThemeDefinition(theme, { target });
+      const written = [...properties.keys()].filter((n) => n.startsWith('--ui-')).sort();
+      // 换主题只换取值，**不换键集合** —— 否则某个组件会在某主题下丢变量。
+      expect(written).toEqual(expected);
+    }
+  });
+
+  it('应用主题会写 data-theme-name 与 data-density', () => {
+    const { target, attributes } = fakeDocument();
+
+    applyThemeDefinition(THEME_SOFT, { target });
+    expect(attributes.get('data-theme-name')).toBe('soft');
+    expect(attributes.get('data-density')).toBe('comfortable');
+    expect(currentThemeName({ target })).toBe('soft');
+
+    applyThemeDefinition(THEME_NEUTRAL, { target });
+    expect(currentThemeName({ target })).toBe('neutral');
+    expect(attributes.get('data-density')).toBe('compact');
+  });
+
+  it('未知主题名 → 回落到默认主题，不抛错', () => {
+    expect(themeByName('does-not-exist')).toBe(THEME_NEUTRAL);
+    expect(themeTokensByName('does-not-exist')).toBe(THEME_NEUTRAL.tokens);
+
+    const { target } = fakeDocument();
+    expect(currentThemeName({ target })).toBe(DEFAULT_THEME_NAME);
+  });
+
+  it('主题与品牌可叠加：`--base-primary` 与 `--ui-accent` 互不覆盖', () => {
+    const { target, properties } = fakeDocument();
+
+    applyThemeDefinition(THEME_NEUTRAL, { target });
+    applyBranding({ primaryColor: '#0055aa' }, { target });
+
+    expect(properties.get('--base-primary')).toBe('#0055aa');
+    expect(properties.get('--ui-accent')).toBe(THEME_NEUTRAL.tokens['--ui-accent']);
   });
 });

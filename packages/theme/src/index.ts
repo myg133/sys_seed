@@ -189,3 +189,29 @@ export function defaultTheme(): ThemeTokens {
 export function mergeTheme(overrides: Partial<ThemeTokens>): ThemeTokens {
   return { ...defaultTheme(), ...overrides };
 }
+
+/* -------------------------------------------------------------------------- */
+/* 主题层（`--ui-*`）                                                          */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * 扩展主题层（REQ-020 UI 重构）。
+ *
+ * 与上面 9 个 `--base-*` 契约令牌**分层**：
+ * - `--base-*`：语义令牌，跨主题稳定（AC-S-073 的精确集合，一条都不加）；
+ * - `--ui-*`：主题提供的层次/状态/形状令牌，换主题只换这一层。
+ *
+ * 详细约定见 `./themes.ts`。
+ */
+export type { ThemeDefinition, ThemeTargetLike } from './themes.js';
+export {
+  THEMES,
+  THEME_NEUTRAL,
+  THEME_SOFT,
+  THEME_CONTRAST,
+  DEFAULT_THEME_NAME,
+  themeByName,
+  themeTokensByName,
+  applyThemeDefinition,
+  currentThemeName,
+} from './themes.js';
