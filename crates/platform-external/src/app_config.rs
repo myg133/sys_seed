@@ -1,0 +1,712 @@
+//! 应用级配置托管：四层解析、写入、TTL 缓存。
+//!
+//! 契约：`BA/contracts/external-module-integration/v1.md` §9。
+//!
+//! ```text
+//! descriptor.default → platform → tenant → user → effective
+//! ```
+//!
+//! 本模块先提供**进程内实现**：存储是内存快照，便于在没有数据库的
+//! 集成测试里验证合并、失效与隔离。持久化（Postgres）由装配层替换
+//! 存储实现，接口保持不变。
+//!
+//! # 边界
+//!
+//! - 只处理 `app.<appId>.` 前缀的 key；其它 key 不属于应用配置。
+//! - 写入只校验「key 已声明 / scope 允许 / 值类型匹配」；
+//!   更复杂的格式校验由 manifest 校验与上层负责。
+//! - 缓存 TTL 默认 120 秒（契约 §9.12），可按应用配置；
+//!   写入会精确失效受影响的目标。
+
+use std::collections::{BTreeMap, HashMap};
+use std::fmt;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, RwLock};
+use std::time::{Duration, Instant};
+
+use serde_json::Value;
+
+use crate::config::{ConfigDescriptor, ConfigScope, merge_layers};
+
+/// 默认缓存 TTL（契约 §9.12：默认 120 秒）。
+pub const DEFAULT_TTL: Duration = Duration::from_secs(120);
+
+/// 配置目标：应用 + 租户 + 可选用户。
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct ConfigTarget {
+    /// 应用 ID（manifest 的 `id`）。
+    pub app_id: String,
+    /// 租户 ID。
+    pub tenant_id: String,
+    /// 用户 ID；`None` 表示只看应用/租户层。
+    pub user_id: Option<String>,
+}
+
+impl ConfigTarget {
+    /// 构造一个目标。
+    pub fn new(app_id: impl Into<String>, tenant_id: impl Into<String>) -> Self {
+        Self {
+            app_id: app_id.into(),
+            tenant_id: tenant_id.into(),
+            user_id: None,
+        }
+    }
+
+    /// 带上用户。
+    pub fn with_user(mut self, user_id: impl Into<String>) -> Self {
+        self.user_id = Some(user_id.into());
+        self
+    }
+}
+
+/// 有效值的来源层。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SourceLayer {
+    /// descriptor 默认值。
+    Default,
+    /// 平台层。
+    Platform,
+    /// 租户层。
+    Tenant,
+    /// 用户层。
+    User,
+}
+
+impl SourceLayer {
+    /// 契约里的来源名。
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Default => "default",
+            Self::Platform => "platform",
+            Self::Tenant => "tenant",
+            Self::User => "user",
+        }
+    }
+}
+
+/// 一个有效配置项。
+#[derive(Debug, Clone, PartialEq)]
+pub struct EffectiveItem {
+    /// 合并后的值。
+    pub value: Value,
+    /// 最高来源层。
+    pub source: SourceLayer,
+}
+
+/// 有效配置快照。
+#[derive(Debug, Clone, PartialEq)]
+pub struct EffectiveConfig {
+    /// 单调递增的 revision。
+    pub revision: u64,
+    /// key -> 有效值。
+    pub items: BTreeMap<String, EffectiveItem>,
+    /// 当前 TTL（供响应头/调用方参考）。
+    pub ttl: Duration,
+}
+
+/// 一次配置写入。
+#[derive(Debug, Clone, PartialEq)]
+pub struct ConfigChange {
+    /// 目标。
+    pub target: ConfigTarget,
+    /// 写入层。
+    pub scope: ConfigScope,
+    /// 变更的 key（排序后）。
+    pub changed_keys: Vec<String>,
+    /// 写入后的 revision。
+    pub revision: u64,
+}
+
+/// 配置错误。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AppConfigError {
+    /// 稳定错误码（供 ProblemDetails 使用）。
+    pub code: &'static str,
+    /// 英文说明。
+    pub message: String,
+}
+
+impl AppConfigError {
+    fn new(code: &'static str, message: impl Into<String>) -> Self {
+        Self {
+            code,
+            message: message.into(),
+        }
+    }
+}
+
+impl fmt::Display for AppConfigError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}: {}", self.code, self.message)
+    }
+}
+
+impl std::error::Error for AppConfigError {}
+
+const CODE_UNKNOWN_KEY: &str = "CONFIG_KEY_NOT_REGISTERED";
+const CODE_SCOPE: &str = "CONFIG_SCOPE_NOT_ALLOWED";
+const CODE_TYPE: &str = "CONFIG_TYPE_MISMATCH";
+const CODE_TARGET: &str = "CONFIG_TARGET_INVALID";
+
+#[derive(Default)]
+struct Layers {
+    /// platform: app -> key -> value
+    platform: BTreeMap<String, BTreeMap<String, Value>>,
+    /// tenant: (tenant, app) -> key -> value
+    tenant: BTreeMap<(String, String), BTreeMap<String, Value>>,
+    /// user: (tenant, user, app) -> key -> value
+    user: BTreeMap<(String, String, String), BTreeMap<String, Value>>,
+}
+
+struct CacheEntry {
+    at: Instant,
+    config: EffectiveConfig,
+}
+
+/// 应用配置服务（进程内实现）。
+pub struct AppConfigService {
+    descriptors: BTreeMap<String, ConfigDescriptor>,
+    layers: RwLock<Layers>,
+    cache: Mutex<HashMap<ConfigTarget, CacheEntry>>,
+    ttl: RwLock<Duration>,
+    revision: AtomicU64,
+}
+
+impl AppConfigService {
+    /// 用应用的 descriptor 集合构造。
+    ///
+    /// `descriptors` 的键是完整 key（`app.<id>.<...>`）。
+    pub fn new(descriptors: BTreeMap<String, ConfigDescriptor>) -> Self {
+        Self::with_ttl(descriptors, DEFAULT_TTL)
+    }
+
+    /// 指定 TTL 构造。
+    pub fn with_ttl(descriptors: BTreeMap<String, ConfigDescriptor>, ttl: Duration) -> Self {
+        Self {
+            descriptors,
+            layers: RwLock::new(Layers::default()),
+            cache: Mutex::new(HashMap::new()),
+            ttl: RwLock::new(ttl),
+            revision: AtomicU64::new(0),
+        }
+    }
+
+    /// 当前 TTL。
+    pub fn ttl(&self) -> Duration {
+        *self.ttl.read().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// 设置 TTL；会清空缓存（契约 §9.12 的 TTL 变更语义）。
+    pub fn set_ttl(&self, ttl: Duration) {
+        *self.ttl.write().unwrap_or_else(|e| e.into_inner()) = ttl;
+        self.cache.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    }
+
+    /// 当前 revision。
+    pub fn revision(&self) -> u64 {
+        self.revision.load(Ordering::Acquire)
+    }
+
+    /// 读取目标的有效配置。
+    pub fn effective(&self, target: &ConfigTarget) -> EffectiveConfig {
+        {
+            let cache = self.cache.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(entry) = cache.get(target) {
+                if entry.at.elapsed() < self.ttl() {
+                    return entry.config.clone();
+                }
+            }
+        }
+
+        let layers = self.layers.read().unwrap_or_else(|e| e.into_inner());
+        let defaults = self.defaults(&target.app_id);
+        let platform = layers
+            .platform
+            .get(&target.app_id)
+            .cloned()
+            .unwrap_or_default();
+        let tenant = layers
+            .tenant
+            .get(&(target.tenant_id.clone(), target.app_id.clone()))
+            .cloned()
+            .unwrap_or_default();
+        let user = target
+            .user_id
+            .as_ref()
+            .and_then(|user| {
+                layers.user.get(&(
+                    target.tenant_id.clone(),
+                    user.clone(),
+                    target.app_id.clone(),
+                ))
+            })
+            .cloned()
+            .unwrap_or_default();
+
+        let merged = merge_layers(&[
+            object(&defaults),
+            object(&platform),
+            object(&tenant),
+            object(&user),
+        ]);
+
+        let mut items = BTreeMap::new();
+        if let Value::Object(map) = merged {
+            for (key, value) in map {
+                let source = if user.contains_key(&key) {
+                    SourceLayer::User
+                } else if tenant.contains_key(&key) {
+                    SourceLayer::Tenant
+                } else if platform.contains_key(&key) {
+                    SourceLayer::Platform
+                } else {
+                    SourceLayer::Default
+                };
+                items.insert(key, EffectiveItem { value, source });
+            }
+        }
+
+        let config = EffectiveConfig {
+            revision: self.revision(),
+            items,
+            ttl: self.ttl(),
+        };
+        self.cache.lock().unwrap_or_else(|e| e.into_inner()).insert(
+            target.clone(),
+            CacheEntry {
+                at: Instant::now(),
+                config: config.clone(),
+            },
+        );
+        config
+    }
+
+    /// 写入一批配置。
+    pub fn write(
+        &self,
+        target: &ConfigTarget,
+        scope: ConfigScope,
+        entries: &[(String, Value)],
+    ) -> Result<ConfigChange, AppConfigError> {
+        if scope == ConfigScope::User && target.user_id.is_none() {
+            return Err(AppConfigError::new(
+                CODE_TARGET,
+                "user scope requires a user target",
+            ));
+        }
+
+        let mut keys: Vec<String> = Vec::with_capacity(entries.len());
+        for (key, value) in entries {
+            self.check_key(key, scope, value)?;
+            keys.push(key.clone());
+        }
+        keys.sort();
+
+        {
+            let mut layers = self.layers.write().unwrap_or_else(|e| e.into_inner());
+            match scope {
+                ConfigScope::Platform => {
+                    let layer = layers.platform.entry(target.app_id.clone()).or_default();
+                    for (key, value) in entries {
+                        put_or_remove(layer, key, value);
+                    }
+                }
+                ConfigScope::Tenant => {
+                    let layer = layers
+                        .tenant
+                        .entry((target.tenant_id.clone(), target.app_id.clone()))
+                        .or_default();
+                    for (key, value) in entries {
+                        put_or_remove(layer, key, value);
+                    }
+                }
+                ConfigScope::User => {
+                    let user = target.user_id.clone().unwrap_or_default();
+                    let layer = layers
+                        .user
+                        .entry((target.tenant_id.clone(), user, target.app_id.clone()))
+                        .or_default();
+                    for (key, value) in entries {
+                        put_or_remove(layer, key, value);
+                    }
+                }
+            }
+        }
+
+        let revision = self.revision.fetch_add(1, Ordering::AcqRel) + 1;
+        self.invalidate(target, scope);
+        Ok(ConfigChange {
+            target: target.clone(),
+            scope,
+            changed_keys: keys,
+            revision,
+        })
+    }
+
+    /// 清空某个目标的缓存（用于外部写入后的失效）。
+    pub fn invalidate_target(&self, target: &ConfigTarget) {
+        self.cache
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(target);
+    }
+
+    /// 清空某应用的全部缓存。
+    pub fn invalidate_app(&self, app_id: &str) {
+        let mut cache = self.cache.lock().unwrap_or_else(|e| e.into_inner());
+        cache.retain(|target, _| target.app_id != app_id);
+    }
+
+    fn invalidate(&self, target: &ConfigTarget, scope: ConfigScope) {
+        let mut cache = self.cache.lock().unwrap_or_else(|e| e.into_inner());
+        match scope {
+            ConfigScope::Platform => {
+                cache.retain(|t, _| t.app_id != target.app_id);
+            }
+            ConfigScope::Tenant => {
+                cache
+                    .retain(|t, _| !(t.app_id == target.app_id && t.tenant_id == target.tenant_id));
+            }
+            ConfigScope::User => {
+                cache.remove(target);
+            }
+        }
+    }
+
+    fn defaults(&self, app_id: &str) -> BTreeMap<String, Value> {
+        let prefix = format!("app.{app_id}.");
+        self.descriptors
+            .iter()
+            .filter(|(key, _)| key.starts_with(&prefix))
+            .filter_map(|(key, descriptor)| {
+                descriptor.default.clone().map(|value| (key.clone(), value))
+            })
+            .collect()
+    }
+
+    fn check_key(
+        &self,
+        key: &str,
+        scope: ConfigScope,
+        value: &Value,
+    ) -> Result<(), AppConfigError> {
+        let descriptor = self.descriptors.get(key).ok_or_else(|| {
+            AppConfigError::new(CODE_UNKNOWN_KEY, format!("{key} is not declared"))
+        })?;
+
+        if !descriptor.scopes.contains(&scope) {
+            return Err(AppConfigError::new(
+                CODE_SCOPE,
+                format!("{key} does not allow scope {}", scope.as_str()),
+            ));
+        }
+        if scope == ConfigScope::User && !descriptor.user_editable {
+            return Err(AppConfigError::new(
+                CODE_SCOPE,
+                format!("{key} is not user editable"),
+            ));
+        }
+        // null 表示清除本层覆盖（§9.3），不是类型错误。
+        if value.is_null() {
+            return Ok(());
+        }
+        if !value_matches(descriptor, value) {
+            return Err(AppConfigError::new(
+                CODE_TYPE,
+                format!("{key} expects {}", descriptor.kind),
+            ));
+        }
+        Ok(())
+    }
+}
+
+fn object(map: &BTreeMap<String, Value>) -> Value {
+    Value::Object(map.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
+}
+
+fn put_or_remove(layer: &mut BTreeMap<String, Value>, key: &str, value: &Value) {
+    if value.is_null() {
+        layer.remove(key);
+    } else {
+        layer.insert(key.to_string(), value.clone());
+    }
+}
+
+fn value_matches(descriptor: &ConfigDescriptor, value: &Value) -> bool {
+    match descriptor.kind.as_str() {
+        "string" | "secretRef" | "date" | "datetime" | "text" | "textarea" => value.is_string(),
+        "number" => value.is_number(),
+        "integer" => value.as_i64().is_some() || value.as_u64().is_some(),
+        "boolean" => value.is_boolean(),
+        "stringList" => value
+            .as_array()
+            .is_some_and(|items| items.iter().all(Value::is_string)),
+        "object" => value.is_object(),
+        "array" => value.is_array(),
+        "enum" => descriptor
+            .options
+            .iter()
+            .any(|option| &option.value == value),
+        // json / 未知类型：结构校验交给 manifest 层。
+        _ => true,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::ConfigOption;
+    use serde_json::json;
+
+    fn descriptor(
+        kind: &str,
+        scopes: &[ConfigScope],
+        editable: bool,
+        default: Value,
+    ) -> ConfigDescriptor {
+        ConfigDescriptor {
+            kind: kind.to_string(),
+            scopes: scopes.to_vec(),
+            user_editable: editable,
+            label_key: Some("test.label".to_string()),
+            description_key: None,
+            default: Some(default),
+            options: Vec::new(),
+            group: None,
+            order: None,
+            advanced: false,
+            schema: None,
+        }
+    }
+
+    fn service() -> AppConfigService {
+        let mut descriptors = BTreeMap::new();
+        let mut mode = descriptor(
+            "enum",
+            &[
+                ConfigScope::Platform,
+                ConfigScope::Tenant,
+                ConfigScope::User,
+            ],
+            true,
+            json!("guide"),
+        );
+        mode.options = vec![
+            ConfigOption {
+                value: json!("guide"),
+                label_key: "g".into(),
+            },
+            ConfigOption {
+                value: json!("assist"),
+                label_key: "a".into(),
+            },
+            ConfigOption {
+                value: json!("act"),
+                label_key: "x".into(),
+            },
+        ];
+        descriptors.insert("app.demo.mode".to_string(), mode);
+        descriptors.insert(
+            "app.demo.max".to_string(),
+            descriptor(
+                "integer",
+                &[ConfigScope::Platform, ConfigScope::Tenant],
+                false,
+                json!(10),
+            ),
+        );
+        descriptors.insert(
+            "app.demo.routing".to_string(),
+            descriptor(
+                "object",
+                &[ConfigScope::Platform, ConfigScope::Tenant],
+                false,
+                json!({"timeout": 1000}),
+            ),
+        );
+        AppConfigService::new(descriptors)
+    }
+
+    fn target() -> ConfigTarget {
+        ConfigTarget::new("demo", "t1").with_user("u1")
+    }
+
+    #[test]
+    fn default_only() {
+        let s = service();
+        let config = s.effective(&target());
+        assert_eq!(config.items["app.demo.mode"].value, json!("guide"));
+        assert_eq!(config.items["app.demo.mode"].source, SourceLayer::Default);
+        assert_eq!(config.items["app.demo.max"].value, json!(10));
+    }
+
+    #[test]
+    fn tenant_overrides_platform() {
+        let s = service();
+        s.write(
+            &ConfigTarget::new("demo", "t1"),
+            ConfigScope::Platform,
+            &[("app.demo.max".into(), json!(20))],
+        )
+        .unwrap();
+        s.write(
+            &ConfigTarget::new("demo", "t1"),
+            ConfigScope::Tenant,
+            &[("app.demo.max".into(), json!(30))],
+        )
+        .unwrap();
+        let config = s.effective(&target());
+        assert_eq!(config.items["app.demo.max"].value, json!(30));
+        assert_eq!(config.items["app.demo.max"].source, SourceLayer::Tenant);
+    }
+
+    #[test]
+    fn user_overrides_tenant() {
+        let s = service();
+        s.write(
+            &ConfigTarget::new("demo", "t1"),
+            ConfigScope::Tenant,
+            &[("app.demo.mode".into(), json!("assist"))],
+        )
+        .unwrap();
+        s.write(
+            &target(),
+            ConfigScope::User,
+            &[("app.demo.mode".into(), json!("act"))],
+        )
+        .unwrap();
+        assert_eq!(
+            s.effective(&target()).items["app.demo.mode"].value,
+            json!("act")
+        );
+        assert_eq!(
+            s.effective(&target()).items["app.demo.mode"].source,
+            SourceLayer::User
+        );
+    }
+
+    #[test]
+    fn object_deep_merge() {
+        let s = service();
+        s.write(
+            &ConfigTarget::new("demo", "t1"),
+            ConfigScope::Tenant,
+            &[("app.demo.routing".into(), json!({"retries": 3}))],
+        )
+        .unwrap();
+        let value = &s.effective(&target()).items["app.demo.routing"].value;
+        assert_eq!(value["timeout"], json!(1000));
+        assert_eq!(value["retries"], json!(3));
+    }
+
+    #[test]
+    fn null_clears_user_override() {
+        let s = service();
+        s.write(
+            &target(),
+            ConfigScope::User,
+            &[("app.demo.mode".into(), json!("act"))],
+        )
+        .unwrap();
+        assert_eq!(
+            s.effective(&target()).items["app.demo.mode"].value,
+            json!("act")
+        );
+        s.write(
+            &target(),
+            ConfigScope::User,
+            &[("app.demo.mode".into(), Value::Null)],
+        )
+        .unwrap();
+        assert_eq!(
+            s.effective(&target()).items["app.demo.mode"].value,
+            json!("guide")
+        );
+        assert_eq!(
+            s.effective(&target()).items["app.demo.mode"].source,
+            SourceLayer::Default
+        );
+    }
+
+    #[test]
+    fn user_write_isolated() {
+        let s = service();
+        let a = ConfigTarget::new("demo", "t1").with_user("a");
+        let b = ConfigTarget::new("demo", "t1").with_user("b");
+        s.write(
+            &a,
+            ConfigScope::User,
+            &[("app.demo.mode".into(), json!("act"))],
+        )
+        .unwrap();
+        assert_eq!(s.effective(&a).items["app.demo.mode"].value, json!("act"));
+        assert_eq!(s.effective(&b).items["app.demo.mode"].value, json!("guide"));
+    }
+
+    #[test]
+    fn non_editable_key_rejected_for_user() {
+        let s = service();
+        let err = s
+            .write(
+                &target(),
+                ConfigScope::User,
+                &[("app.demo.max".into(), json!(5))],
+            )
+            .unwrap_err();
+        assert_eq!(err.code, CODE_SCOPE);
+    }
+
+    #[test]
+    fn unknown_key_rejected() {
+        let s = service();
+        let err = s
+            .write(
+                &target(),
+                ConfigScope::Tenant,
+                &[("app.demo.nope".into(), json!(1))],
+            )
+            .unwrap_err();
+        assert_eq!(err.code, CODE_UNKNOWN_KEY);
+    }
+
+    #[test]
+    fn type_mismatch_rejected() {
+        let s = service();
+        let err = s
+            .write(
+                &target(),
+                ConfigScope::Tenant,
+                &[("app.demo.max".into(), json!("x"))],
+            )
+            .unwrap_err();
+        assert_eq!(err.code, CODE_TYPE);
+    }
+
+    #[test]
+    fn write_invalidates_cache() {
+        let s = service();
+        assert_eq!(
+            s.effective(&target()).items["app.demo.max"].value,
+            json!(10)
+        );
+        s.write(
+            &ConfigTarget::new("demo", "t1"),
+            ConfigScope::Tenant,
+            &[("app.demo.max".into(), json!(99))],
+        )
+        .unwrap();
+        assert_eq!(
+            s.effective(&target()).items["app.demo.max"].value,
+            json!(99)
+        );
+    }
+
+    #[test]
+    fn set_ttl_clears_cache() {
+        let s = service();
+        let _ = s.effective(&target());
+        assert!(!s.cache.lock().unwrap().is_empty());
+        s.set_ttl(Duration::from_secs(1));
+        assert!(s.cache.lock().unwrap().is_empty());
+    }
+}

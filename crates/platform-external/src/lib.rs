@@ -30,9 +30,17 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+mod app_config;
 mod capability;
 mod config;
 mod manifest;
+
+pub use app_config::{
+    AppConfigError, AppConfigService, ConfigChange, ConfigTarget, DEFAULT_TTL, EffectiveConfig,
+    EffectiveItem, SourceLayer,
+};
+#[cfg(feature = "http")]
+pub mod http;
 
 pub use capability::{Capability, UnknownCapability};
 pub use config::{

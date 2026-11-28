@@ -1859,8 +1859,12 @@ dependencies = [
 name = "platform-external"
 version = "0.1.0"
 dependencies = [
+ "axum",
+ "http-body-util",
  "serde",
  "serde_json",
+ "tokio",
+ "tower",
 ]
 
 [[package]]
