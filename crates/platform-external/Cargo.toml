@@ -1,0 +1,12 @@
+[package]
+name = "platform-external"
+description = "外部模块接入契约：manifest 解析、配置层合并与启动校验（纯逻辑，无 HTTP / DB / 前端）"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true

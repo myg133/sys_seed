@@ -1,0 +1,47 @@
+//! 外部模块接入契约（`external-module-integration v1`）的解析与校验。
+//!
+//! 本 crate 只做**纯逻辑**：不发起 HTTP、不访问数据库、不渲染前端。
+//! 契约正文见 `BA/contracts/external-module-integration/v1.md`：
+//!
+//! | 契约段 | 本 crate 的落点 |
+//! |---|---|
+//! | §3 能力矩阵与声明 | [`Capability`] / [`ExternalManifest::capabilities`] |
+//! | §9 配置契约与托管 | [`ConfigDescriptor`] / [`ConfigOption`] / [`merge_layers`] |
+//! | §13 管理面描述契约 | [`AdminSpec`] / [`AdminPage`] / [`AdminSection`] |
+//! | §17 网络前提与拓扑 | [`RuntimeSpec`] / [`RuntimeRoute`] / [`Reachability`] |
+//!
+//! # 为什么不复用 `platform_core::extension::manifest::Manifest`
+//!
+//! core 的 manifest 带 `deny_unknown_fields`，且 `ConfigSpec` 只有
+//! `type` / `default` / `scope` / `label` / `format` 五个字段 —— 外部模块契约的
+//! `scopes` / `userEditable` / `labelKey` / `options` / `group` / `order` /
+//! `advanced` / `schema` 都会被判为未知字段。两套契约的演进节奏也不同，
+//! 因此本 crate 自己定义反序列化结构，**不修改** core。
+//!
+//! # 与契约的容错取向
+//!
+//! - 顶层 manifest 不使用 `deny_unknown_fields`：外部模块可能先于平台升级，
+//!   未知字段应被忽略而不是解析失败（§3.2「未知能力忽略并告警」同理）。
+//! - 未知能力 / 未知配置类型会在 [`ExternalManifest::validate`] 里以
+//!   [`Severity::Warning`] 报出，而不是解析失败。
+//! - 结构性错误（能力缺依赖、组件不在白名单、profile 引用不可见字段等）
+//!   以 [`Severity::Error`] 报出，调用方据此 fail-fast（§13.6）。
+
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+
+mod capability;
+mod config;
+mod manifest;
+
+pub use capability::{Capability, UnknownCapability};
+pub use config::{
+    ConfigDescriptor, ConfigOption, ConfigScope, ConfigType, UnknownConfigScope, UnknownConfigType,
+    merge_layers,
+};
+pub use manifest::{
+    ADMIN_COMPONENTS, AdminPage, AdminSection, AdminSpec, BusinessPath, ErrorCodeSpec,
+    EventDelivery, ExternalManifest, Issue, MAX_ADMIN_PAGES, MAX_MANIFEST_BYTES, ManifestError,
+    MenuSpec, PermissionSpec, PermissionType, Placement, Reachability, RuntimeRoute, RuntimeSpec,
+    Severity, TenantScopedSpec,
+};

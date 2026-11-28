@@ -11,6 +11,7 @@ members = [
     "crates/platform-storage",
     "crates/platform-observability",
     "crates/platform-db",
+    "crates/platform-external",
     "crates/platform-iam",
     "crates/platform-oauth",
     "crates/platform-org",
