@@ -22,8 +22,10 @@
 | `manifest.rs` | `ExternalManifest`、runtime/admin、`validate()` 与 `Issue` |
 | `app_config.rs` | 四层解析、TTL 缓存（默认 120s）、写入校验、精确失效 |
 | `http.rs`（feature `http`） | `GET /api/config/apps/{id}`、`GET .../users/{uid}`、`PUT ...` |
+| `manifest_registry.rs` | publish/activate/rollback、contentHash 幂等、版本状态机 |
+| `audit_ingest.rs` | 批次上限、字段校验、eventId 幂等窗口、敏感键拒绝、部分成功 |
 
-测试：`cargo test -p platform-external --features http` → **45 passed**。
+测试：`cargo test -p platform-external --features http` → **59 passed**。
 静态检查：`cargo fmt --check`、`cargo clippy --all-targets --features http -- -D warnings` 均通过。
 
 ## 未完成（按契约 P0）
@@ -33,8 +35,8 @@
    - 把 `AppConfigService` 的存储换成 `TenantDb` 实现（接口已隔离，替换点集中）；
    - 平台/租户层可复用 `platform_config` / `platform_tenant_config`。
 2. **P0-4 审计接入**：`ConfigChange` 已产出，但还没接 `AuditSink`；需要转成 `config.update` / `user.config.update` 事件，批量聚合 `changedKeys`。
-3. **P0-3 审计 ingest**：`POST /api/audit/ingest`、按 `eventId` 幂等、按租户入链。
-4. **P0-2b manifest 注册**：Pull/Push、`draft → active → deprecated`、回滚。
+3. **P0-3 审计 ingest 的装配**：校验与幂等已完成；还缺 `POST /api/audit/ingest` 的 HTTP 端点与 `platform-audit` 入链调用。
+4. **P0-2b manifest 注册的装配**：状态机已完成；还缺 Pull/Push 端点、持久化与 `contentHash` 计算。
 5. **P0-1 网关**：签名头、路由 → 权限映射、反代、限流、`Caller` 注入。
 6. **P0-5 签名密钥**：`kid`、轮换、吊销。
 7. **P0-7 契约测试**：HTTP 黑盒套件（目前是 crate 级单测）。
