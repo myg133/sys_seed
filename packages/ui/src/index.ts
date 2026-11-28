@@ -357,40 +357,45 @@ export function cellValue<Row>(row: Row, column: TableColumn<Row>): string {
 }
 
 /* -------------------------------------------------------------------------- */
-/* UI 重构层（REQ-020）—— 骨架 / 表格 / 徽章 / 面板                            */
+/* 原型组件层（REQ-020，与 docs/ui-prototype 对齐）                             */
 /* -------------------------------------------------------------------------- */
 //
-// 与上面 `buttonClass` / `tableClass` 等**既有** API 并存，不替换：
-// 既有类名（`base-button` / `base-table` / …）被 422 条 shell 测试与
-// 多个页面依赖，改词法会连环破。新一层用 `base-ui-*` 前缀，样式在 `tokens.css`。
+// 与上面的旧 API（`buttonClass` / `tableClass` / …）并存：旧类名 `base-*`
+// 被 422 条 shell 测试与旧壳依赖。新一层用 `pb-*` 词法，样式在 `proto.css`。
 //
-// 主题机制：`@base/theme` 的 `--base-*`（9 个语义令牌，契约冻结）
-// + `themes.ts` 的 `--ui-*`（主题层，可自由增删主题）。
+// 主题：`@base/theme` 的 `--base-*`（9 个语义令牌，契约冻结）
+// + `themes.ts` 的 `--ui-*`（原型配色，亮/暗两套）。
 
-export {
-  badgeClass,
-  buttonClass as uiButtonClass,
-  cardClass as uiCardClass,
-  emptyClass,
-  iconClass,
-  inputClass as uiInputClass,
-  noticeClass,
-  panelClass,
-  segmentedClass,
-  tableWrapClass,
-  type BadgeTone,
-  type ButtonVariant as UiButtonVariant,
-  type NoticeTone,
-  type Size as UiSize,
-} from './classes.js';
-
+import Badge from './Badge.svelte';
+import Button from './Button.svelte';
 import Card from './Card.svelte';
 import Empty from './Empty.svelte';
 import Icon from './Icon.svelte';
-import Badge from './Badge.svelte';
-import Table from './Table.svelte';
 import Notice from './Notice.svelte';
-import Button from './Button.svelte';
+import Stat from './Stat.svelte';
+import Table from './Table.svelte';
 
-export { Button, Badge, Card, Empty, Icon, Notice, Table };
-export type { IconName } from './classes.js';
+export { Badge, Button, Card, Empty, Icon, Notice, Stat, Table };
+
+export {
+  appCardClass as pbAppCardClass,
+  badgeClass as pbBadgeClass,
+  buttonClass as pbButtonClass,
+  cardClass as pbCardClass,
+  emptyClass as pbEmptyClass,
+  iconClass as pbIconClass,
+  inputClass as pbInputClass,
+  noticeClass as pbNoticeClass,
+  panelClass as pbPanelClass,
+  segClass as pbSegClass,
+  statClass as pbStatClass,
+  tableClass as pbTableClass,
+  tableWrapClass as pbTableWrapClass,
+  type BadgeTone,
+  type ButtonVariant as PbButtonVariant,
+  type IconName,
+  type NoticeTone,
+  type Size as PbSize,
+} from './classes.js';
+
+export { ICON_PATHS } from './icons.js';

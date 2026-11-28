@@ -1,0 +1,196 @@
+<!--
+  应用注册表（平台原生，与原型 `data-view="apps"` 对齐）。
+
+  数据：`GET /api/apps`（需 `app:registry:read`）。
+  外部应用（有 `launchUrl`）整页跳转；站内应用没有入口地址 → 只显示名称。
+-->
+<script lang="ts">
+  import { i18nRuntime } from '../../lib/i18n';
+  import { Button, Card, Table, Notice, Empty, Icon } from '@base/ui';
+  import type { ApiClient } from '@base/sdk';
+  import { clearAppLaunchUrl, listApps, type AppView } from '../../lib/app-api';
+
+  interface Props {
+    readonly client: ApiClient;
+    readonly canWrite: boolean;
+  }
+
+  const props: Props = $props();
+  const i18n = i18nRuntime();
+
+  let apps = $state<readonly AppView[]>([]);
+  let loading = $state(true);
+  let failure = $state('');
+  let notice = $state<{ tone: 'ok' | 'danger'; text: string } | null>(null);
+  let filter = $state<'all' | 'internal' | 'external'>('all');
+  let keyword = $state('');
+  let busyId = $state('');
+
+  async function reload(): Promise<void> {
+    loading = true;
+    failure = '';
+    try {
+      apps = await listApps(props.client);
+    } catch (error) {
+      failure = error instanceof Error ? error.message : $i18n.t('err.appsLoad');
+      apps = [];
+    } finally {
+      loading = false;
+    }
+  }
+
+  $effect(() => {
+    void reload();
+  });
+
+  /** 有 `launchUrl` = 第三方/外部；没有 = 站内。 */
+  const isExternal = (app: AppView): boolean =>
+    app.launchUrl !== null && app.launchUrl !== '';
+
+  const counts = $derived.by(() => ({
+    all: apps.length,
+    internal: apps.filter((a) => !isExternal(a)).length,
+    external: apps.filter((a) => isExternal(a)).length,
+  }));
+
+  const filtered = $derived.by(() => {
+    const kw = keyword.trim().toLowerCase();
+    return apps.filter((app) => {
+      if (filter === 'internal' && isExternal(app)) return false;
+      if (filter === 'external' && !isExternal(app)) return false;
+      if (kw === '') return true;
+      return (
+        app.displayName.toLowerCase().includes(kw) || app.category.toLowerCase().includes(kw)
+      );
+    });
+  });
+
+  /** 清除入口地址（`DELETE /api/apps/{id}/launch-url`）。 */
+  async function clearLaunch(app: AppView): Promise<void> {
+    busyId = app.appId;
+    notice = null;
+    try {
+      await clearAppLaunchUrl(props.client, app.appId);
+      notice = { tone: 'ok', text: `${app.displayName} ${$i18n.t('apps.cleared')}` };
+      await reload();
+    } catch (error) {
+      notice = {
+        tone: 'danger',
+        text: error instanceof Error ? error.message : $i18n.t('err.clearFailed'),
+      };
+    } finally {
+      busyId = '';
+    }
+  }
+</script>
+
+<div class="pb-page-head">
+  <div>
+    <p class="pb-eyebrow">{$i18n.t('nav.groupGovernance')}</p>
+    <h1>{$i18n.t('nav.apps')}</h1>
+    <p class="pb-page-sub">{$i18n.t('apps.pageDesc')}</p>
+  </div>
+  <div class="pb-page-actions">
+    <Button onclick={() => void reload()}>{$i18n.t('common.refresh')}</Button>
+    <Button variant="primary" disabled={!props.canWrite} title={props.canWrite ? '' : $i18n.t('apps.needWritePerm')}>
+      <Icon name="plus" size={16} />
+      {$i18n.t('apps.register')}
+      </Button>
+  </div>
+</div>
+
+{#if notice}
+  <Notice tone={notice.tone} ondismiss={() => (notice = null)}>{notice.text}</Notice>
+{/if}
+{#if failure !== ''}
+  <Notice tone="danger">{failure}</Notice>
+{/if}
+
+<Card>
+  <div class="pb-toolbar">
+    <div class="pb-seg">
+      <button type="button" aria-pressed={filter === 'all'} onclick={() => (filter = 'all')}>
+        {$i18n.t('notify.chAll')} <span class="pb-count">{counts.all}</span>
+      </button>
+      <button type="button" aria-pressed={filter === 'internal'} onclick={() => (filter = 'internal')}>
+        {$i18n.t('apps.internal')} <span class="pb-count">{counts.internal}</span>
+      </button>
+      <button type="button" aria-pressed={filter === 'external'} onclick={() => (filter = 'external')}>
+        {$i18n.t('oauth.clientTypeThird')} <span class="pb-count">{counts.external}</span>
+      </button>
+    </div>
+    <div class="pb-grow"></div>
+    <div class="pb-toolbar-search">
+      <Icon name="search" size={15} />
+      <input type="search" placeholder={$i18n.t('apps.searchHint')} bind:value={keyword} />
+    </div>
+  </div>
+
+  {#if loading}
+    <div class="pb-empty">{$i18n.t('common.loading')}</div>
+  {:else if filtered.length === 0}
+    <Empty title={$i18n.t('apps.empty')} icon="apps" />
+  {:else}
+    <Table testid="apps-table">
+      {#snippet head()}
+        <tr>
+          <th>{$i18n.t('common.colApp')}</th>
+          <th>{$i18n.t('common.colType')}</th>
+          <th>{$i18n.t('apps.colLaunchUrl')}</th>
+          <th>{$i18n.t('common.colCategory')}</th>
+          <th class="pb-col-actions">{$i18n.t('common.colActions')}</th>
+        </tr>
+      {/snippet}
+      {#each filtered as app (app.appId)}
+        <tr>
+          <td>
+            <div class="pb-person">
+              <div class="pb-app-icon" style="width:32px;height:32px">
+                <Icon name="apps" size={15} />
+              </div>
+              <div>
+                <div class="pb-title" style="font-weight:600">{app.displayName}</div>
+                <div class="pb-hint pb-mono" style="font-size:11px">{app.appId}</div>
+              </div>
+            </div>
+          </td>
+          <td>
+            <span class="pb-badge" class:pb-badge--primary={!isExternal(app)}
+                  class:pb-badge--neutral={isExternal(app)}>
+              {isExternal(app) ? $i18n.t('apps.thirdParty') : $i18n.t('apps.internal2')}
+            </span>
+          </td>
+          <td class="pb-mono" style="font-size:12px">
+            {#if isExternal(app)}
+              {app.launchUrl}
+            {:else}
+              <span class="pb-muted">{$i18n.t('common.notConfigured')}</span>
+            {/if}
+          </td>
+          <td><span class="pb-badge pb-badge--neutral">{app.category}</span></td>
+          <td class="pb-col-actions">
+            <span class="pb-row" style="gap:4px;justify-content:flex-end">
+              {#if isExternal(app)}
+                <a class="pb-btn pb-btn--sm" href={app.launchUrl ?? '#'} target="_blank" rel="noreferrer">
+                  {$i18n.t('workbench.open')}
+                </a>
+                {#if props.canWrite}
+                  <Button
+                    size="sm"
+                    variant="danger"
+                    disabled={busyId === app.appId}
+                    onclick={() => void clearLaunch(app)}
+                  >
+                    {$i18n.t('apps.clearLaunch')}
+                  </Button>
+                {/if}
+              {:else}
+                <span class="pb-muted">—</span>
+              {/if}
+            </span>
+          </td>
+        </tr>
+      {/each}
+    </Table>
+  {/if}
+</Card>

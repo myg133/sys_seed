@@ -17,6 +17,10 @@ export default defineConfig({
         find: /^@base\/ui\/tokens\.css$/,
         replacement: fileURLToPath(new URL('../../packages/ui/src/tokens.css', import.meta.url)),
       },
+      {
+        find: /^@base\/ui\/proto\.css$/,
+        replacement: fileURLToPath(new URL('../../packages/ui/src/proto.css', import.meta.url)),
+      },
       { find: '@base/auth', replacement: workspacePackage('auth') },
       { find: '@base/hooks', replacement: workspacePackage('hooks') },
       { find: '@base/i18n', replacement: workspacePackage('i18n') },

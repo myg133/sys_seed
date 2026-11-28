@@ -1,9 +1,9 @@
 <!--
   按钮。
 
-  变体里的 `primary` 走**主题主色**（`--ui-accent`，可换肤），
-  `brand` 走**品牌主色**（`--base-primary`，来自接口）—— 两者刻意分开：
-  主题决定「平台长什么样」，品牌决定「这家客户是什么色」。
+  `primary` 走**主题主色**（`--ui-primary`，随主题/暗色模式变化）；
+  品牌色（`--base-primary`，来自 `GET /api/config/branding`）由调用方
+  叠加类名使用 —— 主题决定「平台长什么样」，品牌决定「这家客户是什么色」。
 -->
 <script lang="ts">
   import { buttonClass, type ButtonVariant, type Size } from './classes.js';

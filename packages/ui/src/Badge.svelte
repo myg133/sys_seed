@@ -1,4 +1,4 @@
-<!-- 状态徽章（浅底 + 深字，配色由主题给）。 -->
+<!-- 状态徽章（原型 `.badge--*`）。 -->
 <script lang="ts">
   import { badgeClass, type BadgeTone } from './classes.js';
   import type { Snippet } from 'svelte';

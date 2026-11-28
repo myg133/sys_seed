@@ -23,7 +23,10 @@
 
 body {
   margin: 0;
-  padding: 2rem;
+  /* ⚠️ **不设 padding**：新壳（`.pb-app`）用 grid 铺满视口，
+     留 padding 会让整页四周出现白边（实测踩到）。
+     旧壳的留白由它自己的容器负责，不靠 body。 */
+  padding: 0;
   color: var(--base-text);
   background: var(--base-bg);
   font-family: var(--base-font-family);

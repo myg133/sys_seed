@@ -19,20 +19,52 @@
   import { onMount, setContext } from 'svelte';
   import { i18nRuntime } from './lib/i18n';
 
-  import AppShell, { type NavGroup } from './components/AppShell.svelte';
+  import SidebarLayout, { type NavGroup } from './components/shell/SidebarLayout.svelte';
+  import FloatingLayout from './components/shell/FloatingLayout.svelte';
+  import CommandPalette from './components/shell/CommandPalette.svelte';
   import ThemeSwitcher from './components/ThemeSwitcher.svelte';
   import LoginPage from './pages/LoginPage.svelte';
-  import Dashboard from './pages/Dashboard.svelte';
-  import LeavePageNew from './pages/LeavePageNew.svelte';
+  import WorkbenchView from './pages/native/WorkbenchView.svelte';
+  import LeaveView from './pages/native/LeaveView.svelte';
   import ForbiddenPage from './pages/ForbiddenPage.svelte';
+  import PlaceholderView from './pages/native/PlaceholderView.svelte';
+  import AuditView from './pages/native/AuditView.svelte';
+  import OrgView from './pages/native/OrgView.svelte';
+  import RbacView from './pages/native/RbacView.svelte';
+  import NotifyView from './pages/native/NotifyView.svelte';
+  import AppsView from './pages/native/AppsView.svelte';
+  import FilesView from './pages/native/FilesView.svelte';
+  import OAuthView from './pages/native/OAuthView.svelte';
+  import ConfigView from './pages/native/ConfigView.svelte';
+  import AccountView from './pages/native/AccountView.svelte';
+  import InboxView from './pages/native/InboxView.svelte';
+  import DesignView from './pages/native/DesignView.svelte';
+  import SandboxView from './pages/native/SandboxView.svelte';
 
   import { applyBranding, fetchBranding } from './lib/branding';
   import type { AppApi } from './lib/api';
+  import type { IconName } from '@base/ui';
   import { AUTH_CONTEXT_KEY } from './lib/auth-context';
-  import { activeThemeName, applyThemeName, rememberThemeName, resolveTheme } from './lib/theme-runtime';
+  import { activeThemeName, applyThemeName, rememberThemeName, resolveTheme, storedMode } from './lib/theme-runtime';
 
   /** 路由 id。 */
-  export type RouteId = 'login' | 'workbench' | 'leave' | '403';
+  export type RouteId =
+    | 'login'
+    | 'workbench'
+    | 'inbox'
+    | 'leave'
+    | 'sandbox'
+    | 'org'
+    | 'rbac'
+    | 'apps'
+    | 'audit'
+    | 'notify'
+    | 'files'
+    | 'oauth'
+    | 'config'
+    | 'account'
+    | 'design'
+    | '403';
 
   /** 会话状态（与 `@base/auth` 的 `AuthState` 同形，这里只读子集）。 */
   export interface SessionState {
@@ -56,6 +88,18 @@
     readonly initialSession: SessionState | null;
     /** 初始路由 id。 */
     readonly initialRoute: RouteId;
+    /**
+     * 用哪套导航外壳。
+     *
+     * | 值 | 布局 | 导航 |
+     * |---|---|---|
+     * | `sidebar`（默认） | 左侧固定侧栏 | 常驻可见 |
+     * | `ball` | 无侧栏全宽 | 右下悬浮球 + 弧形菜单 |
+     *
+     * 由 `main.ts` 按 `?shell=sidebar\|ball` 决定（见那里的说明）。
+     * 只影响**导航方式**，令牌与视图完全共用。
+     */
+    readonly layout?: 'sidebar' | 'ball';
   }
 
   const props: Props = $props();
@@ -68,7 +112,6 @@
   let session = $state<SessionState | null>(props.initialSession);
   // svelte-ignore state_referenced_locally
   let route = $state<RouteId>(props.initialRoute);
-  let navFilter = $state('');
   let themeName = $state(activeThemeName());
   let brandTitle = $state('');
   /**
@@ -79,6 +122,12 @@
    * 不区分就会在恢复完成前先闪一下登录页（实测踩到 —— 刷新后停在登录页）。
    */
   let booting = $state(true);
+  /** 侧栏折叠（原型 `.app.is-collapsed`）。 */
+  let sidebarCollapsed = $state(false);
+  /** 命令面板是否打开（⌘K）。 */
+  let cmdkOpen = $state(false);
+  /** 当前模式（light / dark）。初值读上次的选择，刷新不回退成亮色。 */
+  let mode = $state<'light' | 'dark'>(storedMode());
 
   // `app` 是**不可变**的装配结果（客户端 + 会话存储），整个生命周期不换实例
   // → 只取一次正是想要的，不需要 `$derived`。
@@ -92,10 +141,28 @@
     session !== null && session.permissions.includes(permission);
 
   /** 路由 → 所需权限点（`null` = 登录即可）。 */
+  /**
+   * 路由 → 所需权限点（`null` = 登录即可）。
+   *
+   * 取值**逐字**对齐库里的 `platform_permission.code`（实测清单见
+   * `BA` 的 REQ-020 度量报告），写错会变成「菜单看得见、点进去 403」。
+   */
   const ROUTE_PERMISSION: Record<RouteId, string | null> = {
     login: null,
     workbench: null,
+    inbox: null,
     leave: 'leave:request:read',
+    sandbox: null,
+    org: 'org:org-node:read',
+    rbac: 'rbac:role:read',
+    apps: 'app:registry:read',
+    audit: 'audit:events:read',
+    notify: 'notify:template:read',
+    files: 'storage:file:read',
+    oauth: 'oauth:client:read',
+    config: 'config:platform:read',
+    account: null,
+    design: null,
     '403': null,
   };
 
@@ -106,12 +173,63 @@
    * 原型里的审计/通知/组织/OAuth/设置页需要各自的数据层，
    * 未实现就先不放进菜单 —— 菜单里点进去空白比没有更糟。
    */
-  const MENU: readonly { titleKey: string; items: readonly { id: RouteId; labelKey: string; icon: 'grid' | 'calendar'; permission: string | null }[] }[] = [
+  /**
+   * 菜单分组（**未过滤**，过滤在 `navGroups`）。
+   *
+   * 分组与顺序逐段对齐设计原型 `docs/ui-prototype/index.html` 的侧栏：
+   * 总览 / 业务 / 组织与权限 / 平台治理 / 开发者 / 个人。
+   */
+  const MENU: readonly {
+    titleKey: string;
+    items: readonly {
+      id: RouteId;
+      labelKey: string;
+      icon: IconName;
+      permission: string | null;
+    }[];
+  }[] = [
     {
-      titleKey: 'common.workGroup',
+      titleKey: 'nav.groupOverview',
       items: [
         { id: 'workbench', labelKey: 'nav.workbench', icon: 'grid', permission: null },
-        { id: 'leave', labelKey: 'leave.pageTitle', icon: 'calendar', permission: 'leave:request:read' },
+        { id: 'inbox', labelKey: 'nav.inbox', icon: 'inbox', permission: null },
+      ],
+    },
+    {
+      titleKey: 'nav.groupBusiness',
+      items: [
+        { id: 'leave', labelKey: 'nav.leave', icon: 'calendar', permission: 'leave:request:read' },
+        { id: 'sandbox', labelKey: 'nav.sandbox', icon: 'flask', permission: null },
+      ],
+    },
+    {
+      titleKey: 'nav.groupOrg',
+      items: [
+        { id: 'org', labelKey: 'nav.org', icon: 'tree', permission: 'org:org-node:read' },
+        { id: 'rbac', labelKey: 'nav.rbacPage', icon: 'shield', permission: 'rbac:role:read' },
+      ],
+    },
+    {
+      titleKey: 'nav.groupGovernance',
+      items: [
+        { id: 'apps', labelKey: 'nav.apps', icon: 'apps', permission: 'app:registry:read' },
+        { id: 'audit', labelKey: 'nav.audit', icon: 'receipt', permission: 'audit:events:read' },
+        { id: 'notify', labelKey: 'nav.notify', icon: 'bell', permission: 'notify:template:read' },
+        { id: 'files', labelKey: 'nav.files', icon: 'folder', permission: 'storage:file:read' },
+      ],
+    },
+    {
+      titleKey: 'nav.groupDev',
+      items: [
+        { id: 'oauth', labelKey: 'nav.oauth', icon: 'key', permission: 'oauth:client:read' },
+        { id: 'config', labelKey: 'nav.config', icon: 'sliders', permission: 'config:platform:read' },
+      ],
+    },
+    {
+      titleKey: 'nav.groupPersonal',
+      items: [
+        { id: 'account', labelKey: 'nav.account', icon: 'user', permission: null },
+        { id: 'design', labelKey: 'nav.design', icon: 'layers', permission: null },
       ],
     },
   ];
@@ -122,11 +240,44 @@
       title: $i18n.t(group.titleKey),
       items: group.items
         .filter((item) => item.permission === null || has(item.permission))
-        .map((item) => ({ id: item.id, label: $i18n.t(item.labelKey), icon: item.icon })),
+        .map((item) => ({
+          id: item.id,
+          label: $i18n.t(item.labelKey),
+          icon: item.icon,
+        })),
     })).filter((group) => group.items.length > 0),
   );
 
-  const totalModules = $derived(MENU.reduce((sum, group) => sum + group.items.length, 0));
+
+  /**
+   * 命令面板的扁平项列表（与侧栏**同一份** `navGroups`）。
+   *
+   * 刻意从 `navGroups` 派生而不是另写一份：面板里能跳的页面必须与菜单
+   * 完全一致（含权限过滤）。另写一份就会出现「菜单里没有、⌘K 能进」的越权口子。
+   */
+  const cmdkItems = $derived(
+    navGroups.flatMap((group) =>
+      group.items.map((item) => ({
+        id: item.id,
+        label: item.label,
+        icon: item.icon,
+        group: group.title,
+      })),
+    ),
+  );
+
+  /** 全局 ⌘K / Ctrl+K 开关（任意页面可用，与原型一致）。 */
+  function onGlobalKeydown(event: KeyboardEvent): void {
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+      event.preventDefault();
+      cmdkOpen = !cmdkOpen;
+    }
+  }
+
+  $effect(() => {
+    globalThis.addEventListener('keydown', onGlobalKeydown);
+    return () => globalThis.removeEventListener('keydown', onGlobalKeydown);
+  });
 
   /** 当前路由是否放行。 */
   const allowed = $derived.by(() => {
@@ -142,8 +293,21 @@
 
   /* ── 主题 ── */
 
+  /** 应用主题（含模式）。 */
   function switchTheme(name: string): void {
-    themeName = applyThemeName(name).name;
+    themeName = applyThemeName(name, mode).name;
+    rememberThemeName(themeName);
+  }
+
+  /**
+   * 主题按钮：亮 ↔ 暗。
+   *
+   * 与原型一致（原型是「亮 / 暗 / 跟随系统」三态循环，
+   * 这里先做两态 —— 「跟随系统」需要 `matchMedia` 监听，另开一轮）。
+   */
+  function cycleTheme(): void {
+    mode = mode === 'dark' ? 'light' : 'dark';
+    themeName = applyThemeName(themeName, mode).name;
     rememberThemeName(themeName);
   }
 
@@ -195,10 +359,10 @@
         const resolved = resolveTheme(
           typeof brandingTheme === 'string' ? brandingTheme : undefined,
         );
-        themeName = applyThemeName(resolved.name).name;
+        themeName = applyThemeName(resolved.name, mode).name;
       } catch {
         // 品牌取不到不影响可用性：用默认主题继续。
-        themeName = applyThemeName(resolveTheme().name).name;
+        themeName = applyThemeName(resolveTheme().name, mode).name;
       }
     })();
   });
@@ -215,38 +379,105 @@
 
   /** 把菜单传回的字符串收窄成 `RouteId`（未知值 → 工作台，不静默乱跳）。 */
   function asRouteId(id: string): RouteId {
-    return id === 'leave' || id === 'workbench' ? id : 'workbench';
+    return Object.keys(ROUTE_PERMISSION).includes(id) ? (id as RouteId) : 'workbench';
   }
 
   /* ── 导航 ── */
 
   function navigate(id: RouteId): void {
     route = id;
-    navFilter = '';
-  }
+    }
 
   function onLogin(done: SessionState): void {
     session = done;
     route = 'workbench';
   }
 
-  function onLogout(): void {
-    session = null;
-    route = 'login';
-  }
 
-  /**
-   * 「切换身份」按钮：生产环境这里是**账号菜单**（退出 / 个人设置）。
-   *
-   * ⚠️ 原型阶段的四身份切换**已移除** —— 它靠一组硬编码的假会话，
-   * 放进生产代码会让人误以为平台支持「免登录切身份」。
-   * 要看权限差异，用真实账号登录（夹具账号见 `scripts/seed-e2e.sh`）。
-   */
-  function switchUser(): void {
-    // 暂无账号菜单；保留接线点，避免外壳改动时丢入口。
-  }
 
 </script>
+
+  <!--
+    视图分发（**只写一次**，两个布局共用）。
+
+    抽成 snippet 而不是复制两份：新增一个视图只需改这里一处，
+    否则「侧栏壳加了页面、球壳忘了加」会变成一类很难发现的漂移。
+  -->
+  {#snippet viewContent()}
+    {#if session === null}
+      <!--
+        理论到不了这里（外层 `{:else if session === null || route === 'login'}` 已拦）。
+        snippet 定义在**顶层**，Svelte 不会跨 snippet 收窄 `session` 的可空性，
+        所以这里显式判一次 —— 既让类型成立，也留下「到不了」的证据。
+      -->
+    {:else if !allowed}
+      <ForbiddenPage required={ROUTE_PERMISSION[route] ?? ''} onback={() => navigate('workbench')} />
+    {:else if route === 'workbench'}
+      <WorkbenchView
+        {client}
+        userName={session.displayName}
+        tenant={session.tenantId}
+        canSeeApps={has('app:registry:read')}
+        onNavigate={(id) => navigate(asRouteId(id))}
+      />
+    {:else if route === 'inbox'}
+      <InboxView
+        {client}
+        userId={session.userId}
+        permissions={session.permissions}
+        onNavigate={(id) => navigate(asRouteId(id))}
+      />
+    {:else if route === 'design'}
+      <DesignView themeName={themeName} {mode} onCycleTheme={cycleTheme} />
+    {:else if route === 'audit'}
+      <AuditView
+        {client}
+        canVerify={has('audit:verify:run')}
+        canArchive={has('audit:archive:run')}
+      />
+    {:else if route === 'apps'}
+      <AppsView {client} canWrite={has('app:registry:write')} />
+    {:else if route === 'notify'}
+      <NotifyView {client} canWriteTemplate={has('notify:template:write')} />
+    {:else if route === 'rbac'}
+      <RbacView {client} canWrite={has('rbac:role:write')} />
+    {:else if route === 'org'}
+      <OrgView
+        {client}
+        canSync={has('org:scim-sync:run')}
+        canWrite={has('org:org-node:write')}
+      />
+    {:else if route === 'leave'}
+      <LeaveView {client} userId={session.userId} permissions={session.permissions} />
+    {:else if route === 'sandbox'}
+      <SandboxView {client} permissions={session.permissions} />
+    {:else if route === 'files'}
+      <FilesView {client} canWrite={has('storage:file:write')} />
+    {:else if route === 'oauth'}
+      <OAuthView {client} canWrite={has('oauth:client:write')} />
+    {:else if route === 'config'}
+      <ConfigView
+        {client}
+        canWriteTenant={has('config:entry:write')}
+        canReadPlatform={has('config:platform:read')}
+      />
+    {:else if route === 'account'}
+      <AccountView
+        {client}
+        userId={session.userId}
+        tenantId={session.tenantId}
+        permissions={session.permissions}
+        onLogoutAll={() => {
+          void props.app.auth.logout().then(() => {
+            session = null;
+            route = 'login';
+          });
+        }}
+      />
+    {:else}
+      <PlaceholderView route={route} onback={() => navigate('workbench')} />
+    {/if}
+  {/snippet}
 
 {#if booting}
   <div class="auth-shell">
@@ -255,57 +486,79 @@
     </div>
   </div>
 {:else if session === null || route === 'login'}
-  <div class="auth-shell">
-    <div class="auth-shell-brand">
-      <span>{brandTitle === '' ? $i18n.t('common.platformTitle') : brandTitle}</span>
-      <ThemeSwitcher current={themeName} onchange={switchTheme} />
-    </div>
-    <LoginPage app={props.app} onlogin={onLogin} />
-  </div>
-{:else}
-  <AppShell
+  <!--
+    ⚠️ 这里**不套 `.auth-shell`**：登录页是独立整页（自带品牌区与居中容器）。
+    套一层会让品牌名出现两次、并多出一圈多余的居中留白。
+    主题切换器放在页面右上角浮层，保证登录前也能切亮/暗。
+  -->
+  <LoginPage
+    app={props.app}
+    onlogin={onLogin}
     brand={brandTitle === '' ? $i18n.t('common.platformTitle') : brandTitle}
+  />
+  <div class="auth-theme-fab">
+    <ThemeSwitcher current={themeName} onchange={switchTheme} />
+  </div>
+{:else if props.layout === 'ball'}
+  <FloatingLayout
+    brand={brandTitle === '' ? $i18n.t('common.platformTitle') : brandTitle}
+    env="staging"
     tenant={session.tenantId}
     route={route}
     nav={navGroups}
-    navFilter={navFilter}
     userName={session.displayName}
-    userRole={session.userId}
-    hasAlerts={false}
-    {totalModules}
+    unread={0}
+    themeIcon={themeName === 'dark' || mode === 'dark' ? 'moon' : 'sun'}
     onNavigate={(id) => navigate(asRouteId(id))}
-    onNavFilter={(value) => (navFilter = value)}
-    onSwitchUser={switchUser}
+    onOpenSearch={() => (cmdkOpen = true)}
+    onCycleTheme={cycleTheme}
   >
-    <div class="shell-toolbar-extra">
-      <ThemeSwitcher current={themeName} onchange={switchTheme} />
-      <button class="base-ui-btn base-ui-btn--ghost base-ui-btn--sm" type="button" onclick={onLogout}>
-        {$i18n.t('common.logout')}
-      </button>
-    </div>
-
-    {#if !allowed}
-      <ForbiddenPage required={ROUTE_PERMISSION[route] ?? ''} onback={() => navigate('workbench')} />
-    {:else if route === 'workbench'}
-      <Dashboard
-        {client}
-        userName={session.displayName}
-        canSeeApps={false}
-        onOpenApps={() => navigate('workbench')}
-      />
-    {:else if route === 'leave'}
-      <LeavePageNew
-        {client}
-        userId={session.userId}
-        permissions={session.permissions}
-      />
-    {:else}
-      <ForbiddenPage required="" onback={() => navigate('workbench')} />
-    {/if}
-  </AppShell>
+    {@render viewContent()}
+  </FloatingLayout>
+{:else}
+  <SidebarLayout
+    brand={brandTitle === '' ? $i18n.t('common.platformTitle') : brandTitle}
+    env="staging"
+    tenant={session.tenantId}
+    route={route}
+    nav={navGroups}
+    userName={session.displayName}
+    unread={0}
+    themeIcon={themeName === 'dark' || mode === 'dark' ? 'moon' : 'sun'}
+    collapsed={sidebarCollapsed}
+    onNavigate={(id) => navigate(asRouteId(id))}
+    onOpenSearch={() => (cmdkOpen = true)}
+    onCycleTheme={cycleTheme}
+    onToggleSidebar={() => (sidebarCollapsed = !sidebarCollapsed)}
+  >
+    {@render viewContent()}
+  </SidebarLayout>
 {/if}
 
+<!--
+  ⌘K 命令面板：挂在布局**之外**，两个外壳共用。
+  放布局里面会让「换布局」顺带换掉面板，而它与导航方式无关。
+-->
+{#if session !== null && route !== 'login'}
+  <CommandPalette
+    open={cmdkOpen}
+    items={cmdkItems}
+    onClose={() => (cmdkOpen = false)}
+    onPick={(id) => {
+      navigate(asRouteId(id));
+      cmdkOpen = false;
+    }}
+  />
+{/if}
 <style>
+  /* 登录页右上角的主题切换浮层（登录前也要能切亮/暗） */
+  .auth-theme-fab {
+    position: fixed;
+    top: 16px;
+    right: 18px;
+    z-index: 10;
+  }
+
   .auth-shell {
     min-height: 100vh;
     display: flex;
@@ -314,8 +567,8 @@
     justify-content: center;
     gap: 18px;
     background: var(--ui-bg);
-    color: var(--ui-fg);
-    font-family: var(--base-font-family);
+    color: var(--ui-ink);
+    font-family: var(--ui-font);
   }
 
   .auth-shell-brand {
@@ -324,13 +577,5 @@
     gap: 12px;
     font-weight: 600;
     font-size: 15px;
-  }
-
-  .shell-toolbar-extra {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    justify-content: flex-end;
-    margin-bottom: 4px;
   }
 </style>

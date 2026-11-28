@@ -1,7 +1,16 @@
-<!-- 403 页。 -->
+<!--
+  403 页（`ErrorPage` 的薄包装）。
+
+  # 为什么还要这一层
+
+  `AppNew.svelte` 等既有调用点用的是「缺少某个权限点 → 403」这个具体形状
+  （`required` + `onback`）。保留这层包装，调用点一行不用改，
+  而视觉与文案统一到 `ErrorPage` —— 将来要加 trace_id、重试按钮只改一处。
+
+  新代码请直接用 `ErrorPage`（它支持 403 / 404 / 500 / 503 四种形态）。
+-->
 <script lang="ts">
-  import { Button } from '@base/ui';
-  import { i18nRuntime } from '../lib/i18n';
+  import ErrorPage from './ErrorPage.svelte';
 
   interface Props {
     /** 缺少的权限点（空串 = 未知路由）。 */
@@ -10,21 +19,14 @@
   }
 
   const props: Props = $props();
-  const i18n = i18nRuntime();
 </script>
 
-<div class="base-ui-table-wrap">
-  <div class="base-ui-empty" data-testid="forbidden">
-    <div class="base-ui-empty-title">403 · {$i18n.t('common.forbiddenMessage')}</div>
-    <div>
-      {#if props.required !== ''}
-        {$i18n.t('common.requiredPermission')} <span class="base-ui-tag">{props.required}</span>
-      {:else}
-        {$i18n.t('common.forbiddenMessage')}
-      {/if}
-    </div>
-    <div style="margin-top:14px">
-      <Button onclick={props.onback}>{$i18n.t('common.backToWorkbench')}</Button>
-    </div>
-  </div>
-</div>
+<ErrorPage
+  kind="forbidden"
+  required={props.required}
+  onBack={props.onback}
+  onSwitchAccount={() => {
+    // 「切换账号」= 回到登录页重新登录（会话由壳持有，回登录页即可）。
+    globalThis.location?.assign('/login');
+  }}
+/>

@@ -105,10 +105,35 @@ export function resolveTheme(brandingThemeName?: string): ThemeDefinition {
  *
  * 返回真正生效的主题定义 —— 调用方据此更新切换器的选中项。
  */
-export function applyThemeName(name: string): ThemeDefinition {
+export function applyThemeName(
+  name: string,
+  mode: 'light' | 'dark' = 'light',
+): ThemeDefinition {
   const theme = themeByName(name);
-  applyThemeDefinition(theme);
+  applyThemeDefinition(theme, { mode });
+  rememberMode(mode);
   return theme;
+}
+
+/** localStorage 键：模式。 */
+export const MODE_STORAGE_KEY = 'base.shell.mode.v1';
+
+/** 记住亮/暗模式。 */
+export function rememberMode(mode: 'light' | 'dark'): void {
+  try {
+    globalThis.localStorage?.setItem(MODE_STORAGE_KEY, mode);
+  } catch {
+    // 隐私模式忽略。
+  }
+}
+
+/** 读上次的模式（没有 → light）。 */
+export function storedMode(): 'light' | 'dark' {
+  try {
+    return globalThis.localStorage?.getItem(MODE_STORAGE_KEY) === 'dark' ? 'dark' : 'light';
+  } catch {
+    return 'light';
+  }
 }
 
 /** 当前生效的主题名（按根元素属性读回）。 */

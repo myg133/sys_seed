@@ -1,4 +1,4 @@
-<!-- 提示条（info / success / danger）。 -->
+<!-- 提示条（info / ok / warn / danger）。 -->
 <script lang="ts">
   import { noticeClass, type NoticeTone } from './classes.js';
   import Icon from './Icon.svelte';
@@ -17,8 +17,8 @@
 <div class={noticeClass(props.tone)} data-testid={props.testid} role="status">
   <span>{@render props.children()}</span>
   {#if props.ondismiss}
-    <button class="base-ui-notice-close" type="button" onclick={props.ondismiss} title="关闭">
-      <Icon name="close" size={11} />
+    <button class="pb-notice-close" type="button" onclick={props.ondismiss} title="关闭">
+      <Icon name="close" size={13} />
     </button>
   {/if}
 </div>

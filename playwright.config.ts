@@ -33,7 +33,19 @@ export default defineConfig({
     },
   ],
   webServer: {
+    /**
+     * ⚠️ `VITE_BASE_SHELL=old` 是**必需的**，不是保险。
+     *
+     * 既有 40+ 个 E2E 断言的是旧壳的 DOM（`a[href="/workbench"]`、
+     * `language-switcher`、`base-*` 类名……）。应用默认壳改成新壳后，
+     * 这些用例会在登录页就找不到元素，整套 E2E 变成假红（实测踩过）。
+     *
+     * 所以：**E2E 基线跑旧壳**（既有契约的靶子不动），新壳由
+     * `*-newui.spec.ts` 用 `?shell=new` 显式进入。两个壳都在同一个构建产物里，
+     * 前缀只决定默认值 —— 用户手动 `pnpm build` 时没有这个变量，默认仍是新壳。
+     */
     command: 'pnpm --filter @base/shell build && ./scripts/e2e-server.sh',
+    env: { VITE_BASE_SHELL: 'old' },
     url: `${baseURL}/health/live`,
     reuseExistingServer: true,
     timeout: 240_000,

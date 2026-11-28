@@ -195,23 +195,74 @@ export function mergeTheme(overrides: Partial<ThemeTokens>): ThemeTokens {
 /* -------------------------------------------------------------------------- */
 
 /**
- * 扩展主题层（REQ-020 UI 重构）。
+ * 扩展主题层（REQ-020，与设计原型对齐）。
  *
  * 与上面 9 个 `--base-*` 契约令牌**分层**：
  * - `--base-*`：语义令牌，跨主题稳定（AC-S-073 的精确集合，一条都不加）；
- * - `--ui-*`：主题提供的层次/状态/形状令牌，换主题只换这一层。
+ * - `--ui-*`：主题提供的配色/形状/层次令牌，换主题只换这一层。
  *
- * 详细约定见 `./themes.ts`。
+ * 取值逐字来自 `docs/ui-prototype/app.css`。详细约定见 `./themes.ts`。
  */
 export type { ThemeDefinition, ThemeTargetLike } from './themes.js';
+import {
+  resolveRoot,
+  themeByName,
+  DEFAULT_THEME_NAME,
+  type ThemeDefinition,
+  type ThemeTargetLike,
+} from './themes.js';
 export {
   THEMES,
-  THEME_NEUTRAL,
-  THEME_SOFT,
+  THEME_PROTOTYPE,
   THEME_CONTRAST,
   DEFAULT_THEME_NAME,
   themeByName,
-  themeTokensByName,
-  applyThemeDefinition,
-  currentThemeName,
 } from './themes.js';
+
+/**
+ * 应用主题（按模式取亮色或暗色的那一组）。
+ *
+ * 同时写：
+ * - 每个 `--ui-*` 令牌（`root.style` → 优先级高于样式表）；
+ * - `data-theme-name`（主题名）；
+ * - `data-theme`（`light` / `dark`，与原型的选择器一致）；
+ * - `color-scheme`（原生控件跟随）。
+ *
+ * ⚠️ **只写 `--ui-*`**：`--base-*` 由 `applyTheme` 负责，两者互不覆盖。
+ */
+export function applyThemeDefinition(
+  theme: ThemeDefinition,
+  options?: { readonly target?: ThemeTargetLike; readonly mode?: ThemeMode },
+): void {
+  const root = resolveRoot(options?.target);
+  const mode = options?.mode ?? 'light';
+  const tokens = mode === 'dark' ? theme.dark : theme.light;
+  for (const [name, value] of Object.entries(tokens)) {
+    root.style.setProperty(name, value);
+  }
+  root.setAttribute('data-theme-name', theme.name);
+  root.setAttribute('data-theme', mode);
+  root.style.setProperty('color-scheme', mode);
+}
+
+/** 读当前主题名（按根元素的 `data-theme-name`；没有则默认主题）。 */
+export function currentThemeName(options?: { readonly target?: ThemeTargetLike }): string {
+  const root = resolveRoot(options?.target);
+  const attribute = root.getAttribute?.('data-theme-name');
+  return typeof attribute === 'string' && attribute !== '' ? attribute : DEFAULT_THEME_NAME;
+}
+
+/** 取某主题某模式的令牌表（未知主题 → 默认主题）。 */
+export function themeTokensByName(
+  name: string,
+  mode: ThemeMode = 'light',
+): Readonly<Record<string, string>> {
+  const theme = themeByName(name);
+  return mode === 'dark' ? theme.dark : theme.light;
+}
+
+/** 读写当前模式（`data-theme`，与原型的选择器一致）。 */
+export function activeMode(options?: { readonly target?: ThemeTargetLike }): ThemeMode {
+  const root = resolveRoot(options?.target);
+  return root.getAttribute?.('data-theme') === 'dark' ? 'dark' : 'light';
+}

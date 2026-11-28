@@ -1,0 +1,544 @@
+<!--
+  外壳 B：悬浮导航球 + 弧形菜单（变体 B）。
+
+  # 与外壳 A 的关系
+
+  同一套令牌、同一套视图，**只换导航方式**：没有侧栏，导航收进右下角的
+  可拖动圆球，点击展开弧形菜单；完整菜单走「全部导航」面板。
+  两者由 `main.ts` 的 `?shell=sidebar|ball` 切换（默认 A）。
+
+  # 交互要点（逐条对齐原型 `docs/ui-prototype/v2`）
+
+  | 行为 | 实现 |
+  |---|---|
+  | 按住拖动 | Pointer Events（触屏/鼠标同一套） |
+  | 松手吸附 | 吸附到较近的左右边缘 |
+  | 位置记忆 | `localStorage` |
+  | 点击展开 | 弧形菜单，按钮均匀分布在背离屏幕中心的方向 |
+  | 窄屏降级 | < 720px 改竖向 dock（弧形会糊成一团） |
+  | 键盘 | Tab 聚焦球、Enter 展开、Esc 收起、方向键移动 |
+  | 可发现性兜底 | 顶栏有「全部导航」按钮 |
+
+  # 为什么弧形只放 7 项
+
+  球靠边时可用角度有限，再多会互相压叠。其余入口走「全部导航」面板 ——
+  这不是偷懒，是原型实测后定的取舍（`v2/README.md` 有记录）。
+-->
+<script lang="ts">
+  import { Icon } from '@base/ui';
+  import type { IconName } from '@base/ui';
+  import { i18nRuntime } from '../../lib/i18n';
+
+  /** 一个菜单项。 */
+  export interface NavItem {
+    readonly id: string;
+    readonly label: string;
+    readonly icon: IconName;
+    readonly count?: number;
+  }
+
+  /** 一个菜单分组。 */
+  export interface NavGroup {
+    readonly title: string;
+    readonly items: readonly NavItem[];
+  }
+
+  interface Props {
+    readonly brand: string;
+    readonly env?: string;
+    readonly tenant: string;
+    readonly route: string;
+    readonly nav: readonly NavGroup[];
+    readonly userName: string;
+    readonly unread?: number;
+    readonly themeIcon?: IconName;
+    readonly onNavigate: (id: string) => void;
+    readonly onOpenSearch: () => void;
+    readonly onCycleTheme: () => void;
+    readonly children: import('svelte').Snippet;
+  }
+
+  const props: Props = $props();
+  const i18n = i18nRuntime();
+
+  /** 球的位置持久化键。 */
+  const POS_KEY = 'base.shell.fnav.v1';
+  /** 是否已经看过提示气泡。 */
+  const HINT_KEY = 'base.shell.fnav.hint.v1';
+
+  const BALL_SIZE = 56;
+  const TOPBAR = 60;
+  const RING_MAX = 7;
+
+  /** 球与弧形按钮的直径（窄屏 44）。 */
+  function itemSize(): number {
+    return globalThis.innerWidth < 720 ? 44 : 48;
+  }
+
+  /* ── 位置 ── */
+
+  function clamp(value: number, min: number, max: number): number {
+    return Math.min(Math.max(value, min), max);
+  }
+
+  function readSavedPos(): { x: number; y: number } {
+    try {
+      const raw = globalThis.localStorage?.getItem(POS_KEY);
+      if (typeof raw === 'string' && raw !== '') {
+        const parsed = JSON.parse(raw) as { x?: unknown; y?: unknown };
+        if (typeof parsed.x === 'number' && typeof parsed.y === 'number') {
+          return { x: parsed.x, y: parsed.y };
+        }
+      }
+    } catch {
+      // 隐私模式 / 坏数据 → 用默认位置。
+    }
+    return {
+      x: globalThis.innerWidth - BALL_SIZE - 28,
+      y: Math.round(globalThis.innerHeight * 0.62),
+    };
+  }
+
+  let pos = $state({ x: 0, y: 0 });
+  let dragging = $state(false);
+  let snapping = $state(false);
+  /** 移动过阈值 = 是拖动而不是点击（否则每次拖动都会顺带展开菜单）。 */
+  let moved = false;
+  let startX = 0;
+  let startY = 0;
+  let origX = 0;
+  let origY = 0;
+
+  let open = $state(false);
+  let panelOpen = $state(false);
+  let keyword = $state('');
+  let hintVisible = $state(false);
+  /** 键盘在弧形菜单里的当前下标（-1 = 未进入）。 */
+  let activeIndex = $state(-1);
+
+  /** 弧形菜单项：取前 7 项（见注释「为什么弧形只放 7 项」）。 */
+  const ringItems = $derived.by(() => {
+    const all: NavItem[] = [];
+    for (const group of props.nav) {
+      for (const item of group.items) {
+        all.push(item);
+      }
+    }
+    return all.slice(0, RING_MAX);
+  });
+
+  /** 「全部导航」面板里的过滤结果。 */
+  const panelGroups = $derived.by(() => {
+    const kw = keyword.trim().toLowerCase();
+    if (kw === '') {
+      return props.nav;
+    }
+    return props.nav
+      .map((group) => ({
+        title: group.title,
+        items: group.items.filter((item) => item.label.toLowerCase().includes(kw)),
+      }))
+      .filter((group) => group.items.length > 0);
+  });
+
+  /** 球是否在屏幕右半边（决定弧形朝左还是朝右展开）。 */
+  const onRightHalf = $derived(pos.x + BALL_SIZE / 2 > globalThis.innerWidth / 2);
+
+  /**
+   * 弧形按钮的位置。
+   *
+   * 以球心为圆心，朝**背离屏幕中心**的方向铺开发散角。
+   * 球在右半边 → 菜单整体朝左展开（往屏幕中间），否则朝右。
+   */
+  const ringPoints = $derived.by(() => {
+    const n = ringItems.length;
+    if (n === 0) {
+      return [] as { x: number; y: number }[];
+    }
+    const size = itemSize();
+    const cx = pos.x + BALL_SIZE / 2;
+    const cy = pos.y + BALL_SIZE / 2;
+    const radius = Math.min(134, Math.max(82, Math.min(globalThis.innerWidth, globalThis.innerHeight) * 0.2));
+    // 朝屏幕中心的反方向
+    const base = onRightHalf ? Math.PI : 0;
+    const span = Math.PI * 0.68;
+    const step = n > 1 ? span / (n - 1) : 0;
+    const start = base - span / 2;
+
+    return ringItems.map((_, i) => {
+      const angle = n === 1 ? base : start + step * i;
+      return {
+        x: cx + Math.cos(angle) * radius - size / 2,
+        y: cy + Math.sin(angle) * radius - size / 2,
+      };
+    });
+  });
+
+  /**
+   * 窄屏改用竖向 dock（原型实测：390px 宽时弧形按钮间距不足 30px，会糊）。
+   */
+  const useDock = $derived(globalThis.innerWidth < 720);
+
+  /** 竖向 dock 的位置（球左侧，向上排）。 */
+  const dockPoints = $derived.by(() => {
+    const size = itemSize();
+    const gap = 10;
+    const n = ringItems.length;
+    const top = pos.y + BALL_SIZE - n * (size + gap) + gap;
+    const left = pos.x - size - 10;
+    return ringItems.map((_, i) => ({ x: left, y: top + i * (size + gap) }));
+  });
+
+  const points = $derived(useDock ? dockPoints : ringPoints);
+
+  /* ── 生命周期 ── */
+
+  $effect(() => {
+    // 首帧再把球放到保存的位置：SSR / 无 window 时不能读。
+    const saved = readSavedPos();
+    pos = { x: clamp(saved.x, 8, globalThis.innerWidth - BALL_SIZE - 8), y: clamp(saved.y, TOPBAR + 10, globalThis.innerHeight - BALL_SIZE - 12) };
+
+    try {
+      if (globalThis.localStorage?.getItem(HINT_KEY) !== 'seen') {
+        hintVisible = true;
+        globalThis.setTimeout(() => {
+          hintVisible = false;
+          try {
+            globalThis.localStorage?.setItem(HINT_KEY, 'seen');
+          } catch {
+            // 记不住就算了。
+          }
+        }, 5000);
+      }
+    } catch {
+      // 隐私模式：不显示提示。
+    }
+  });
+
+  /** 拖动 / 吸附。 */
+  function onPointerDown(event: PointerEvent): void {
+    if (event.button !== 0) return;
+    dragging = true;
+    moved = false;
+    snapping = false;
+    startX = event.clientX;
+    startY = event.clientY;
+    origX = pos.x;
+    origY = pos.y;
+    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+  }
+
+  function onPointerMove(event: PointerEvent): void {
+    if (!dragging) return;
+    const dx = event.clientX - startX;
+    const dy = event.clientY - startY;
+    if (Math.abs(dx) > 4 || Math.abs(dy) > 4) {
+      moved = true;
+    }
+    pos = {
+      x: clamp(origX + dx, 8, globalThis.innerWidth - BALL_SIZE - 8),
+      y: clamp(origY + dy, TOPBAR + 10, globalThis.innerHeight - BALL_SIZE - 12),
+    };
+  }
+
+  function onPointerUp(event: PointerEvent): void {
+    if (!dragging) return;
+    dragging = false;
+    (event.currentTarget as HTMLElement).releasePointerCapture?.(event.pointerId);
+
+    // 吸附到较近的左右边缘。
+    snapping = true;
+    const center = pos.x + BALL_SIZE / 2;
+    const snapX =
+      center < globalThis.innerWidth / 2 ? 16 : globalThis.innerWidth - BALL_SIZE - 16;
+    pos = { x: snapX, y: pos.y };
+    globalThis.setTimeout(() => {
+      snapping = false;
+    }, 260);
+
+    try {
+      globalThis.localStorage?.setItem(POS_KEY, JSON.stringify(pos));
+    } catch {
+      // 记不住就算了 —— 不影响本次会话。
+    }
+  }
+
+  function onBallClick(): void {
+    // 拖动结束时的 click 不算「点我展开」。
+    if (moved) {
+      moved = false;
+      return;
+    }
+    hintVisible = false;
+    open = !open;
+    activeIndex = -1;
+  }
+
+  /** 选中一项。 */
+  function pick(id: string): void {
+    props.onNavigate(id);
+    open = false;
+    panelOpen = false;
+    activeIndex = -1;
+    keyword = '';
+  }
+
+  /** 弧形菜单上的方向键。 */
+  function onRingKeydown(event: KeyboardEvent): void {
+    if (!open) return;
+    if (event.key === 'ArrowDown' || event.key === 'ArrowRight') {
+      event.preventDefault();
+      activeIndex = (activeIndex + 1) % ringItems.length;
+    } else if (event.key === 'ArrowUp' || event.key === 'ArrowLeft') {
+      event.preventDefault();
+      activeIndex = (activeIndex - 1 + ringItems.length) % ringItems.length;
+    } else if (event.key === 'Enter' && activeIndex >= 0) {
+      event.preventDefault();
+      const target = ringItems[activeIndex];
+      if (target !== undefined) pick(target.id);
+    }
+  }
+
+  /** 全局 Esc：先收面板，再收弧形。 */
+  function onWindowKeydown(event: KeyboardEvent): void {
+    if (event.key !== 'Escape') return;
+    if (panelOpen) {
+      panelOpen = false;
+    } else if (open) {
+      open = false;
+      activeIndex = -1;
+    }
+  }
+
+  $effect(() => {
+    globalThis.addEventListener('keydown', onWindowKeydown);
+    return () => globalThis.removeEventListener('keydown', onWindowKeydown);
+  });
+
+  /** 顶栏日期（与外壳 A 一致）。 */
+  const today = $derived(
+    new Intl.DateTimeFormat('zh-CN', {
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric',
+      weekday: 'long',
+    }).format(new Date()),
+  );
+</script>
+
+<div class="pb-app pb-app--float">
+  <header class="pb-topbar">
+    <!--
+      顶栏的「全部导航」按钮是**可发现性兜底**：
+      球可能被拖到角落、也可能被内容遮挡，这里始终能进任何页面。
+    -->
+    <button
+      class="pb-icon-btn"
+      type="button"
+      onclick={() => (panelOpen = true)}
+      title={$i18n.t('common.allNavigation')}
+      aria-label={$i18n.t('common.allNavigation')}
+      data-testid="fnav-all"
+    >
+      <Icon name="menu" size={20} />
+    </button>
+
+    <a
+      class="pb-brand"
+      href="#workbench"
+      aria-label={props.brand}
+      onclick={(event) => {
+        event.preventDefault();
+        props.onNavigate('workbench');
+      }}
+    >
+      <span class="pb-brand-mark">{props.brand.slice(0, 1)}</span>
+      <span class="pb-brand-text" style="display:flex;gap:7px;align-items:center">
+        <span class="pb-brand-name">{props.brand}</span>
+        {#if props.env}
+          <span class="pb-brand-env">{props.env}</span>
+        {/if}
+      </span>
+    </a>
+
+    <span class="pb-tenant-chip" title={$i18n.t('common.currentTenant')}>
+      <Icon name="layers" size={14} />
+      <span>{$i18n.t('common.tenant')}</span>
+      <strong>{props.tenant}</strong>
+      <span class="pb-dot"></span>
+    </span>
+
+    <div class="pb-topbar-spacer"></div>
+
+    <button
+      class="pb-search-trigger"
+      type="button"
+      onclick={props.onOpenSearch}
+      aria-label={$i18n.t('common.openCmdk')}
+    >
+      <Icon name="search" size={16} />
+      <span class="pb-label">{$i18n.t('common.searchPlaceholder')}</span>
+      <span class="pb-kbd">⌘K</span>
+    </button>
+
+    <button
+      class="pb-icon-btn"
+      type="button"
+      onclick={props.onCycleTheme}
+      title={$i18n.t('common.switchThemeHint')}
+    >
+      <Icon name={props.themeIcon ?? 'sun'} size={19} />
+    </button>
+
+    <button
+      class="pb-icon-btn"
+      type="button"
+      onclick={() => props.onNavigate('notify')}
+      title={$i18n.t('nav.notify')}
+    >
+      <Icon name="bell" size={19} />
+      {#if (props.unread ?? 0) > 0}
+        <span class="pb-badge-dot">{props.unread}</span>
+      {/if}
+    </button>
+
+    <button
+      class="pb-avatar"
+      type="button"
+      onclick={() => props.onNavigate('account')}
+      title={props.userName}
+    >
+      {props.userName.slice(0, 1)}
+    </button>
+  </header>
+
+  <main class="pb-main" id="main">
+    <div class="pb-main-inner">
+      <p class="pb-eyebrow">{today}</p>
+      {@render props.children()}
+    </div>
+  </main>
+</div>
+
+<!-- ── 悬浮球 + 弧形菜单 ───────────────────────────────── -->
+<div
+  class="pb-fnav"
+  data-open={open ? 'true' : 'false'}
+  class:pb-show-labels={useDock}
+>
+  <!-- 展开时的背景压暗（点击关闭） -->
+  <div
+    class="pb-fnav-scrim"
+    role="presentation"
+    onclick={() => {
+      open = false;
+      activeIndex = -1;
+    }}
+  ></div>
+
+  <!-- 弧形 / 竖排按钮 -->
+  {#each ringItems as item, index (item.id)}
+    <button
+      class="pb-fnav-item"
+      type="button"
+      role="menuitem"
+      aria-label={item.label}
+      data-view={item.id}
+      tabindex={open ? 0 : -1}
+      class:pb-is-current={props.route === item.id}
+      style={`left:${points[index]?.x ?? 0}px;top:${points[index]?.y ?? 0}px;width:${itemSize()}px;height:${itemSize()}px;transition-delay:${index * 10}ms`}
+      onclick={() => pick(item.id)}
+    >
+      <Icon name={item.icon} size={19} />
+    </button>
+    <!-- 标签独立于按钮：按钮有 transform，会把 fixed 子孙的包含块变成自己 -->
+    <span
+      class="pb-fnav-label"
+      class:pb-is-visible={useDock || activeIndex === index}
+      style={`left:${(points[index]?.x ?? 0) + (useDock ? -8 : itemSize() / 2)}px;top:${(points[index]?.y ?? 0) + itemSize() / 2}px`}
+    >
+      {item.label}
+    </span>
+  {/each}
+
+  <!-- 球本体 -->
+  <button
+    class="pb-fnav-ball"
+    class:pb-is-dragging={dragging}
+    class:pb-is-snapping={snapping}
+    type="button"
+    aria-label={open ? $i18n.t('common.closeNav') : $i18n.t('common.openNav')}
+    aria-expanded={open}
+    data-testid="fnav-ball"
+    style={`left:${pos.x}px;top:${pos.y}px`}
+    onpointerdown={onPointerDown}
+    onpointermove={onPointerMove}
+    onpointerup={onPointerUp}
+    onpointercancel={onPointerUp}
+    onclick={onBallClick}
+    onkeydown={onRingKeydown}
+  >
+    <span class="pb-fnav-icon"><Icon name={open ? 'close' : 'grid'} size={22} /></span>
+  </button>
+
+  <!-- 首次提示气泡 -->
+  {#if hintVisible}
+    <div
+      class="pb-fnav-hint pb-is-visible"
+      style={`left:${pos.x + BALL_SIZE / 2}px;top:${pos.y < 96 ? pos.y + BALL_SIZE + 10 : pos.y - 38}px`}
+    >
+      {$i18n.t('common.fnavHint')}
+    </div>
+  {/if}
+</div>
+
+<!-- ── 全部导航面板 ─────────────────────────────────────── -->
+<div class="pb-navpanel" class:pb-is-open={panelOpen}>
+  <div class="pb-navpanel-scrim" role="presentation" onclick={() => (panelOpen = false)}></div>
+  <div class="pb-navpanel-sheet" role="dialog" aria-modal="true" aria-label={$i18n.t('common.allNavigation')}>
+    <div class="pb-navpanel-head">
+      <h2>{$i18n.t('common.allNavigation')}</h2>
+      <button
+        class="pb-icon-btn"
+        type="button"
+        onclick={() => (panelOpen = false)}
+        aria-label={$i18n.t('common.close')}
+      >
+        <Icon name="close" size={18} />
+      </button>
+    </div>
+    <div class="pb-navpanel-search">
+      <Icon name="search" size={16} />
+      <input
+        type="search"
+        placeholder={$i18n.t('common.filterNav')}
+        bind:value={keyword}
+        aria-label={$i18n.t('common.filterNav')}
+      />
+    </div>
+    <div class="pb-navpanel-body">
+      {#each panelGroups as group (group.title)}
+        <div class="pb-np-group">
+          <h3>{group.title}</h3>
+          <div class="pb-np-grid">
+            {#each group.items as item (item.id)}
+              <button
+                class="pb-np-item"
+                class:pb-is-current={props.route === item.id}
+                type="button"
+                data-view={item.id}
+                onclick={() => pick(item.id)}
+              >
+                <span class="pb-np-ico"><Icon name={item.icon} size={18} /></span>
+                <span class="pb-np-name">{item.label}</span>
+              </button>
+            {/each}
+          </div>
+        </div>
+      {/each}
+      {#if panelGroups.length === 0}
+        <p class="pb-small pb-muted">{$i18n.t('common.noMatch')}</p>
+      {/if}
+    </div>
+  </div>
+</div>
