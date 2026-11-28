@@ -71,26 +71,12 @@ const mounted =
   shell === 'old'
     ? mount(AppOld, { target })
     : (() => {
-        // 会话恢复是**异步**的：先渲染登录页占位，恢复成功后由 `AppNew` 自己接管。
-        // 这里只做「有没有令牌」的快速判断，真正的权限点由 `AppNew` 拉。
+        // ⚠️ **会话恢复是异步的**（`restoreSession()` 要发一次
+        // `GET /api/rbac/me/permissions`）。同步读 `auth.state` 拿到的是
+        // `ANONYMOUS` → 刷新后会被判成未登录而回登录页（实测踩到）。
+        // 这里只做**同步**的「有没有持久化令牌」初判，真正的恢复交给 `AppNew`。
         const app = createAppApi();
-        let restored = null;
-        try {
-          restored = app.auth.state;
-        } catch {
-          restored = null;
-        }
-
-        const session: SessionState | null =
-          restored !== null && restored.authenticated
-            ? {
-                authenticated: true,
-                userId: restored.userId ?? '',
-                tenantId: restored.tenantId ?? '',
-                permissions: restored.permissions,
-                displayName: restored.userId ?? '',
-              }
-            : null;
+        const session: SessionState | null = null;
 
         return mount(AppNew, {
           target,

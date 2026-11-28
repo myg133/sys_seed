@@ -41,9 +41,21 @@ const APPROVER = 'u-leave-approver@example.com';
 const LEAVE_PATH = '/leave';
 const LEAVE_API = '/api/leave/requests';
 
+/**
+ * ⚠️ 本用例断言的是**旧壳**的页面结构（「已就绪」文案、旧类名）。
+ *
+ * REQ-020 的 UI 重构引入了新壳（`base-ui-*`），默认已切到新壳；
+ * 但旧壳**仍然保留**（422 条单测 + 本用例依赖它的词法）。
+ * 所以这里显式带 `?shell=old` —— 让用例测它**本来要测的东西**
+ * （AC-S-192：4 个端点的业务闭环），而不是因为换成新壳就红。
+ *
+ * 新壳的 E2E 见 `e2e/leave-newui.spec.ts`。
+ */
+const SHELL_QUERY = '?shell=old';
+
 /** 登录（平台夹具密码；登录后首页有「已就绪」）。 */
 async function login(page: Page, email: string): Promise<void> {
-  await page.goto('/login');
+  await page.goto(`/login${SHELL_QUERY}`);
   await page.getByLabel('租户').fill(TENANT);
   await page.getByLabel('用户名').fill(email);
   await page.getByLabel('密码').fill(PASSWORD);
@@ -56,7 +68,7 @@ async function logout(page: Page): Promise<void> {
   await page.evaluate(() => {
     window.sessionStorage.clear();
   });
-  await page.goto('/login');
+  await page.goto(`/login${SHELL_QUERY}`);
 }
 
 /** 用当前会话（`sessionStorage` 里的令牌）发一次 API 请求。 */
@@ -123,7 +135,7 @@ test('请假：列表 → 建单 → 审批通过 → 刷新保持（AC-S-192）
 
   // ---- 步骤 1：列表渲染出已有单据（≥ 1 行）----
   await test.step('步骤 1：打开请假页，列表渲染出已有单据', async () => {
-    await page.goto(LEAVE_PATH);
+    await page.goto(`${LEAVE_PATH}${SHELL_QUERY}`);
     await expect(page.getByTestId('leave-table')).toBeVisible();
     const rows = page.locator('[data-testid="leave-row"]');
     await expect(rows.first()).toBeVisible();
@@ -151,7 +163,7 @@ test('请假：列表 → 建单 → 审批通过 → 刷新保持（AC-S-192）
   await test.step('步骤 3：换审批人账号，点「通过」后状态变为已通过', async () => {
     await logout(page);
     await login(page, APPROVER);
-    await page.goto(LEAVE_PATH);
+    await page.goto(`${LEAVE_PATH}${SHELL_QUERY}`);
 
     const row = rowOf(page, uiReason);
     await expect(row).toHaveCount(1);

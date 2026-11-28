@@ -71,6 +71,14 @@
   let navFilter = $state('');
   let themeName = $state(activeThemeName());
   let brandTitle = $state('');
+  /**
+   * 是否还在恢复会话。
+   *
+   * ⚠️ 必须区分「未登录」与「还没恢复完」：`restoreSession()` 要发一次
+   * `GET /api/rbac/me/permissions`，期间 `session` 还是 `null`。
+   * 不区分就会在恢复完成前先闪一下登录页（实测踩到 —— 刷新后停在登录页）。
+   */
+  let booting = $state(true);
 
   // `app` 是**不可变**的装配结果（客户端 + 会话存储），整个生命周期不换实例
   // → 只取一次正是想要的，不需要 `$derived`。
@@ -142,6 +150,38 @@
   /* ── 品牌与主题初始化 ── */
 
   onMount(() => {
+    // ── 会话恢复（与品牌并行）──
+    void (async () => {
+      try {
+        const restored = await props.app.restoreSession();
+        if (restored.authenticated) {
+          session = {
+            authenticated: true,
+            userId: restored.userId ?? '',
+            tenantId: restored.tenantId ?? '',
+            permissions: restored.permissions,
+            displayName: restored.userId ?? '',
+          };
+          // 恢复成功后**必须**离开登录页：
+          // 刷新时 URL 往往是 `/`（或深链），`initialRoute` 因为「当时还没有会话」
+          // 返回了 `'login'` —— 不纠正就会一直停在登录页（实测踩到）。
+          if (route === 'login') {
+            route = 'workbench';
+          }
+          // 恢复出来的会话若无权访问当前路由 → 落回工作台（不留在 403/空白）。
+          const need = ROUTE_PERMISSION[route];
+          if (need !== null && !restored.permissions.includes(need)) {
+            route = 'workbench';
+          }
+        }
+      } catch {
+        // 恢复失败 = 未登录，留在登录页。
+        session = null;
+      } finally {
+        booting = false;
+      }
+    })();
+
     void (async () => {
       try {
         const branding = await fetchBranding();
@@ -208,7 +248,13 @@
 
 </script>
 
-{#if session === null || route === 'login'}
+{#if booting}
+  <div class="auth-shell">
+    <div class="auth-shell-brand">
+      <span>{$i18n.t('common.booting')}</span>
+    </div>
+  </div>
+{:else if session === null || route === 'login'}
   <div class="auth-shell">
     <div class="auth-shell-brand">
       <span>{brandTitle === '' ? $i18n.t('common.platformTitle') : brandTitle}</span>
