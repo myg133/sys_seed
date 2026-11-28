@@ -24,8 +24,9 @@
 | `http.rs`（feature `http`） | `GET /api/config/apps/{id}`、`GET .../users/{uid}`、`PUT ...` |
 | `manifest_registry.rs` | publish/activate/rollback、contentHash 幂等、版本状态机 |
 | `audit_ingest.rs` | 批次上限、字段校验、eventId 幂等窗口、敏感键拒绝、部分成功 |
+| `signing.rs` | HMAC-SHA256 上下文签名/验签、±300s、nonce 重放、kid 轮换 |
 
-测试：`cargo test -p platform-external --features http` → **59 passed**。
+测试：`cargo test -p platform-external --features http` → **66 passed**。
 静态检查：`cargo fmt --check`、`cargo clippy --all-targets --features http -- -D warnings` 均通过。
 
 ## 未完成（按契约 P0）
@@ -38,7 +39,7 @@
 3. **P0-3 审计 ingest 的装配**：校验与幂等已完成；还缺 `POST /api/audit/ingest` 的 HTTP 端点与 `platform-audit` 入链调用。
 4. **P0-2b manifest 注册的装配**：状态机已完成；还缺 Pull/Push 端点、持久化与 `contentHash` 计算。
 5. **P0-1 网关**：签名头、路由 → 权限映射、反代、限流、`Caller` 注入。
-6. **P0-5 签名密钥**：`kid`、轮换、吊销。
+6. **P0-5 签名密钥的装配**：签名/验签与多 kid 已完成；还缺密钥的存储、轮换调度与吊销接口。
 7. **P0-7 契约测试**：HTTP 黑盒套件（目前是 crate 级单测）。
 8. **P0-8 契约包**：`conformance/`、`examples/go-hello-module/`、`VERSION`/`SHA256SUMS`。
 9. **P0-6 PageRenderer**：admin 描述的前端渲染（可复用刚完成的 UI 外壳）。
