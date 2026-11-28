@@ -30,15 +30,15 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
-mod app_config;
-mod audit_ingest;
-mod capability;
-mod config;
-mod gateway;
-mod manifest;
-mod manifest_registry;
-mod pg_store;
-mod signing;
+pub mod app_config;
+pub mod audit_ingest;
+pub mod capability;
+pub mod config;
+pub mod gateway;
+pub mod manifest;
+pub mod manifest_registry;
+pub mod pg_store;
+pub mod signing;
 
 pub use app_config::{
     AppConfigError, AppConfigService, ConfigChange, ConfigTarget, DEFAULT_TTL, EffectiveConfig,
