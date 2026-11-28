@@ -36,6 +36,7 @@ mod capability;
 mod config;
 mod manifest;
 mod manifest_registry;
+mod signing;
 
 pub use app_config::{
     AppConfigError, AppConfigService, ConfigChange, ConfigTarget, DEFAULT_TTL, EffectiveConfig,
@@ -63,3 +64,4 @@ pub use manifest_registry::{
     ManifestAction, ManifestBundle, ManifestChange, ManifestRegistry, ManifestStatus,
     ManifestVersion, RegistryError,
 };
+pub use signing::{MAX_CLOCK_SKEW, NONCE_WINDOW, SignContext, SignError, SignedContext, Signer};
