@@ -25,8 +25,14 @@
 | `manifest_registry.rs` | publish/activate/rollback、contentHash 幂等、版本状态机 |
 | `audit_ingest.rs` | 批次上限、字段校验、eventId 幂等窗口、敏感键拒绝、部分成功 |
 | `signing.rs` | HMAC-SHA256 上下文签名/验签、±300s、nonce 重放、kid 轮换 |
+| `gateway.rs` | Caller、路由规则、最长前缀授权、签名转发头 |
+| `manifest_http.rs` | admin 描述、Pull、Push、activate |
+| `audit_http.rs` | `POST /api/audit/ingest` |
+| `pg_store.rs` | Postgres 三层读取、用户层写入/删除（需 DB） |
+| `examples/assemble.rs` | 可运行装配：合并三组路由 + Caller 中间件 |
 
-测试：`cargo test -p platform-external --features http` → **66 passed**。
+测试：`cargo test -p platform-external --features http` → **77 passed**。
+装配示例已用 curl 验证：admin 描述、租户配置写入/读取、审计接收。
 静态检查：`cargo fmt --check`、`cargo clippy --all-targets --features http -- -D warnings` 均通过。
 
 ## 未完成（按契约 P0）
@@ -36,9 +42,9 @@
    - 把 `AppConfigService` 的存储换成 `TenantDb` 实现（接口已隔离，替换点集中）；
    - 平台/租户层可复用 `platform_config` / `platform_tenant_config`。
 2. **P0-4 审计接入**：`ConfigChange` 已产出，但还没接 `AuditSink`；需要转成 `config.update` / `user.config.update` 事件，批量聚合 `changedKeys`。
-3. **P0-3 审计 ingest 的装配**：校验与幂等已完成；还缺 `POST /api/audit/ingest` 的 HTTP 端点与 `platform-audit` 入链调用。
-4. **P0-2b manifest 注册的装配**：状态机已完成；还缺 Pull/Push 端点、持久化与 `contentHash` 计算。
-5. **P0-1 网关**：签名头、路由 → 权限映射、反代、限流、`Caller` 注入。
+3. **P0-3 审计入链**：接收端点已完成；还缺把 accepted 事件交给 `platform-audit` 的调用。
+4. **P0-2b manifest 持久化**：端点与状态机已完成；还缺 DB 持久化与 `contentHash` 计算（目前由调用方提供）。
+5. **P0-1 网关挂载**：策略、签名头、Caller 已完成；还缺在 `platform-server` 中挂载、从 `RequestContext`/RBAC 构造 Caller、真实反代与限流。
 6. **P0-5 签名密钥的装配**：签名/验签与多 kid 已完成；还缺密钥的存储、轮换调度与吊销接口。
 7. **P0-7 契约测试**：HTTP 黑盒套件（目前是 crate 级单测）。
 8. **P0-8 契约包**：`conformance/`、`examples/go-hello-module/`、`VERSION`/`SHA256SUMS`。
