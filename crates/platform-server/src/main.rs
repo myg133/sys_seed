@@ -749,6 +749,7 @@ async fn serve() -> Result<(), Failure> {
             &config.database_url,
             verifier,
             checker as Arc<dyn platform_core::extension::permission::PermissionChecker>,
+            audit_sink.clone(),
         )
         .await
         .map_err(Failure::Runtime)?;

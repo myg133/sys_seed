@@ -29,6 +29,7 @@ use axum::response::{IntoResponse, Response};
 use axum::{Json, Router};
 use platform_app::tokens::TokenVerifier;
 use platform_core::context::RequestContext;
+use platform_core::extension::audit::AuditSink;
 use platform_core::extension::permission::PermissionChecker;
 use platform_external::config::ConfigScope;
 use platform_external::http::{AppConfigState, Caller, ConfigAuthorizer};
@@ -45,6 +46,8 @@ pub struct ExternalDeps {
     pub checker: Arc<dyn PermissionChecker>,
     /// 用户令牌校验器。
     pub verifier: Arc<dyn TokenVerifier>,
+    /// 审计 sink（配置变更必须入链）。
+    pub audit_sink: Arc<dyn AuditSink>,
 }
 
 /// 从数据库装载已激活的 manifest，构造装配输入。
@@ -55,6 +58,7 @@ pub async fn build_deps(
     database_url: &str,
     verifier: Arc<dyn TokenVerifier>,
     checker: Arc<dyn PermissionChecker>,
+    audit_sink: Arc<dyn AuditSink>,
 ) -> Result<ExternalDeps, String> {
     let db = platform_db::TenantDb::connect(database_url, platform_db::DbOptions::default())
         .await
@@ -80,6 +84,7 @@ pub async fn build_deps(
         events: Arc::new(EventBus::default()),
         checker,
         verifier,
+        audit_sink,
     })
 }
 
@@ -90,6 +95,7 @@ pub fn mount(app: Router, deps: ExternalDeps) -> Router {
     });
     let state = AppConfigState::new(deps.config)
         .with_bus(deps.events)
+        .with_audit_sink(deps.audit_sink)
         .with_authorizer(authorizer);
     let router =
         platform_external::http::router(state).layer(axum::middleware::from_fn_with_state(

@@ -22,6 +22,8 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Extension, Json, Router};
+use platform_core::context::RequestContext;
+use platform_core::extension::audit::{AuditEvent as CoreAuditEvent, AuditSink};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -62,6 +64,8 @@ pub struct AppConfigState {
     pub bus: Option<Arc<EventBus>>,
     /// 授权策略；未注入时不额外判权（由装配层中间件保证）。
     pub authorizer: Option<Arc<dyn ConfigAuthorizer>>,
+    /// 审计 sink；注入后写入成功会落一条 `config.update` / `user.config.update`。
+    pub audit: Option<Arc<dyn AuditSink>>,
 }
 
 impl AppConfigState {
@@ -71,6 +75,7 @@ impl AppConfigState {
             service,
             bus: None,
             authorizer: None,
+            audit: None,
         }
     }
 
@@ -83,6 +88,12 @@ impl AppConfigState {
     /// 注入授权策略。
     pub fn with_authorizer(mut self, authorizer: Arc<dyn ConfigAuthorizer>) -> Self {
         self.authorizer = Some(authorizer);
+        self
+    }
+
+    /// 注入审计 sink（契约 §10：配置变更必须进审计）。
+    pub fn with_audit_sink(mut self, sink: Arc<dyn AuditSink>) -> Self {
+        self.audit = Some(sink);
         self
     }
 
@@ -278,6 +289,17 @@ async fn put_entries(
 
     match state.service.write(&target, scope, &entries) {
         Ok(change) => {
+            // 契约 §10 + D157：变更必须进审计；写不进去就不能假装成功。
+            // 配置已经生效（存储层无事务回滚），所以只能报 500 并说清楚。
+            if let Some(sink) = &state.audit {
+                if let Err(error) = record_config_audit(sink.as_ref(), &change).await {
+                    return problem(
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        "AUDIT_SINK_UNAVAILABLE",
+                        format!("配置已保存，但审计写入失败：{error}"),
+                    );
+                }
+            }
             if let Some(bus) = &state.bus {
                 let kind = if change.scope == ConfigScope::User {
                     EventType::ConfigUserChanged
@@ -313,6 +335,47 @@ async fn put_entries(
 /// 当前 UTC 时间（RFC 3339，微秒精度）。
 fn now_utc() -> String {
     platform_core::extension::audit::format_timestamp_micros_utc(&time::OffsetDateTime::now_utc())
+}
+
+/// 把一次配置变更映射成审计事件（契约 §10）。
+async fn record_config_audit(
+    sink: &dyn AuditSink,
+    change: &crate::app_config::ConfigChange,
+) -> Result<(), String> {
+    let target = &change.target;
+    let mut ctx = RequestContext::new().with_tenant(target.tenant_id.clone());
+    if let Some(user) = &target.user_id {
+        ctx = ctx.with_user(user.clone());
+    }
+
+    let (action, object_type, object_id) = if change.scope == ConfigScope::User {
+        (
+            "user.config.update",
+            "user-preference",
+            format!(
+                "{}:{}",
+                target.app_id,
+                target.user_id.as_deref().unwrap_or_default()
+            ),
+        )
+    } else {
+        ("config.update", "app", target.app_id.clone())
+    };
+
+    let mut event = CoreAuditEvent::new(target.tenant_id.clone(), action, object_type)
+        .with_object_id(object_id);
+    if let Some(user) = &target.user_id {
+        event = event.with_actor(user.clone());
+    }
+    event = event.with_after(json!({
+        "scope": change.scope.as_str(),
+        "revision": change.revision,
+        "changedKeys": change.changed_keys,
+    }));
+
+    sink.record(&ctx, &event)
+        .await
+        .map_err(|error| format!("{error:?}"))
 }
 
 fn config_json(config: crate::app_config::EffectiveConfig) -> Value {
@@ -623,5 +686,117 @@ mod tests {
         )
         .await;
         assert_eq!(status, StatusCode::FORBIDDEN);
+    }
+
+    struct AuditRecorder {
+        rows: std::sync::Mutex<Vec<(String, String, Option<String>)>>,
+    }
+
+    impl AuditRecorder {
+        fn arc() -> Arc<Self> {
+            Arc::new(Self {
+                rows: std::sync::Mutex::new(Vec::new()),
+            })
+        }
+    }
+
+    impl platform_core::extension::audit::AuditSink for AuditRecorder {
+        fn record<'a>(
+            &'a self,
+            _ctx: &'a platform_core::context::RequestContext,
+            event: &'a platform_core::extension::audit::AuditEvent,
+        ) -> platform_core::extension::audit::BoxFuture<
+            'a,
+            Result<(), platform_core::extension::audit::AuditError>,
+        > {
+            Box::pin(async move {
+                self.rows.lock().unwrap().push((
+                    event.action.clone(),
+                    event.object_type.clone(),
+                    event.object_id.clone(),
+                ));
+                Ok(())
+            })
+        }
+    }
+
+    struct FailingAudit;
+
+    impl platform_core::extension::audit::AuditSink for FailingAudit {
+        fn record<'a>(
+            &'a self,
+            _ctx: &'a platform_core::context::RequestContext,
+            _event: &'a platform_core::extension::audit::AuditEvent,
+        ) -> platform_core::extension::audit::BoxFuture<
+            'a,
+            Result<(), platform_core::extension::audit::AuditError>,
+        > {
+            Box::pin(async move {
+                Err(
+                    platform_core::extension::audit::AuditError::SinkUnavailable {
+                        reason: "audit db down".into(),
+                    },
+                )
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn tenant_write_is_audited() {
+        let recorder = AuditRecorder::arc();
+        let app = router(AppConfigState::new(service()).with_audit_sink(recorder.clone()));
+        let status = put(
+            app,
+            Caller::new("t1", Some("admin".into()), vec![]),
+            json!({
+                "scope": "tenant",
+                "entries": [{ "key": "app.demo.mode", "value": "assist" }]
+            }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+
+        let rows = recorder.rows.lock().unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].0, "config.update");
+        assert_eq!(rows[0].1, "app");
+        assert_eq!(rows[0].2.as_deref(), Some("demo"));
+    }
+
+    #[tokio::test]
+    async fn user_write_is_audited_as_user_preference() {
+        let recorder = AuditRecorder::arc();
+        let app = router(AppConfigState::new(service()).with_audit_sink(recorder.clone()));
+        let status = put(
+            app,
+            Caller::new("t1", Some("u9".into()), vec![]),
+            json!({
+                "scope": "user",
+                "userId": "u9",
+                "entries": [{ "key": "app.demo.mode", "value": "manual" }]
+            }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+
+        let rows = recorder.rows.lock().unwrap();
+        assert_eq!(rows[0].0, "user.config.update");
+        assert_eq!(rows[0].1, "user-preference");
+        assert_eq!(rows[0].2.as_deref(), Some("demo:u9"));
+    }
+
+    #[tokio::test]
+    async fn audit_failure_returns_500() {
+        let app = router(AppConfigState::new(service()).with_audit_sink(Arc::new(FailingAudit)));
+        let status = put(
+            app,
+            Caller::new("t1", Some("admin".into()), vec![]),
+            json!({
+                "scope": "tenant",
+                "entries": [{ "key": "app.demo.mode", "value": "assist" }]
+            }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
     }
 }

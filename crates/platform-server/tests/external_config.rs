@@ -11,6 +11,7 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use platform_app::tokens::{AuthError, TokenVerifier, VerifiedToken};
 use platform_core::context::RequestContext;
+use platform_core::extension::audit::{AuditError, AuditEvent, AuditSink, BoxFuture};
 use platform_core::extension::expr::CompiledCondition;
 use platform_core::extension::permission::{DataScope, PermissionChecker, ScopeFilter};
 use platform_external::config::{ConfigDescriptor, ConfigScope};
@@ -91,8 +92,22 @@ fn app(granted: &[&'static str]) -> Router {
                 granted: granted.to_vec(),
             }),
             verifier: Arc::new(FakeVerifier),
+            audit_sink: Arc::new(NoopAudit),
         },
     )
+}
+
+/// 装配测试不关心审计链，但配置写入会要求审计成功。
+struct NoopAudit;
+
+impl AuditSink for NoopAudit {
+    fn record<'a>(
+        &'a self,
+        _ctx: &'a RequestContext,
+        _event: &'a AuditEvent,
+    ) -> BoxFuture<'a, Result<(), AuditError>> {
+        Box::pin(async { Ok(()) })
+    }
 }
 
 fn get(uri: &str, token: Option<&str>) -> Request<Body> {
