@@ -2,7 +2,7 @@
 
 > 分支：`feature/external-module`（worktree `feature-external-module/`）
 > 契约正本：`BA/contracts/external-module-integration/v1.md`（draft）
-> 最近提交：`a101b95`（server 挂载用户侧）、`e20a631`（越权修正）、`7da7a34`（授权策略）、`09dbdb9`（审计入链 + 事件）
+> 最近提交：服务令牌与密钥管理（`app_token`）、server 双凭据挂载
 
 ## 已完成
 
@@ -31,6 +31,9 @@
 | `events.rs` | 进程内事件总线（按 app 分信道 + 有界历史 + `since` 游标） |
 | `events_http.rs` | `GET /api/apps/{appId}/events` 长轮询（wait 1..=30，超时 204） |
 | `rbac_http.rs` | `POST /api/rbac/evaluate`（allow / scope / condition） |
+| `app_token.rs` | 服务令牌：格式 `sat.<app>.<kid>.<secret>`、**只存 SHA-256 摘要**、常数时间比对 |
+| `app_token_store.rs` | 令牌的 Postgres 存储（签发 / 查 / 吊销 / 列表） |
+| `token_http.rs` | `GET/POST /api/apps/{appId}/tokens`、`DELETE .../{tokenId}`（明文只返回一次） |
 | `http.rs` | 配置读写；`ConfigAuthorizer` 注入；写入成功发事件 |
 | `pg_store.rs` | 三层读取、用户层写入/删除 |
 | `examples/` | `assemble.rs`（可运行装配）、`pg_smoke.rs`、`pg_manifest_smoke.rs` |
@@ -41,30 +44,35 @@
 
 ### `crates/platform-server`（装配层）
 
-`src/external.rs`：
+`src/external.rs`，**两套凭据互不混用**：
 
-- 启动时从 `platform_manifest` 表装载已激活 manifest，合并其 `config` 描述符构造 `AppConfigService`。
-- 用户令牌中间件：`Authorization: Bearer` → `TokenVerifier` → `Caller` 注入请求扩展。
-- `PlatformConfigAuthorizer`：`<appId>:config:read|write`；**user 层写本人配置免权限点**。
-- 挂载 `/api/config/apps/{appId}`（GET/PUT）与 `/api/config/apps/{appId}/users/{userId}`（GET）。
-- 装配级测试 `tests/external_config.rs` → 6 passed：401 / 403 / 读有效值 / 本人写 / 租户层拒绝。
+| 方向 | 凭据 | 端点 |
+|---|---|---|
+| 浏览器用户 | 用户令牌（JWT） | `/api/config/apps/*`、`/api/apps/{appId}/tokens*` |
+| 模块服务端 | 服务令牌（`sat.…`） | manifest / events / audit / rbac evaluate |
 
-`cargo test -p platform-server --lib` → 75 passed。
+- 启动时从 `platform_manifest` 装载已激活 manifest：构造 descriptor 与 `ManifestRegistry`。
+- 用户令牌中间件：`Bearer` → `TokenVerifier` → `Caller`。
+- 服务令牌中间件：`Bearer` → 令牌服务认证 → `AppPrincipal`；**再把路径里的 `{appId}` 与令牌绑定的应用比对**，不匹配 403。
+- `/api/audit/ingest` 路径里没有 appId，改由 `require_module_match` 比对事件里的 `module`。
+- `PlatformConfigAuthorizer`：`<appId>:config:read|write`；user 层写本人配置免权限点。
+- `PlatformAppAdmin`：能写该应用配置 = 能签发/吊销它的令牌。
+
+测试：`cargo test -p platform-server --lib` → 77 passed；`--test external_config` → 10 passed
+（含「服务令牌只能碰自己的 app」「用户令牌打服务端点 401」）。
 
 ## 未完成
 
-1. **服务令牌与密钥管理（阻塞服务侧全部端点）**：签名/验签已完成，但缺密钥的持久化、
-   轮换调度与吊销接口。没有它就不该把 `manifest` / `audit/ingest` / `events` /
-   `rbac/evaluate` 挂到公网 —— 当前**故意不挂**。
-2. **manifest 出站拉取**：`POST /api/apps/{appId}/manifest/published` 尚未实现
-   （需要 SSRF 受限的出站 HTTP 客户端）。
-3. **descriptor 热更新**：配置描述符在启动时装载；manifest 重新激活后需重启生效。
-   要改 `AppConfigService.descriptors` 为可替换（`RwLock`）并接 `manifest_registry`。
-4. **配置变更进审计链**：`ConfigChange` 已产出，但用户配置写入还没调用 `AuditSink`。
-5. **HTTP 黑盒 conformance**：目前是 crate 级单测 + Go 侧套件，缺平台侧反代/权限的端到端。
-6. **限流与真实反代**：`gateway` 的策略与签名头就绪，`platform-server` 侧未接反代。
-7. **多副本事件一致性**：事件总线是进程内的（提示性消息，可接受），但多副本下
-   长轮询可能落在没有该事件的实例上 —— 上多副本前要换共享信道或改成短轮询。
+1. **平台 → 模块的 HMAC 密钥**：`signing.rs` 能签能验，但「平台持有 secret 去签」这一侧
+   需要**可逆加密**存储（与服务令牌的摘要存储不同）。这张表还没建。
+2. **manifest 出站拉取**：`POST /api/apps/{appId}/manifest/published` 未实现
+   （要 SSRF 受限的出站客户端）。
+3. **descriptor 热更新**：描述符在启动时装载；manifest 重新激活后需重启生效。
+4. **密钥轮换调度**：签发/吊销是手动的，没有自动轮换任务与到期提醒。
+5. **HTTP 黑盒 conformance**：crate 级单测 + Go 套件已有，缺平台侧端到端（真库 + 真令牌）。
+6. **限流**：`/api/rbac/evaluate` 与 `/api/audit/ingest` 尚未限流；服务令牌可跨租户查询，
+   上线前需要配额。
+7. **多副本事件一致性**：事件总线是进程内的，多副本下长轮询可能落在没有该事件的实例。
 
 ## 如何继续
 

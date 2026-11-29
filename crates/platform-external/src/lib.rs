@@ -31,6 +31,8 @@
 #![warn(missing_docs)]
 
 pub mod app_config;
+pub mod app_token;
+pub mod app_token_store;
 pub mod audit_bridge;
 pub mod audit_ingest;
 pub mod capability;
@@ -44,6 +46,11 @@ mod manifest_store;
 pub mod pg_store;
 pub mod signing;
 
+pub use app_token::{
+    AppPrincipal, AppTokenService, IssuedToken, TOKEN_PREFIX, TokenParts, TokenRow, TokenStatus,
+    TokenStore,
+};
+pub use app_token_store::PgAppTokenStore;
 pub use app_config::{
     AppConfigError, AppConfigService, ConfigChange, ConfigTarget, DEFAULT_TTL, EffectiveConfig,
     EffectiveItem, SourceLayer,
@@ -63,6 +70,8 @@ pub mod http;
 pub mod manifest_http;
 #[cfg(feature = "http")]
 pub mod rbac_http;
+#[cfg(feature = "http")]
+pub mod token_http;
 
 pub use capability::{Capability, UnknownCapability};
 pub use config::{

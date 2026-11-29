@@ -1860,10 +1860,12 @@ name = "platform-external"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "base64 0.22.1",
  "hmac",
  "http-body-util",
  "platform-core",
  "platform-db",
+ "rand 0.8.8",
  "serde",
  "serde_json",
  "sha2",

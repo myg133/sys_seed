@@ -14,7 +14,10 @@ use platform_core::context::RequestContext;
 use platform_core::extension::audit::{AuditError, AuditEvent, AuditSink, BoxFuture};
 use platform_core::extension::expr::CompiledCondition;
 use platform_core::extension::permission::{DataScope, PermissionChecker, ScopeFilter};
+use platform_external::app_token::{AppTokenService, TokenRow, TokenStatus, TokenStore};
+use platform_external::audit_ingest::AuditIngestService;
 use platform_external::config::{ConfigDescriptor, ConfigScope};
+use platform_external::manifest_registry::ManifestRegistry;
 use platform_external::{AppConfigService, EventBus};
 use platform_server::external::{ExternalDeps, mount};
 use serde_json::{Value, json};
@@ -87,7 +90,12 @@ fn app(granted: &[&'static str]) -> Router {
         Router::new(),
         ExternalDeps {
             config: config_service(),
+            manifests: Arc::new(std::sync::RwLock::new(ManifestRegistry::new(vec![
+                "1.0".to_string(),
+            ]))),
             events: Arc::new(EventBus::default()),
+            audit: Arc::new(AuditIngestService::default()),
+            tokens: Arc::new(AppTokenService::new(Arc::new(MemoryTokenStore::default()))),
             checker: Arc::new(FakeChecker {
                 granted: granted.to_vec(),
             }),
@@ -218,4 +226,148 @@ async fn user_cannot_write_tenant_scope_without_permission() {
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::FORBIDDEN);
+}
+
+#[derive(Default)]
+struct MemoryTokenStore {
+    rows: std::sync::Mutex<Vec<TokenRow>>,
+}
+
+impl TokenStore for MemoryTokenStore {
+    fn find<'a>(
+        &'a self,
+        app_id: &'a str,
+        token_id: &'a str,
+    ) -> BoxFuture<'a, Result<Option<TokenRow>, String>> {
+        Box::pin(async move {
+            Ok(self
+                .rows
+                .lock()
+                .unwrap()
+                .iter()
+                .find(|row| row.app_id == app_id && row.token_id == token_id)
+                .cloned())
+        })
+    }
+
+    fn insert<'a>(&'a self, row: &'a TokenRow) -> BoxFuture<'a, Result<(), String>> {
+        Box::pin(async move {
+            self.rows.lock().unwrap().push(row.clone());
+            Ok(())
+        })
+    }
+
+    fn revoke<'a>(
+        &'a self,
+        app_id: &'a str,
+        token_id: &'a str,
+    ) -> BoxFuture<'a, Result<bool, String>> {
+        Box::pin(async move {
+            let mut rows = self.rows.lock().unwrap();
+            let mut hit = false;
+            for row in rows.iter_mut() {
+                if row.app_id == app_id
+                    && row.token_id == token_id
+                    && row.status == TokenStatus::Active
+                {
+                    row.status = TokenStatus::Revoked;
+                    hit = true;
+                }
+            }
+            Ok(hit)
+        })
+    }
+
+    fn list<'a>(&'a self, app_id: &'a str) -> BoxFuture<'a, Result<Vec<TokenRow>, String>> {
+        Box::pin(async move {
+            Ok(self
+                .rows
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|row| row.app_id == app_id)
+                .cloned()
+                .collect())
+        })
+    }
+}
+
+/// 带共享令牌服务的装配，便于先签令牌再打服务侧端点。
+fn service_app() -> (Router, Arc<AppTokenService>) {
+    let tokens = Arc::new(AppTokenService::new(Arc::new(MemoryTokenStore::default())));
+    let app = mount(
+        Router::new(),
+        ExternalDeps {
+            config: config_service(),
+            manifests: Arc::new(std::sync::RwLock::new(ManifestRegistry::new(vec![
+                "1.0".to_string(),
+            ]))),
+            events: Arc::new(EventBus::default()),
+            audit: Arc::new(AuditIngestService::default()),
+            tokens: tokens.clone(),
+            checker: Arc::new(FakeChecker { granted: vec![] }),
+            verifier: Arc::new(FakeVerifier),
+            audit_sink: Arc::new(NoopAudit),
+        },
+    );
+    (app, tokens)
+}
+
+fn service_get(uri: &str, token: &str) -> Request<Body> {
+    Request::builder()
+        .uri(uri)
+        .header("authorization", format!("Bearer {token}"))
+        .body(Body::empty())
+        .unwrap()
+}
+
+#[tokio::test]
+async fn service_token_authorizes_its_own_app() {
+    let (router, tokens) = service_app();
+    let issued = tokens.issue("demo", None).await.unwrap();
+
+    // 事件长轮询：1 秒超时，没有事件 → 204（说明已经过认证进入 handler）。
+    let response = router
+        .clone()
+        .oneshot(service_get("/api/apps/demo/events?wait=1", &issued.token))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+}
+
+#[tokio::test]
+async fn service_token_cannot_touch_another_app() {
+    let (router, tokens) = service_app();
+    let issued = tokens.issue("demo", None).await.unwrap();
+
+    let response = router
+        .oneshot(service_get("/api/apps/other/events?wait=1", &issued.token))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn service_endpoints_reject_user_token() {
+    let (router, _tokens) = service_app();
+    let response = router
+        .oneshot(service_get("/api/apps/demo/events?wait=1", "good"))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn service_endpoints_reject_missing_token() {
+    let (router, _tokens) = service_app();
+    let response = router
+        .oneshot(
+            Request::builder()
+                .uri("/api/apps/demo/events?wait=1")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
 }

@@ -13,9 +13,11 @@ http = ["dep:axum"]
 
 [dependencies]
 axum = { workspace = true, optional = true }
+base64.workspace = true
 hmac.workspace = true
 platform-core.workspace = true
 platform-db.workspace = true
+rand.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
