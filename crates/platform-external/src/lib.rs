@@ -38,6 +38,7 @@ pub mod audit_ingest;
 pub mod capability;
 pub mod config;
 pub mod events;
+pub mod external_permissions;
 pub mod gateway;
 mod hash;
 pub mod manifest;
@@ -81,6 +82,7 @@ pub use config::{
     merge_layers,
 };
 pub use events::{DEFAULT_EVENT_CAPACITY, EventBus, EventType, ModuleEvent};
+pub use external_permissions::{PermissionRegistrar, app_config_permissions};
 pub use gateway::{Caller, GatewayError, GatewayPolicy, RouteRule, signed_headers};
 pub use hash::{canonical_json, manifest_hash};
 pub use manifest::{

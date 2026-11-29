@@ -25,6 +25,17 @@
 //! # 库里的权限点由**迁移**写入
 //!
 //! 不是运行时自动改库 —— 运行时自动改库会让对账失去意义。
+//!
+//! # 唯一的例外：外部应用
+//!
+//! 外部应用（`external-module-integration v1`）的 manifest 不在 `manifest_root` 下，
+//! 接入时间与数量都不确定，没法用迁移预置。所以它们的权限点
+//! （`<appId>:config:read` / `<appId>:config:write`）由 **manifest 激活时**写入，
+//! `source` 标记为 `external:<appId>`。
+//!
+//! 这类行**不参与双向对账**：它们既不该被当成「库里有、manifest 没有」而启动失败，
+//! 也不该被当成「manifest 有、库里没有」。用 `source` 前缀是唯一的隔离手段 ——
+//! 命名空间（`<appId>:config:*`）会与内部模块的权限点撞形，`source` 不会。
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -32,7 +43,7 @@ use std::path::Path;
 use platform_core::extension::manifest::Manifest;
 
 use crate::error::RbacError;
-use crate::store::RbacStore;
+use crate::store::{PermissionRow, RbacStore};
 
 /// 一条 manifest 侧登记的权限点。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -166,6 +177,10 @@ pub async fn reconcile(
 
     let mut database: BTreeMap<String, Option<String>> = BTreeMap::new();
     for row in rows {
+        // 外部应用的权限点来自 manifest 激活而非 manifest_root，不参与对账。
+        if is_external_source(&row.source) {
+            continue;
+        }
         database.insert(row.code, row.condition);
     }
 
@@ -194,6 +209,44 @@ pub async fn reconcile(
     Ok(report)
 }
 
+/// 外部应用权限点的来源前缀。
+pub const EXTERNAL_SOURCE_PREFIX: &str = "external:";
+
+/// 这一行是否属于外部应用（不参与对账）。
+pub fn is_external_source(source: &str) -> bool {
+    source.starts_with(EXTERNAL_SOURCE_PREFIX)
+}
+
+/// 登记外部应用的权限点（manifest 激活时调用）。
+///
+/// 幂等：同一个 `(appId, code)` 重复登记只会更新名称与来源。
+/// 内置管理员角色是「注册表全集的动态视图」，所以登记之后管理员立刻拥有这些权限点，
+/// 不需要额外授权。
+pub async fn register_external_permissions(
+    store: &RbacStore,
+    app_id: &str,
+    codes: &[String],
+) -> Result<usize, RbacError> {
+    let source = format!("{EXTERNAL_SOURCE_PREFIX}{app_id}");
+    let mut count = 0;
+    for code in codes {
+        store
+            .upsert_permission(&PermissionRow {
+                code: code.clone(),
+                name: code.clone(),
+                kind: "button".to_string(),
+                condition: None,
+                source: source.clone(),
+            })
+            .await
+            .map_err(|error| RbacError::Internal {
+                reason: format!("外部权限点 {code} 登记失败：{error}"),
+            })?;
+        count += 1;
+    }
+    Ok(count)
+}
+
 /// 对账并把不一致变成错误（**启动失败**用）。
 pub async fn require_consistent(
     store: &RbacStore,
@@ -219,6 +272,13 @@ mod tests {
             condition: None,
             source: source.to_string(),
         }
+    }
+
+    #[test]
+    fn external_sources_are_recognised() {
+        assert!(is_external_source("external:aibridge"));
+        assert!(!is_external_source("modules/sandbox/manifest.json"));
+        assert!(!is_external_source(""));
     }
 
     #[test]

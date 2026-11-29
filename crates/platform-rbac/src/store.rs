@@ -240,6 +240,30 @@ impl RbacStore {
         self.db.fetch_all(&ctx, &query).await
     }
 
+    /// 写入或更新一个权限点。
+    ///
+    /// 只给**外部应用**用（`source = external:<appId>`）：平台内部模块的权限点
+    /// 由迁移写入，启动时与 manifest 双向对账，不走这条路。
+    pub async fn upsert_permission(&self, row: &PermissionRow) -> Result<(), DbError> {
+        let ctx = RequestContext::new().with_tenant(PLATFORM_SCOPE_TENANT);
+        let query = TenantQuery::new(format!(
+            "INSERT INTO {} (code, name, kind, condition, source) \
+             SELECT ?, ?, ?, ?, ? FROM (SELECT 1) AS _permission_guard \
+             WHERE {{tenant}} IS NOT NULL \
+             ON CONFLICT (code) DO UPDATE \
+             SET name = EXCLUDED.name, kind = EXCLUDED.kind, \
+                 condition = EXCLUDED.condition, source = EXCLUDED.source",
+            self.db.table(PERMISSION_TABLE)
+        ))
+        .bind(row.code.clone())
+        .bind(row.name.clone())
+        .bind(row.kind.clone())
+        .bind(row.condition.clone())
+        .bind(row.source.clone());
+        self.db.execute(&ctx, &query).await?;
+        Ok(())
+    }
+
     /// 权限点编码集合（已排序）。
     pub async fn permission_codes(&self) -> Result<Vec<String>, DbError> {
         Ok(self

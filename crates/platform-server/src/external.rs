@@ -49,6 +49,7 @@ use platform_external::rbac_http::RbacHttpState;
 use platform_external::service_limit::{ServiceRateLimiter, operation_of};
 use platform_external::token_http::{AppAdminAuthorizer, TokenHttpState};
 use platform_external::{AppConfigService, PgAppTokenStore, PgManifestStore};
+use platform_external::{PermissionRegistrar, app_config_permissions};
 use serde_json::json;
 
 /// 装配输入。
@@ -71,6 +72,8 @@ pub struct ExternalDeps {
     pub audit_sink: Arc<dyn AuditSink>,
     /// 服务端点限流器。
     pub rate_limiter: Option<Arc<dyn ServiceRateLimiter>>,
+    /// 外部应用内置权限点的登记器（RBAC 实现，未配置 IAM 时为空）。
+    pub registrar: Option<Arc<dyn PermissionRegistrar>>,
 }
 
 /// 从数据库装载已激活的 manifest，构造装配输入。
@@ -82,6 +85,7 @@ pub async fn build_deps(
     verifier: Arc<dyn TokenVerifier>,
     checker: Arc<dyn PermissionChecker>,
     audit_sink: Arc<dyn AuditSink>,
+    registrar: Option<Arc<dyn PermissionRegistrar>>,
 ) -> Result<ExternalDeps, String> {
     let db = platform_db::TenantDb::connect(database_url, platform_db::DbOptions::default())
         .await
@@ -107,6 +111,17 @@ pub async fn build_deps(
         "外部模块配置与 manifest 已装载"
     );
 
+    // 已激活的应用要把内置权限点补齐：否则管理员手上没有 `<app>:config:write`，
+    // 签发服务令牌会一直 403（接入卡在第一步）。
+    if let Some(registrar) = &registrar {
+        for app_id in registry.active_app_ids() {
+            let codes = app_config_permissions(&app_id);
+            if let Err(error) = registrar.register(&app_id, &codes).await {
+                tracing::warn!(app = %app_id, %error, "外部应用权限点登记失败");
+            }
+        }
+    }
+
     let token_store: Arc<dyn TokenStore> = Arc::new(PgAppTokenStore::new(db.clone()));
     let rate_limiter: Arc<dyn ServiceRateLimiter> = Arc::new(PlatformRateLimiter {
         inner: platform_observability::pg_rate_limiter(db),
@@ -122,6 +137,7 @@ pub async fn build_deps(
         verifier,
         audit_sink,
         rate_limiter: Some(rate_limiter),
+        registrar,
     })
 }
 
@@ -186,6 +202,7 @@ fn mount_service_routes(
         ManifestHttpState::new(deps.manifests.clone()).with_listener(Arc::new(ConfigRefresher {
             config: deps.config.clone(),
             manifests: deps.manifests.clone(),
+            registrar: deps.registrar.clone(),
         }));
     let manifests = platform_external::manifest_http::router(manifest_state);
     let events = platform_external::events_http::router(EventsHttpState::new(deps.events));
@@ -423,16 +440,26 @@ fn problem(status: StatusCode, code: &str, detail: impl Into<String>) -> Respons
 struct ConfigRefresher {
     config: Arc<AppConfigService>,
     manifests: Arc<RwLock<ManifestRegistry>>,
+    registrar: Option<Arc<dyn PermissionRegistrar>>,
 }
 
 impl ManifestListener for ConfigRefresher {
-    fn activated<'a>(&'a self, _app_id: &'a str) -> BoxFuture<'a, ()> {
+    fn activated<'a>(&'a self, app_id: &'a str) -> BoxFuture<'a, ()> {
         Box::pin(async move {
             let descriptors = {
                 let registry = self.manifests.read().unwrap_or_else(|e| e.into_inner());
                 registry.active_config()
             };
             self.config.replace_descriptors(descriptors);
+
+            // 新激活的应用要立刻有内置权限点，否则管理端连签令牌都会被拒。
+            if let Some(registrar) = &self.registrar {
+                let codes = app_config_permissions(app_id);
+                if let Err(error) = registrar.register(app_id, &codes).await {
+                    tracing::warn!(app = %app_id, %error, "外部应用权限点登记失败");
+                }
+            }
+
             tracing::info!(
                 keys = self.config.descriptor_count(),
                 "配置描述符已随 manifest 刷新"

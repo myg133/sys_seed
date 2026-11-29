@@ -374,6 +374,11 @@ impl ManifestRegistry {
             .unwrap_or_default()
     }
 
+    /// 全部已激活的 appId（按字典序）。
+    pub fn active_app_ids(&self) -> Vec<String> {
+        self.active.keys().cloned().collect()
+    }
+
     /// 全部已激活版本的配置描述符（键为完整 `app.<id>.<name>`）。
     ///
     /// 装配层用它刷新 `AppConfigService`：manifest 重新激活后，

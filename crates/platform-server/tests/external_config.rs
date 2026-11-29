@@ -103,6 +103,7 @@ fn app(granted: &[&'static str]) -> Router {
             verifier: Arc::new(FakeVerifier),
             audit_sink: Arc::new(NoopAudit),
             rate_limiter: None,
+            registrar: None,
         },
     )
 }
@@ -311,6 +312,7 @@ fn service_app() -> (Router, Arc<AppTokenService>) {
             verifier: Arc::new(FakeVerifier),
             audit_sink: Arc::new(NoopAudit),
             rate_limiter: None,
+            registrar: None,
         },
     );
     (app, tokens)
@@ -450,6 +452,7 @@ fn hot_app(limiter: Option<Arc<dyn ServiceRateLimiter>>) -> (Router, Arc<AppToke
             verifier: Arc::new(FakeVerifier),
             audit_sink: Arc::new(NoopAudit),
             rate_limiter: limiter,
+            registrar: None,
         },
     );
     (app, tokens)
@@ -672,4 +675,95 @@ async fn service_token_cannot_read_other_app_config() {
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::FORBIDDEN);
+}
+
+struct RecordingRegistrar {
+    calls: std::sync::Mutex<Vec<(String, Vec<String>)>>,
+}
+
+impl RecordingRegistrar {
+    fn arc() -> Arc<Self> {
+        Arc::new(Self {
+            calls: std::sync::Mutex::new(Vec::new()),
+        })
+    }
+}
+
+impl platform_external::PermissionRegistrar for RecordingRegistrar {
+    fn register<'a>(
+        &'a self,
+        app_id: &'a str,
+        codes: &'a [String],
+    ) -> BoxFuture<'a, Result<usize, String>> {
+        Box::pin(async move {
+            self.calls
+                .lock()
+                .unwrap()
+                .push((app_id.to_string(), codes.to_vec()));
+            Ok(codes.len())
+        })
+    }
+}
+
+#[tokio::test]
+async fn manifest_activation_registers_builtin_permissions() {
+    let registrar = RecordingRegistrar::arc();
+    let tokens = Arc::new(AppTokenService::new(Arc::new(MemoryTokenStore::default())));
+    let router = mount(
+        Router::new(),
+        ExternalDeps {
+            config: Arc::new(AppConfigService::new(BTreeMap::new())),
+            manifests: Arc::new(std::sync::RwLock::new(ManifestRegistry::new(vec![
+                "1.0".to_string(),
+            ]))),
+            events: Arc::new(EventBus::default()),
+            audit: Arc::new(AuditIngestService::default()),
+            tokens: tokens.clone(),
+            checker: Arc::new(FakeChecker { granted: vec![] }),
+            verifier: Arc::new(FakeVerifier),
+            audit_sink: Arc::new(NoopAudit),
+            rate_limiter: None,
+            registrar: Some(registrar.clone()),
+        },
+    );
+
+    let service_token = tokens.issue("hot", None).await.unwrap().token;
+    let bundle = json!({
+        "appId": "hot",
+        "version": "1.0.0",
+        "contract": "1.0",
+        "contentHash": "h-hot",
+        "manifest": serde_json::from_str::<Value>(HOT_MANIFEST).unwrap()
+    });
+    router
+        .clone()
+        .oneshot(service_request(
+            "PUT",
+            "/api/apps/hot/manifest",
+            &service_token,
+            Some(bundle),
+        ))
+        .await
+        .unwrap();
+    let response = router
+        .oneshot(service_request(
+            "POST",
+            "/api/apps/hot/manifest/activate",
+            &service_token,
+            Some(json!({"version": "1.0.0"})),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+
+    let calls = registrar.calls.lock().unwrap();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].0, "hot");
+    assert_eq!(
+        calls[0].1,
+        vec![
+            "hot:config:read".to_string(),
+            "hot:config:write".to_string()
+        ]
+    );
 }

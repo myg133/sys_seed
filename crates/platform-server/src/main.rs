@@ -382,6 +382,9 @@ async fn serve() -> Result<(), Failure> {
         Arc<platform_rbac::RbacChecker>,
     )> = None;
 
+    // 外部应用内置权限点的登记器（需要 RBAC，所以跟着 IAM 一起有/没有）。
+    let mut external_registrar: Option<Arc<dyn platform_external::PermissionRegistrar>> = None;
+
     // 审计 sink（REQ-014 D150）：**平台构造** sink → 以 `Arc<dyn AuditSink>`
     // **向下注入**各业务模块。
     //
@@ -470,6 +473,9 @@ async fn serve() -> Result<(), Failure> {
         // | `TokenVerifier` | `IamService` | 验登录令牌 → 租户 + 用户 |
         // | `PermissionChecker` / `PermissionRefresher` | `RbacChecker` | 判 3 个 `app:*` 权限点 + 导航过滤 |
         app_iam = Some((iam_state.service.clone(), rbac_state.checker.clone()));
+        external_registrar = Some(Arc::new(RbacPermissionRegistrar::new(
+            rbac_state.service.clone(),
+        )));
 
         // 审计查询（REQ-014）：`/api/audit/*`。
         //
@@ -750,6 +756,7 @@ async fn serve() -> Result<(), Failure> {
             verifier,
             checker as Arc<dyn platform_core::extension::permission::PermissionChecker>,
             audit_sink.clone(),
+            external_registrar.clone(),
         )
         .await
         .map_err(Failure::Runtime)?;
@@ -1784,6 +1791,38 @@ struct AppIamTokenVerifier {
 impl AppIamTokenVerifier {
     fn new(inner: Arc<platform_iam::service::IamService>) -> Self {
         Self { inner }
+    }
+}
+
+/// 把外部应用的内置权限点登记进 RBAC 注册表（`source = external:<appId>`）。
+///
+/// 登记之后内置管理员角色自动拥有它们（管理员角色是「注册表全集的动态视图」），
+/// 所以不需要额外授权步骤。
+struct RbacPermissionRegistrar {
+    service: Arc<platform_rbac::service::RbacService>,
+}
+
+impl RbacPermissionRegistrar {
+    fn new(service: Arc<platform_rbac::service::RbacService>) -> Self {
+        Self { service }
+    }
+}
+
+impl platform_external::PermissionRegistrar for RbacPermissionRegistrar {
+    fn register<'a>(
+        &'a self,
+        app_id: &'a str,
+        codes: &'a [String],
+    ) -> platform_core::extension::audit::BoxFuture<'a, Result<usize, String>> {
+        Box::pin(async move {
+            platform_rbac::registry::register_external_permissions(
+                self.service.store(),
+                app_id,
+                codes,
+            )
+            .await
+            .map_err(|error| format!("{error:?}"))
+        })
     }
 }
 
