@@ -90,6 +90,13 @@ Authorization: Bearer sat.aibridge.xxx
 
 **按需接，不要为了"完整"全接。** 声明了却用不好，比不声明更糟。
 
+> **在工作台注册应用时可以顺带填「接入标识」**（`moduleId`），平台会自动生成一份
+> `0.1.0` 的 manifest 草稿（状态 `draft`）。草稿只含必需的 `manifest` + `config`，
+> **没有 `runtime`** —— 补完 `runtime` 和 `config` 再 `activate` 才生效。
+>
+> `moduleId` 与工作台的 `app_id` 不是一回事：工作台应用是**租户级**的（`app_<uuid>`），
+> manifest 是**平台级全局**的。格式 `^[a-z][a-z0-9-]*$`，会进配置键前缀与权限点编码。
+
 ### 步骤 2：拿一个服务令牌 ✅ 已实现
 
 > 内置权限点**不需要手工创建**：manifest 激活时平台自动登记
@@ -544,7 +551,8 @@ Content-Type: application/json
 - 平台 → 应用的 HMAC 上下文签名（`X-Base-Signature` 等头）—— 目前没有反代链路
 - 服务令牌的自动轮换与到期提醒 —— 手动签发 / 吊销
 - `proxy.http`、`identity` 等能力只有声明与校验，没有运行时
-- 平台工作台的「应用注册」（`POST /api/apps`）与外部模块接入**尚未联动**：
-  注册一个应用不等于接入它，接入以 manifest 激活为准
+- 工作台「应用注册」只**部分**联动：注册时带了 `moduleId` 才会生成草稿，
+  且草稿仍需补 `runtime` / `config` 并 `activate` 才算接入；
+  不带 `moduleId` 的注册不会产生任何 manifest
 
 需要这些的时候先找平台方确认，不要照 v1.md 的实现假设写。

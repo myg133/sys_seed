@@ -1,5 +1,36 @@
 # CHANGELOG — external-module-integration
 
+## v1 注册应用生成草稿（2026-11-29）
+
+消除「工作台注册应用」与「外部模块接入」之间的割裂。
+
+### 形态：显式接入标识，不复用 app_id
+
+工作台应用是**租户级**的（`app_<uuid>`，同一外部应用在每个租户各有一条），
+外部模块的 manifest 是**平台级全局**的（`platform_app_manifest` 无 `tenant_id`）。
+两者不能等同 —— 复用 `app_id` 会让每个租户各生成一份全局 manifest。
+
+所以 `POST /api/apps` 增加可选字段 `moduleId`（`^[a-z][a-z0-9-]*$`），
+填了才生成草稿：
+
+```
+注册应用（带 moduleId）→ 自动生成 0.1.0 草稿（manifest + config，无 runtime）
+→ 补 runtime / config → activate → 自动登记内置权限点 → 可签服务令牌
+```
+
+### 代码
+
+- `platform-app`：`CreateAppBody.moduleId`、`ManifestDraftSink` 接缝、注册后生成草稿
+  （草稿失败不影响应用创建，响应头 `x-base-manifest-draft` 标记 `created` / `exists` / `failed`）
+- `platform-external`：`manifest_http::activate` 在内存注册表找不到版本时**回查数据库并装载**
+  —— 否则注册时写进库的草稿永远激活不了
+- `platform-server`：`ExternalManifestDrafts`（最小合法 manifest）
+
+### 已知限制
+
+- 工作台应用与 `moduleId` 目前**没有持久化关联**，草稿生成是单向便利动作
+- 不带 `moduleId` 的注册不会产生任何 manifest
+
 ## v1 接入闭环（2026-11-29）
 
 补上「新应用接入」流程的最后一块：**内置权限点登记**。
