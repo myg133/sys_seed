@@ -35,8 +35,10 @@ pub mod audit_ingest;
 pub mod capability;
 pub mod config;
 pub mod gateway;
+mod hash;
 pub mod manifest;
 pub mod manifest_registry;
+mod manifest_store;
 pub mod pg_store;
 pub mod signing;
 
@@ -61,6 +63,7 @@ pub use config::{
     merge_layers,
 };
 pub use gateway::{Caller, GatewayError, GatewayPolicy, RouteRule, signed_headers};
+pub use hash::{canonical_json, manifest_hash};
 pub use manifest::{
     ADMIN_COMPONENTS, AdminPage, AdminSection, AdminSpec, BusinessPath, ErrorCodeSpec,
     EventDelivery, ExternalManifest, Issue, MAX_ADMIN_PAGES, MAX_MANIFEST_BYTES, ManifestError,
@@ -71,5 +74,6 @@ pub use manifest_registry::{
     ManifestAction, ManifestBundle, ManifestChange, ManifestRegistry, ManifestStatus,
     ManifestVersion, RegistryError,
 };
+pub use manifest_store::{ManifestRow, PgManifestStore};
 pub use pg_store::{PgAppConfigStore, PgStoreError};
 pub use signing::{MAX_CLOCK_SKEW, NONCE_WINDOW, SignContext, SignError, SignedContext, Signer};

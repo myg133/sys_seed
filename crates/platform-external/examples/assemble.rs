@@ -10,10 +10,10 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, RwLock};
 
+use axum::Router;
 use axum::extract::Request;
 use axum::middleware::{self, Next};
 use axum::response::Response;
-use axum::Router;
 
 use platform_external::app_config::AppConfigService;
 use platform_external::audit_http::{AuditHttpState, router as audit_router};
