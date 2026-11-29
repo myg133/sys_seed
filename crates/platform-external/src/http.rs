@@ -27,6 +27,7 @@ use serde_json::{Value, json};
 
 use crate::app_config::{AppConfigService, ConfigTarget};
 use crate::config::ConfigScope;
+use crate::events::{EventBus, EventType};
 
 pub use crate::gateway::Caller;
 
@@ -35,12 +36,20 @@ pub use crate::gateway::Caller;
 pub struct AppConfigState {
     /// 配置服务。
     pub service: Arc<AppConfigService>,
+    /// 事件总线；注入后写入成功会通知模块。
+    pub bus: Option<Arc<EventBus>>,
 }
 
 impl AppConfigState {
     /// 构造。
     pub fn new(service: Arc<AppConfigService>) -> Self {
-        Self { service }
+        Self { service, bus: None }
+    }
+
+    /// 注入事件总线：写入成功自动发 `config.changed` / `config.user.changed`。
+    pub fn with_bus(mut self, bus: Arc<EventBus>) -> Self {
+        self.bus = Some(bus);
+        self
     }
 }
 
@@ -184,17 +193,42 @@ async fn put_entries(
         .collect();
 
     match state.service.write(&target, scope, &entries) {
-        Ok(change) => (
-            StatusCode::OK,
-            Json(json!({
-                "revision": change.revision,
-                "scope": change.scope.as_str(),
-                "changedKeys": change.changed_keys,
-            })),
-        )
-            .into_response(),
+        Ok(change) => {
+            if let Some(bus) = &state.bus {
+                let kind = if change.scope == ConfigScope::User {
+                    EventType::ConfigUserChanged
+                } else {
+                    EventType::ConfigChanged
+                };
+                bus.emit(
+                    &change.target.app_id,
+                    kind,
+                    Some(change.scope.as_str()),
+                    Some(&change.target.tenant_id),
+                    change.target.user_id.as_deref(),
+                    Some(&change.revision.to_string()),
+                    change.changed_keys.clone(),
+                    None,
+                    now_utc(),
+                );
+            }
+            (
+                StatusCode::OK,
+                Json(json!({
+                    "revision": change.revision,
+                    "scope": change.scope.as_str(),
+                    "changedKeys": change.changed_keys,
+                })),
+            )
+                .into_response()
+        }
         Err(err) => problem(StatusCode::BAD_REQUEST, err.code, err.message),
     }
+}
+
+/// 当前 UTC 时间（RFC 3339，微秒精度）。
+fn now_utc() -> String {
+    platform_core::extension::audit::format_timestamp_micros_utc(&time::OffsetDateTime::now_utc())
 }
 
 fn config_json(config: crate::app_config::EffectiveConfig) -> Value {
@@ -334,5 +368,67 @@ mod tests {
         assert_eq!(status, StatusCode::OK);
         assert_eq!(body["items"][0]["value"], "assist");
         assert_eq!(body["items"][0]["source"], "tenant");
+    }
+
+    #[tokio::test]
+    async fn put_emits_tenant_config_event() {
+        let bus = Arc::new(EventBus::default());
+        let app = router(AppConfigState::new(service()).with_bus(bus.clone()));
+        let response = app
+            .oneshot(
+                Request::builder()
+                    .method("PUT")
+                    .uri("/api/config/apps/demo")
+                    .header("content-type", "application/json")
+                    .extension(Caller::new("t1", Some("admin".into()), vec![]))
+                    .body(Body::from(
+                        json!({
+                            "scope": "tenant",
+                            "entries": [{ "key": "app.demo.mode", "value": "assist" }]
+                        })
+                        .to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+
+        let event = bus.latest("demo").expect("tenant write must emit an event");
+        assert_eq!(event.kind, EventType::ConfigChanged);
+        assert_eq!(event.scope.as_deref(), Some("tenant"));
+        assert_eq!(event.tenant_id.as_deref(), Some("t1"));
+        assert_eq!(event.changed_keys, vec!["app.demo.mode".to_string()]);
+    }
+
+    #[tokio::test]
+    async fn user_put_emits_user_config_event() {
+        let bus = Arc::new(EventBus::default());
+        let app = router(AppConfigState::new(service()).with_bus(bus.clone()));
+        let response = app
+            .oneshot(
+                Request::builder()
+                    .method("PUT")
+                    .uri("/api/config/apps/demo")
+                    .header("content-type", "application/json")
+                    .extension(Caller::new("t1", Some("u9".into()), vec![]))
+                    .body(Body::from(
+                        json!({
+                            "scope": "user",
+                            "userId": "u9",
+                            "entries": [{ "key": "app.demo.mode", "value": "manual" }]
+                        })
+                        .to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+
+        let event = bus.latest("demo").expect("user write must emit an event");
+        assert_eq!(event.kind, EventType::ConfigUserChanged);
+        assert_eq!(event.scope.as_deref(), Some("user"));
+        assert_eq!(event.user_id.as_deref(), Some("u9"));
     }
 }

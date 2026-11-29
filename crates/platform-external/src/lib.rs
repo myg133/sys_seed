@@ -31,9 +31,11 @@
 #![warn(missing_docs)]
 
 pub mod app_config;
+pub mod audit_bridge;
 pub mod audit_ingest;
 pub mod capability;
 pub mod config;
+pub mod events;
 pub mod gateway;
 mod hash;
 pub mod manifest;
@@ -46,6 +48,7 @@ pub use app_config::{
     AppConfigError, AppConfigService, ConfigChange, ConfigTarget, DEFAULT_TTL, EffectiveConfig,
     EffectiveItem, SourceLayer,
 };
+pub use audit_bridge::{record_all, to_core_event};
 pub use audit_ingest::{
     Actor, AuditEvent, AuditIngestService, DEFAULT_SEEN_CAPACITY, IngestError, IngestResult,
     MAX_BATCH, MAX_CHANGED_KEYS, RejectedEvent, Resource,
@@ -53,15 +56,20 @@ pub use audit_ingest::{
 #[cfg(feature = "http")]
 pub mod audit_http;
 #[cfg(feature = "http")]
+pub mod events_http;
+#[cfg(feature = "http")]
 pub mod http;
 #[cfg(feature = "http")]
 pub mod manifest_http;
+#[cfg(feature = "http")]
+pub mod rbac_http;
 
 pub use capability::{Capability, UnknownCapability};
 pub use config::{
     ConfigDescriptor, ConfigOption, ConfigScope, ConfigType, UnknownConfigScope, UnknownConfigType,
     merge_layers,
 };
+pub use events::{DEFAULT_EVENT_CAPACITY, EventBus, EventType, ModuleEvent};
 pub use gateway::{Caller, GatewayError, GatewayPolicy, RouteRule, signed_headers};
 pub use hash::{canonical_json, manifest_hash};
 pub use manifest::{

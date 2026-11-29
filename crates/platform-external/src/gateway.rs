@@ -88,6 +88,33 @@ impl GatewayPolicy {
         method: &str,
         path: &str,
     ) -> Result<&RouteRule, GatewayError> {
+        let caller = caller.ok_or(GatewayError::Unauthenticated)?;
+        self.authorize_with(true, method, path, |required| {
+            caller
+                .permissions
+                .iter()
+                .any(|permission| permission == required || permission == "*")
+        })
+    }
+
+    /// 判定请求（权限判定交给回调）。
+    ///
+    /// 与 [`Self::authorize`] 同一套规则，但不需要提前展开权限列表 ——
+    /// 装配层可以直接接 [`platform_core::extension::permission::PermissionChecker::has`]，
+    /// 避免「把用户所有权限点查出来」这种成本随权限规模增长的做法。
+    ///
+    /// `authenticated` 为 `false` 时任何命中的规则都返回 `Unauthenticated`；
+    /// `has` 只在规则声明了权限点且已登录时调用。
+    pub fn authorize_with<F>(
+        &self,
+        authenticated: bool,
+        method: &str,
+        path: &str,
+        has: F,
+    ) -> Result<&RouteRule, GatewayError>
+    where
+        F: FnOnce(&str) -> bool,
+    {
         let rule = self
             .rules
             .iter()
@@ -95,13 +122,11 @@ impl GatewayPolicy {
             .max_by_key(|rule| rule.path.len())
             .ok_or(GatewayError::RouteNotDeclared)?;
 
-        let caller = caller.ok_or(GatewayError::Unauthenticated)?;
+        if !authenticated {
+            return Err(GatewayError::Unauthenticated);
+        }
         if let Some(required) = &rule.permission {
-            if !caller
-                .permissions
-                .iter()
-                .any(|permission| permission == required || permission == "*")
-            {
+            if !has(required) {
                 return Err(GatewayError::Forbidden {
                     required: required.clone(),
                 });
@@ -269,6 +294,43 @@ mod tests {
             .authorize(None, "GET", "/api/demo/items")
             .unwrap_err();
         assert_eq!(err.code(), "UNAUTHENTICATED");
+    }
+
+    #[test]
+    fn authorize_with_uses_checker() {
+        let policy = GatewayPolicy::from_runtime(&runtime());
+        let mut asked = Vec::new();
+        let ok = policy.authorize_with(true, "POST", "/api/demo/items", |required| {
+            asked.push(required.to_string());
+            required == "demo:item:write"
+        });
+        assert!(ok.is_ok());
+        assert_eq!(asked, vec!["demo:item:write".to_string()]);
+
+        let err = policy
+            .authorize_with(true, "GET", "/api/demo/items", |_| false)
+            .unwrap_err();
+        assert_eq!(err.code(), "INSUFFICIENT_PERMISSION");
+    }
+
+    #[test]
+    fn authorize_with_unauthenticated_does_not_ask_checker() {
+        let policy = GatewayPolicy::from_runtime(&runtime());
+        let err = policy
+            .authorize_with(false, "GET", "/api/demo/items", |_| {
+                panic!("checker must not run for anonymous callers")
+            })
+            .unwrap_err();
+        assert_eq!(err.code(), "UNAUTHENTICATED");
+    }
+
+    #[test]
+    fn undeclared_route_wins_over_authentication() {
+        let policy = GatewayPolicy::from_runtime(&runtime());
+        let err = policy
+            .authorize_with(false, "GET", "/api/demo/other", |_| true)
+            .unwrap_err();
+        assert_eq!(err.code(), "ROUTE_NOT_DECLARED");
     }
 
     #[test]

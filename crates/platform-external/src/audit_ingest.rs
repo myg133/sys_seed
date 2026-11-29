@@ -121,6 +121,10 @@ pub struct IngestResult {
     pub duplicates: Vec<String>,
     /// 被拒绝的事件。
     pub rejected: Vec<RejectedEvent>,
+    /// 被接受的事件本体，顺序与 [`Self::accepted`] 一致。
+    ///
+    /// 装配层据此写审计链；不要只依赖 ID 重新构造事件。
+    pub accepted_events: Vec<AuditEvent>,
 }
 
 /// 批次级错误。
@@ -177,6 +181,12 @@ impl Seen {
             }
         }
     }
+
+    fn remove(&mut self, id: &str) {
+        if self.set.remove(id) {
+            self.order.retain(|queued| queued != id);
+        }
+    }
 }
 
 /// 审计接收服务（进程内幂等窗口）。
@@ -195,6 +205,20 @@ impl AuditIngestService {
     pub fn new(capacity: usize) -> Self {
         Self {
             seen: Mutex::new(Seen::new(capacity.max(1))),
+        }
+    }
+
+    /// 释放幂等窗口里的占用（写审计链失败时回退，允许模块端重试）。
+    ///
+    /// 契约 D157：审计写不进去时不能假装接收成功。调用方在入链失败后
+    /// 必须调用本方法，否则模块端重试会被误判为重复而永久丢失审计。
+    pub fn forget(&self, ids: &[String]) {
+        if ids.is_empty() {
+            return;
+        }
+        let mut seen = self.seen.lock().unwrap_or_else(|e| e.into_inner());
+        for id in ids {
+            seen.remove(id);
         }
     }
 
@@ -227,7 +251,8 @@ impl AuditIngestService {
                 continue;
             }
             seen.insert(event.event_id.clone());
-            result.accepted.push(event.event_id);
+            result.accepted.push(event.event_id.clone());
+            result.accepted_events.push(event);
         }
 
         Ok(result)
