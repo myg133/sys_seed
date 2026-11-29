@@ -145,6 +145,15 @@ DELETE /api/apps/{appId}/tokens/{tokenId}    → 204（已吊销则为 404）
 - `profile` 页引用了非 `userEditable` 的配置字段
 - 配置类型是 `enum` 却没给 `options`
 
+`config` 是**以完整 key 为键的对象**，不是数组：
+
+```json
+"config": { "app.aibridge.mode": { "type": "string", "scopes": ["tenant"], ... } }
+```
+
+`type` 只认这九种：`object` / `array` / `string` / `number` / `integer` / `boolean` /
+`enum` / `stringList` / `secretRef`。UI 控件用 `x-base.widget` 表达，不要写进 `type`。
+
 **只是警告（Warning）**：未知能力、`runtime` 缺失等 —— 会记录但不阻断。
 
 `contentHash` 的作用是**幂等键**：同一 `appId` 下相同 hash 视为同一内容，重复提交返回原版本；
@@ -230,7 +239,7 @@ Authorization: Bearer sat.…
 
 - 返回**租户级**有效值（`default → platform → tenant` 合并，不含用户层）
 - 服务令牌**必须**带 `tenantId`；缺了返回 `400 CONFIG_TARGET_INVALID`
-- 响应头带 `x-base-config-ttl`（秒，默认 120），应用据此决定本地缓存多久
+- 响应头带 `x-base-config-ttl`（秒，默认 120，平台侧限定 10–300），应用据此决定本地缓存多久
 - 响应头带 `ETag: W/"<revision>"`；下次带上 `If-None-Match: <etag>`，未变更返回
   **`304`（无 body）** —— 这是契约 §9.6 的 30 秒轮询用法：304 什么都不做
 
@@ -241,7 +250,8 @@ GET /api/config/apps/{appId}/users/{userId}?tenantId=<tid>
 Authorization: Bearer sat.…
 ```
 
-返回 `default → platform → tenant → user` 合并后的值。用户级配置上限 64 KB。
+返回 `default → platform → tenant → user` 合并后的值。
+单用户有效配置上限 **64 KB**，超了写入直接失败（`CONFIG_VALUE_TOO_LARGE`），不会写入一半。
 
 > **同一路径也接受用户令牌**（平台自己的管理页要用）：此时 `tenantId` 被忽略，
 > 租户取自令牌；读别人的用户级配置需要 `<appId>:config:read`，读自己不需要。
@@ -436,6 +446,7 @@ Content-Type: application/json
 | `CONFIG_TYPE_MISMATCH` | 400 | 值类型不符 |
 | `CONFIG_SCOPE_NOT_ALLOWED` | 400 | 该键不允许这个层级 |
 | `CONFIG_TARGET_INVALID` | 400 | 服务令牌读配置缺 `tenantId`；或用户层缺少目标用户 |
+| `CONFIG_VALUE_TOO_LARGE` | 400 | 单用户有效配置超过 64 KB |
 | `INVALID_SCOPE` | 400 | 读配置时 `scope` 只支持 `effective` |
 | `AUDIT_BATCH_TOO_LARGE` | 400 | 批量 > 100 |
 | `AUDIT_EVENT_ID_INVALID` | 400（逐条） | `eventId` 为空 |

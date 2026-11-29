@@ -1,5 +1,35 @@
 # CHANGELOG — external-module-integration
 
+## v1 对齐修正（2026-11-29）
+
+按 `feature/external-module` 分支的实现做了一次契约 ↔ 代码核对，结果如下。
+
+### 代码补齐（契约有要求、实现缺失）
+
+- **单用户有效配置 64 KB 上限**（§9.6）：写入前在副本上合并并测量，超限整体失败（`CONFIG_VALUE_TOO_LARGE`），不留半写入。
+- **TTL 区间 10–300 秒**（§16 P0-4i / §9.12）：`set_ttl` 越界截断，不再接受任意值。
+- **`admin` 表单字段类型白名单**（§13.4）：未知 `type` 告警（不阻断），缺 `type` 也告警。
+
+### 文档纠正（与 schema / 实现不一致）
+
+- §9.4 descriptor 示例从「数组 + `key` 字段」改为「以完整 key 为键的对象」，与 `schema/config.schema.json` 的 `propertyNames` 一致。
+- §9.5 支持类型补 `stringList`，统一为九种（schema 同步删除无定义、无实现的 `json`）。
+- §13.3 标题「5 个组件」改为 6 个（表格本来就列了 6 个）。
+- §9.4「翻译资源随应用注册（`i18n` 段）」改为「由应用自行提供，平台不托管文案」——schema 与实现都没有 `i18n` 段。
+- §8.3 ingest 的「服务间签名 + mTLS」改为「服务令牌；mTLS v1 未强制」。
+- §16 P0 状态表按实际实现重写（原表全部标「未实现」）。
+- P0-4e 的路径笔误 `/internal/events?wait` 改为 `/api/apps/{appId}/events?wait`。
+
+### 仍存在的差异（有意保留，接入方按实现写）
+
+| 项 | 契约/实现 | 说明 |
+|---|---|---|
+| 能力缺依赖 | 契约「禁用能力、不阻断」；实现报 Error → 版本 `rejected` | 实现更严；接入方按实现处理（不解依赖就别声明） |
+| `config.type` 写成 `text`/`textarea`/`date`/`datetime` | 不在九种之内 | 实现宽松接受（按字符串校验），manifest 校验会告警；正确写法是 `type: string` + `x-base.widget` |
+| manifest 顶层 `schema` 段 | schema 有、实现不解析 | 属 REQ-012 元数据，不影响接入 |
+| 对象配置深度/属性数上限（≤4 / ≤100） | 契约要求、实现未校验 | 待补 |
+| `If-None-Match` + 304 | 已实现 | — |
+
 ## v1.0.0（draft，2026-11-28）
 
 首版。定义平台与外部模块的进程边界。

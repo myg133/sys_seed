@@ -8,10 +8,10 @@
   "$defs": {
     "descriptor": {
       "type": "object",
-      "required": ["type", "labelKey", "default", "scopes"],
+      "required": ["type", "labelKey", "scopes"],
       "additionalProperties": false,
       "properties": {
-        "type": { "enum": ["string", "number", "integer", "boolean", "enum", "stringList", "json", "secretRef", "object", "array"] },
+        "type": { "enum": ["string", "number", "integer", "boolean", "enum", "stringList", "secretRef", "object", "array"] },
         "scopes": {
           "type": "array",
           "minItems": 1,
@@ -37,7 +37,6 @@
         "group": { "type": "string" },
         "order": { "type": "integer" },
         "advanced": { "type": "boolean", "default": false },
-        "unit": { "type": "string" },
         "schema": { "$ref": "#/$defs/objectSchema" }
       },
       "allOf": [
