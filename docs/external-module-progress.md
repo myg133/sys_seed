@@ -2,7 +2,7 @@
 
 > 分支：`feature/external-module`（worktree `feature-external-module/`）
 > 契约正本：`BA/contracts/external-module-integration/v1.md`（draft）
-> 最近提交：服务令牌与密钥管理（`app_token`）、server 双凭据挂载
+> 最近提交：描述符热更新 + 服务端点限流
 
 ## 已完成
 
@@ -34,6 +34,7 @@
 | `app_token.rs` | 服务令牌：格式 `sat.<app>.<kid>.<secret>`、**只存 SHA-256 摘要**、常数时间比对 |
 | `app_token_store.rs` | 令牌的 Postgres 存储（签发 / 查 / 吊销 / 列表） |
 | `token_http.rs` | `GET/POST /api/apps/{appId}/tokens`、`DELETE .../{tokenId}`（明文只返回一次） |
+| `service_limit.rs` | 服务端点限流接缝（trait + 操作名映射），实现由装配层注入 |
 | `http.rs` | 配置读写；`ConfigAuthorizer` 注入；写入成功发事件 |
 | `pg_store.rs` | 三层读取、用户层写入/删除 |
 | `examples/` | `assemble.rs`（可运行装配）、`pg_smoke.rs`、`pg_manifest_smoke.rs` |
@@ -57,6 +58,11 @@
 - `/api/audit/ingest` 路径里没有 appId，改由 `require_module_match` 比对事件里的 `module`。
 - `PlatformConfigAuthorizer`：`<appId>:config:read|write`；user 层写本人配置免权限点。
 - `PlatformAppAdmin`：能写该应用配置 = 能签发/吊销它的令牌。
+- **描述符热更新**：`manifest_http` 激活成功后回调 `ManifestListener` →
+  `AppConfigService::replace_descriptors`（清缓存、递增 revision），**不用重启**。
+- **服务端点限流**：认证后、进 handler 前限流；配额 `audit.ingest 600/min`、
+  `events 1200/min`、`manifest 60/min`、`rbac.evaluate 600/min`；**fail open**
+  （限流器故障时放行 —— 这是审计链路，多放一次比拒一次合法写入更安全）。
 
 测试：`cargo test -p platform-server --lib` → 77 passed；`--test external_config` → 10 passed
 （含「服务令牌只能碰自己的 app」「用户令牌打服务端点 401」）。
@@ -67,12 +73,13 @@
    需要**可逆加密**存储（与服务令牌的摘要存储不同）。这张表还没建。
 2. **manifest 出站拉取**：`POST /api/apps/{appId}/manifest/published` 未实现
    （要 SSRF 受限的出站客户端）。
-3. **descriptor 热更新**：描述符在启动时装载；manifest 重新激活后需重启生效。
-4. **密钥轮换调度**：签发/吊销是手动的，没有自动轮换任务与到期提醒。
-5. **HTTP 黑盒 conformance**：crate 级单测 + Go 套件已有，缺平台侧端到端（真库 + 真令牌）。
-6. **限流**：`/api/rbac/evaluate` 与 `/api/audit/ingest` 尚未限流；服务令牌可跨租户查询，
-   上线前需要配额。
-7. **多副本事件一致性**：事件总线是进程内的，多副本下长轮询可能落在没有该事件的实例。
+3. **密钥轮换调度**：签发/吊销是手动的，没有自动轮换任务与到期提醒。
+4. **HTTP 黑盒 conformance**：crate 级单测 + Go 套件已有，缺平台侧端到端（真库 + 真令牌）。
+5. **限流配额可配置**：当前配额硬编码在 `PlatformRateLimiter::service_limit`，
+   要挪到部署配置（`DeployConfig`）。
+6. **多副本事件一致性**：事件总线是进程内的，多副本下长轮询可能落在没有该事件的实例。
+7. **`rbac/evaluate` 的跨租户查询**：服务令牌不绑租户，因此可以查任意租户的权限；
+   上线前要么给令牌加租户白名单，要么依赖限流 + 审计发现异常。
 
 ## 如何继续
 

@@ -374,6 +374,24 @@ impl ManifestRegistry {
             .unwrap_or_default()
     }
 
+    /// 全部已激活版本的配置描述符（键为完整 `app.<id>.<name>`）。
+    ///
+    /// 装配层用它刷新 `AppConfigService`：manifest 重新激活后，
+    /// 配置契约应当立刻跟着变，而不是等重启。
+    pub fn active_config(&self) -> BTreeMap<String, crate::config::ConfigDescriptor> {
+        let mut out = BTreeMap::new();
+        for (app_id, version) in &self.active {
+            let Some(list) = self.versions.get(app_id) else {
+                continue;
+            };
+            let Some(found) = list.iter().find(|item| &item.bundle.version == version) else {
+                continue;
+            };
+            out.extend(found.bundle.manifest.config.clone());
+        }
+        out
+    }
+
     /// 当前生效版本。
     pub fn active(&self, app_id: &str) -> Option<&ManifestVersion> {
         let version = self.active.get(app_id)?;

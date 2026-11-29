@@ -165,7 +165,7 @@ struct CacheEntry {
 
 /// 应用配置服务（进程内实现）。
 pub struct AppConfigService {
-    descriptors: BTreeMap<String, ConfigDescriptor>,
+    descriptors: RwLock<BTreeMap<String, ConfigDescriptor>>,
     layers: RwLock<Layers>,
     cache: Mutex<HashMap<ConfigTarget, CacheEntry>>,
     ttl: RwLock<Duration>,
@@ -183,12 +183,35 @@ impl AppConfigService {
     /// 指定 TTL 构造。
     pub fn with_ttl(descriptors: BTreeMap<String, ConfigDescriptor>, ttl: Duration) -> Self {
         Self {
-            descriptors,
+            descriptors: RwLock::new(descriptors),
             layers: RwLock::new(Layers::default()),
             cache: Mutex::new(HashMap::new()),
             ttl: RwLock::new(ttl),
             revision: AtomicU64::new(0),
         }
+    }
+
+    /// 用新的 descriptor 集合替换（manifest 重新激活后调用）。
+    ///
+    /// **会清空有效值缓存**：描述符一变，默认值、可用层级、类型校验都可能过期，
+    /// 留着旧缓存等于拿旧契约解释新配置。
+    ///
+    /// 已写入的层数据保持不动 —— 只是不再认得未声明的键（读不到、写不进）。
+    pub fn replace_descriptors(&self, descriptors: BTreeMap<String, ConfigDescriptor>) {
+        {
+            let mut guard = self.descriptors.write().unwrap_or_else(|e| e.into_inner());
+            *guard = descriptors;
+        }
+        self.cache.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        self.revision.fetch_add(1, Ordering::SeqCst);
+    }
+
+    /// 当前声明的配置键数量（观测用）。
+    pub fn descriptor_count(&self) -> usize {
+        self.descriptors
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .len()
     }
 
     /// 当前 TTL。
@@ -375,7 +398,8 @@ impl AppConfigService {
 
     fn defaults(&self, app_id: &str) -> BTreeMap<String, Value> {
         let prefix = format!("app.{app_id}.");
-        self.descriptors
+        let descriptors = self.descriptors.read().unwrap_or_else(|e| e.into_inner());
+        descriptors
             .iter()
             .filter(|(key, _)| key.starts_with(&prefix))
             .filter_map(|(key, descriptor)| {
@@ -390,7 +414,8 @@ impl AppConfigService {
         scope: ConfigScope,
         value: &Value,
     ) -> Result<(), AppConfigError> {
-        let descriptor = self.descriptors.get(key).ok_or_else(|| {
+        let descriptors = self.descriptors.read().unwrap_or_else(|e| e.into_inner());
+        let descriptor = descriptors.get(key).ok_or_else(|| {
             AppConfigError::new(CODE_UNKNOWN_KEY, format!("{key} is not declared"))
         })?;
 
@@ -708,5 +733,37 @@ mod tests {
         assert!(!s.cache.lock().unwrap().is_empty());
         s.set_ttl(Duration::from_secs(1));
         assert!(s.cache.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn replace_descriptors_swaps_the_contract() {
+        let service = service();
+        let target = ConfigTarget::new("demo", "t1");
+        assert!(service.descriptor_count() > 0);
+        assert!(
+            service
+                .effective(&target)
+                .items
+                .contains_key("app.demo.mode")
+        );
+
+        service.replace_descriptors(BTreeMap::new());
+        assert_eq!(service.descriptor_count(), 0);
+        assert!(service.effective(&target).items.is_empty());
+    }
+
+    #[test]
+    fn replace_descriptors_clears_cached_values() {
+        let service = service();
+        let target = ConfigTarget::new("demo", "t1");
+
+        // 先让缓存里存一份（第二次读命中缓存）。
+        let first = service.effective(&target);
+        let second = service.effective(&target);
+        assert_eq!(first.items.len(), second.items.len());
+
+        service.replace_descriptors(BTreeMap::new());
+        // 缓存必须已经清掉，否则还会返回旧描述符算出来的默认值。
+        assert!(service.effective(&target).items.is_empty());
     }
 }

@@ -34,7 +34,7 @@ use axum::response::{IntoResponse, Response};
 use axum::{Json, Router};
 use platform_app::tokens::TokenVerifier;
 use platform_core::context::RequestContext;
-use platform_core::extension::audit::AuditSink;
+use platform_core::extension::audit::{AuditSink, BoxFuture};
 use platform_core::extension::permission::PermissionChecker;
 use platform_external::app_token::{AppPrincipal, AppTokenService, TokenStore};
 use platform_external::audit_http::AuditHttpState;
@@ -43,9 +43,10 @@ use platform_external::config::ConfigScope;
 use platform_external::events::EventBus;
 use platform_external::events_http::EventsHttpState;
 use platform_external::http::{AppConfigState, Caller, ConfigAuthorizer};
-use platform_external::manifest_http::ManifestHttpState;
+use platform_external::manifest_http::{ManifestHttpState, ManifestListener};
 use platform_external::manifest_registry::ManifestRegistry;
 use platform_external::rbac_http::RbacHttpState;
+use platform_external::service_limit::{ServiceRateLimiter, operation_of};
 use platform_external::token_http::{AppAdminAuthorizer, TokenHttpState};
 use platform_external::{AppConfigService, PgAppTokenStore, PgManifestStore};
 use serde_json::json;
@@ -68,6 +69,8 @@ pub struct ExternalDeps {
     pub verifier: Arc<dyn TokenVerifier>,
     /// 审计 sink（配置变更必须入链）。
     pub audit_sink: Arc<dyn AuditSink>,
+    /// 服务端点限流器。
+    pub rate_limiter: Option<Arc<dyn ServiceRateLimiter>>,
 }
 
 /// 从数据库装载已激活的 manifest，构造装配输入。
@@ -104,7 +107,10 @@ pub async fn build_deps(
         "外部模块配置与 manifest 已装载"
     );
 
-    let token_store: Arc<dyn TokenStore> = Arc::new(PgAppTokenStore::new(db));
+    let token_store: Arc<dyn TokenStore> = Arc::new(PgAppTokenStore::new(db.clone()));
+    let rate_limiter: Arc<dyn ServiceRateLimiter> = Arc::new(PlatformRateLimiter {
+        inner: platform_observability::pg_rate_limiter(db),
+    });
 
     Ok(ExternalDeps {
         config: Arc::new(AppConfigService::new(descriptors)),
@@ -115,6 +121,7 @@ pub async fn build_deps(
         checker,
         verifier,
         audit_sink,
+        rate_limiter: Some(rate_limiter),
     })
 }
 
@@ -159,8 +166,12 @@ fn mount_service_routes(
     deps: ExternalDeps,
     checker: Arc<dyn PermissionChecker>,
 ) -> Router {
-    let manifests =
-        platform_external::manifest_http::router(ManifestHttpState::new(deps.manifests.clone()));
+    let manifest_state =
+        ManifestHttpState::new(deps.manifests.clone()).with_listener(Arc::new(ConfigRefresher {
+            config: deps.config.clone(),
+            manifests: deps.manifests.clone(),
+        }));
+    let manifests = platform_external::manifest_http::router(manifest_state);
     let events = platform_external::events_http::router(EventsHttpState::new(deps.events));
     let audit = platform_external::audit_http::router(
         AuditHttpState::new(deps.audit).with_sink(deps.audit_sink),
@@ -176,6 +187,7 @@ fn mount_service_routes(
         .layer(axum::middleware::from_fn_with_state(
             ServiceAuthState {
                 tokens: deps.tokens,
+                limiter: deps.rate_limiter,
             },
             require_service_token,
         ));
@@ -213,6 +225,7 @@ async fn inject_caller(
 #[derive(Clone)]
 struct ServiceAuthState {
     tokens: Arc<AppTokenService>,
+    limiter: Option<Arc<dyn ServiceRateLimiter>>,
 }
 
 /// 校验服务令牌，注入 [`AppPrincipal`]，并限制令牌只能操作自己的应用。
@@ -234,6 +247,18 @@ async fn require_service_token(
                 StatusCode::FORBIDDEN,
                 "INSUFFICIENT_PERMISSION",
                 "service token does not belong to this app",
+            );
+        }
+    }
+
+    // 鉴权之后、进 handler 之前限流：拒掉的请求不该消耗下游资源。
+    if let Some(limiter) = &state.limiter {
+        let operation = operation_of(request.uri().path());
+        if !limiter.allow(&principal.app_id, operation).await {
+            return problem(
+                StatusCode::TOO_MANY_REQUESTS,
+                "RATE_LIMITED",
+                format!("{operation} quota exceeded"),
             );
         }
     }
@@ -323,6 +348,68 @@ fn problem(status: StatusCode, code: &str, detail: impl Into<String>) -> Respons
         })),
     )
         .into_response()
+}
+
+/// manifest 激活后刷新配置描述符（热更新）。
+struct ConfigRefresher {
+    config: Arc<AppConfigService>,
+    manifests: Arc<RwLock<ManifestRegistry>>,
+}
+
+impl ManifestListener for ConfigRefresher {
+    fn activated<'a>(&'a self, _app_id: &'a str) -> BoxFuture<'a, ()> {
+        Box::pin(async move {
+            let descriptors = {
+                let registry = self.manifests.read().unwrap_or_else(|e| e.into_inner());
+                registry.active_config()
+            };
+            self.config.replace_descriptors(descriptors);
+            tracing::info!(
+                keys = self.config.descriptor_count(),
+                "配置描述符已随 manifest 刷新"
+            );
+        })
+    }
+}
+
+/// 平台限流器（`platform-observability`）到外部模块接缝的适配。
+///
+/// **fail open**：限流器自身故障时放行。这是审计与配置链路，
+/// 多放一次比拒掉一次合法写入更安全。
+struct PlatformRateLimiter {
+    inner: Arc<dyn platform_observability::RateLimiter>,
+}
+
+fn service_limit(operation: &str) -> platform_observability::rate_limit::WindowLimit {
+    let (requests, window_seconds) = match operation {
+        "audit.ingest" => (600, 60),
+        "events" => (1200, 60),
+        "manifest" => (60, 60),
+        "rbac.evaluate" => (600, 60),
+        _ => (0, 60),
+    };
+    platform_observability::rate_limit::WindowLimit {
+        requests,
+        window_seconds,
+    }
+}
+
+impl ServiceRateLimiter for PlatformRateLimiter {
+    fn allow<'a>(&'a self, app_id: &'a str, operation: &'a str) -> BoxFuture<'a, bool> {
+        Box::pin(async move {
+            let limit = service_limit(operation);
+            if !limit.enabled() {
+                return true;
+            }
+            let ctx = RequestContext::new()
+                .with_tenant("platform")
+                .with_user(app_id.to_string());
+            self.inner
+                .check(&ctx, "external", &format!("{app_id}:{operation}"), limit)
+                .await
+                .is_ok()
+        })
+    }
 }
 
 /// 用平台权限器实现配置授权。

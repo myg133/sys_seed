@@ -18,6 +18,7 @@ use platform_external::app_token::{AppTokenService, TokenRow, TokenStatus, Token
 use platform_external::audit_ingest::AuditIngestService;
 use platform_external::config::{ConfigDescriptor, ConfigScope};
 use platform_external::manifest_registry::ManifestRegistry;
+use platform_external::service_limit::ServiceRateLimiter;
 use platform_external::{AppConfigService, EventBus};
 use platform_server::external::{ExternalDeps, mount};
 use serde_json::{Value, json};
@@ -101,6 +102,7 @@ fn app(granted: &[&'static str]) -> Router {
             }),
             verifier: Arc::new(FakeVerifier),
             audit_sink: Arc::new(NoopAudit),
+            rate_limiter: None,
         },
     )
 }
@@ -308,6 +310,7 @@ fn service_app() -> (Router, Arc<AppTokenService>) {
             checker: Arc::new(FakeChecker { granted: vec![] }),
             verifier: Arc::new(FakeVerifier),
             audit_sink: Arc::new(NoopAudit),
+            rate_limiter: None,
         },
     );
     (app, tokens)
@@ -370,4 +373,147 @@ async fn service_endpoints_reject_missing_token() {
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+}
+
+/// 永远拒绝的限流器。
+struct DenyLimiter;
+
+impl ServiceRateLimiter for DenyLimiter {
+    fn allow<'a>(&'a self, _app_id: &'a str, _operation: &'a str) -> BoxFuture<'a, bool> {
+        Box::pin(async { false })
+    }
+}
+
+const HOT_MANIFEST: &str = r#"{
+  "id": "hot",
+  "name": "Hot",
+  "version": "1.0.0",
+  "capabilities": ["manifest", "config"],
+  "permissions": [],
+  "menus": [],
+  "config": {
+    "app.hot.flag": {
+      "type": "boolean",
+      "scopes": ["tenant"],
+      "labelKey": "hot.flag",
+      "default": true
+    }
+  },
+  "runtime": {
+    "kind": "remote",
+    "baseUrl": "https://hot.example.com",
+    "contract": "1.0",
+    "reachability": "bidirectional"
+  }
+}"#;
+
+fn hot_app(limiter: Option<Arc<dyn ServiceRateLimiter>>) -> (Router, Arc<AppTokenService>) {
+    let tokens = Arc::new(AppTokenService::new(Arc::new(MemoryTokenStore::default())));
+    let app = mount(
+        Router::new(),
+        ExternalDeps {
+            // 启动时还没有任何描述符：热更新测试从这里开始。
+            config: Arc::new(AppConfigService::new(BTreeMap::new())),
+            manifests: Arc::new(std::sync::RwLock::new(ManifestRegistry::new(vec![
+                "1.0".to_string(),
+            ]))),
+            events: Arc::new(EventBus::default()),
+            audit: Arc::new(AuditIngestService::default()),
+            tokens: tokens.clone(),
+            checker: Arc::new(FakeChecker {
+                granted: vec!["hot:config:read"],
+            }),
+            verifier: Arc::new(FakeVerifier),
+            audit_sink: Arc::new(NoopAudit),
+            rate_limiter: limiter,
+        },
+    );
+    (app, tokens)
+}
+
+fn service_request(method: &str, uri: &str, token: &str, body: Option<Value>) -> Request<Body> {
+    Request::builder()
+        .method(method)
+        .uri(uri)
+        .header("authorization", format!("Bearer {token}"))
+        .header("content-type", "application/json")
+        .body(Body::from(body.map(|v| v.to_string()).unwrap_or_default()))
+        .unwrap()
+}
+
+#[tokio::test]
+async fn manifest_activation_refreshes_config_descriptors() {
+    let (router, tokens) = hot_app(None);
+    let service_token = tokens.issue("hot", None).await.unwrap().token;
+
+    // 激活前：这个应用没有任何声明的键。
+    let body = json_body(
+        router
+            .clone()
+            .oneshot(get("/api/config/apps/hot", Some("good")))
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(body["items"].as_array().unwrap().len(), 0);
+
+    let bundle = json!({
+        "appId": "hot",
+        "version": "1.0.0",
+        "contract": "1.0",
+        "contentHash": "h-hot",
+        "manifest": serde_json::from_str::<Value>(HOT_MANIFEST).unwrap()
+    });
+    let response = router
+        .clone()
+        .oneshot(service_request(
+            "PUT",
+            "/api/apps/hot/manifest",
+            &service_token,
+            Some(bundle),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+
+    let response = router
+        .clone()
+        .oneshot(service_request(
+            "POST",
+            "/api/apps/hot/manifest/activate",
+            &service_token,
+            Some(json!({"version": "1.0.0"})),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+
+    // 激活后：不用重启，描述符已经换了。
+    let body = json_body(
+        router
+            .oneshot(get("/api/config/apps/hot", Some("good")))
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(body["items"][0]["key"], json!("app.hot.flag"));
+    assert_eq!(body["items"][0]["value"], json!(true));
+    assert_eq!(body["items"][0]["source"], json!("default"));
+}
+
+#[tokio::test]
+async fn rate_limiter_blocks_service_calls_with_429() {
+    let (router, tokens) = hot_app(Some(Arc::new(DenyLimiter)));
+    let service_token = tokens.issue("hot", None).await.unwrap().token;
+
+    let response = router
+        .oneshot(service_request(
+            "GET",
+            "/api/apps/hot/events?wait=1",
+            &service_token,
+            None,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
 }

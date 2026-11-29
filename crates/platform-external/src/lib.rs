@@ -44,8 +44,10 @@ pub mod manifest;
 pub mod manifest_registry;
 mod manifest_store;
 pub mod pg_store;
+pub mod service_limit;
 pub mod signing;
 
+pub use service_limit::{ServiceRateLimiter, operation_of};
 pub use app_token::{
     AppPrincipal, AppTokenService, IssuedToken, TOKEN_PREFIX, TokenParts, TokenRow, TokenStatus,
     TokenStore,

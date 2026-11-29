@@ -17,19 +17,41 @@ use axum::{Json, Router};
 use serde::Deserialize;
 use serde_json::json;
 
+use platform_core::extension::audit::BoxFuture;
+
 use crate::manifest_registry::{ManifestBundle, ManifestRegistry};
+
+/// manifest 激活后的回调（装配层用来刷新配置描述符）。
+///
+/// 为什么不让 handler 直接改配置服务：`manifest_http` 只认注册表，
+/// 让它去认识 `AppConfigService` 会把两个模块耦在一起。
+pub trait ManifestListener: Send + Sync {
+    /// 某个应用激活了新版本。
+    fn activated<'a>(&'a self, app_id: &'a str) -> BoxFuture<'a, ()>;
+}
 
 /// 路由状态。
 #[derive(Clone)]
 pub struct ManifestHttpState {
     /// 注册表；装配层持有同一个实例。
     pub registry: Arc<RwLock<ManifestRegistry>>,
+    /// 激活回调。
+    pub listener: Option<Arc<dyn ManifestListener>>,
 }
 
 impl ManifestHttpState {
     /// 构造。
     pub fn new(registry: Arc<RwLock<ManifestRegistry>>) -> Self {
-        Self { registry }
+        Self {
+            registry,
+            listener: None,
+        }
+    }
+
+    /// 注入激活回调。
+    pub fn with_listener(mut self, listener: Arc<dyn ManifestListener>) -> Self {
+        self.listener = Some(listener);
+        self
     }
 }
 
@@ -129,19 +151,30 @@ async fn activate(
     Path(app_id): Path<String>,
     Json(body): Json<ActivateBody>,
 ) -> Response {
-    let mut registry = state.registry.write().unwrap_or_else(|e| e.into_inner());
-    match registry.activate(&app_id, &body.version) {
-        Ok(change) => (
-            StatusCode::OK,
-            Json(json!({
-                "appId": change.app_id,
-                "version": change.version,
-                "action": change.action.as_str(),
-                "revision": change.revision,
-                "previous": change.previous,
-            })),
-        )
-            .into_response(),
+    // 锁在块内释放：listener 可能要回读注册表（`active_config`），
+    // 持着写锁去调用就是自死锁。
+    let outcome = {
+        let mut registry = state.registry.write().unwrap_or_else(|e| e.into_inner());
+        registry.activate(&app_id, &body.version)
+    };
+
+    match outcome {
+        Ok(change) => {
+            if let Some(listener) = &state.listener {
+                listener.activated(&change.app_id).await;
+            }
+            (
+                StatusCode::OK,
+                Json(json!({
+                    "appId": change.app_id,
+                    "version": change.version,
+                    "action": change.action.as_str(),
+                    "revision": change.revision,
+                    "previous": change.previous,
+                })),
+            )
+                .into_response()
+        }
         Err(err) => problem(StatusCode::BAD_REQUEST, err.code, err.message),
     }
 }
@@ -286,5 +319,45 @@ mod tests {
         let app = app();
         let (status, _) = send(app, "PUT", "/api/apps/other/manifest", Some(bundle())).await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
+    }
+
+    struct Recorder {
+        hits: std::sync::Mutex<Vec<String>>,
+    }
+
+    impl ManifestListener for Recorder {
+        fn activated<'a>(&'a self, app_id: &'a str) -> BoxFuture<'a, ()> {
+            Box::pin(async move {
+                self.hits.lock().unwrap().push(app_id.to_string());
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn activate_notifies_listener() {
+        let recorder = Arc::new(Recorder {
+            hits: std::sync::Mutex::new(Vec::new()),
+        });
+        let app = router(
+            ManifestHttpState::new(Arc::new(RwLock::new(ManifestRegistry::default())))
+                .with_listener(recorder.clone()),
+        );
+
+        send(
+            app.clone(),
+            "PUT",
+            "/api/apps/demo/manifest",
+            Some(bundle()),
+        )
+        .await;
+        let (status, _) = send(
+            app,
+            "POST",
+            "/api/apps/demo/manifest/activate",
+            Some(json!({"version": "1.0.0"})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(*recorder.hits.lock().unwrap(), vec!["demo".to_string()]);
     }
 }
