@@ -47,21 +47,21 @@ pub mod pg_store;
 pub mod service_limit;
 pub mod signing;
 
-pub use service_limit::{ServiceRateLimiter, operation_of};
+pub use app_config::{
+    AppConfigError, AppConfigService, ConfigChange, ConfigTarget, DEFAULT_TTL, EffectiveConfig,
+    EffectiveItem, SourceLayer,
+};
 pub use app_token::{
     AppPrincipal, AppTokenService, IssuedToken, TOKEN_PREFIX, TokenParts, TokenRow, TokenStatus,
     TokenStore,
 };
 pub use app_token_store::PgAppTokenStore;
-pub use app_config::{
-    AppConfigError, AppConfigService, ConfigChange, ConfigTarget, DEFAULT_TTL, EffectiveConfig,
-    EffectiveItem, SourceLayer,
-};
 pub use audit_bridge::{record_all, to_core_event};
 pub use audit_ingest::{
     Actor, AuditEvent, AuditIngestService, DEFAULT_SEEN_CAPACITY, IngestError, IngestResult,
     MAX_BATCH, MAX_CHANGED_KEYS, RejectedEvent, Resource,
 };
+pub use service_limit::{ServiceRateLimiter, operation_of};
 #[cfg(feature = "http")]
 pub mod audit_http;
 #[cfg(feature = "http")]
@@ -84,10 +84,10 @@ pub use events::{DEFAULT_EVENT_CAPACITY, EventBus, EventType, ModuleEvent};
 pub use gateway::{Caller, GatewayError, GatewayPolicy, RouteRule, signed_headers};
 pub use hash::{canonical_json, manifest_hash};
 pub use manifest::{
-    ADMIN_COMPONENTS, AdminPage, AdminSection, AdminSpec, BusinessPath, ErrorCodeSpec,
-    EventDelivery, ExternalManifest, Issue, MAX_ADMIN_PAGES, MAX_MANIFEST_BYTES, ManifestError,
-    MenuSpec, PermissionSpec, PermissionType, Placement, Reachability, RuntimeRoute, RuntimeSpec,
-    Severity, TenantScopedSpec,
+    ADMIN_COMPONENTS, ADMIN_FIELD_TYPES, AdminPage, AdminSection, AdminSpec, BusinessPath,
+    ErrorCodeSpec, EventDelivery, ExternalManifest, Issue, MAX_ADMIN_PAGES, MAX_MANIFEST_BYTES,
+    ManifestError, MenuSpec, PermissionSpec, PermissionType, Placement, Reachability, RuntimeRoute,
+    RuntimeSpec, Severity, TenantScopedSpec,
 };
 pub use manifest_registry::{
     ManifestAction, ManifestBundle, ManifestChange, ManifestRegistry, ManifestStatus,

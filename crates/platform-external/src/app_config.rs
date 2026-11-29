@@ -31,6 +31,15 @@ use crate::config::{ConfigDescriptor, ConfigScope, merge_layers};
 /// 默认缓存 TTL（契约 §9.12：默认 120 秒）。
 pub const DEFAULT_TTL: Duration = Duration::from_secs(120);
 
+/// TTL 上限（契约 §9.12：上限 300 秒）。
+pub const MAX_TTL: Duration = Duration::from_secs(300);
+
+/// TTL 下限（§16 P0-4i 的 10–300s 区间；§9.12 说下限「压测后确定」，取较严的一侧）。
+pub const MIN_TTL: Duration = Duration::from_secs(10);
+
+/// 单用户有效配置上限 64 KB（契约 §9.6）。
+pub const MAX_USER_CONFIG_BYTES: usize = 64 * 1024;
+
 /// 配置目标：应用 + 租户 + 可选用户。
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ConfigTarget {
@@ -147,6 +156,7 @@ const CODE_UNKNOWN_KEY: &str = "CONFIG_KEY_NOT_REGISTERED";
 const CODE_SCOPE: &str = "CONFIG_SCOPE_NOT_ALLOWED";
 const CODE_TYPE: &str = "CONFIG_TYPE_MISMATCH";
 const CODE_TARGET: &str = "CONFIG_TARGET_INVALID";
+const CODE_TOO_LARGE: &str = "CONFIG_VALUE_TOO_LARGE";
 
 #[derive(Default)]
 struct Layers {
@@ -221,6 +231,9 @@ impl AppConfigService {
 
     /// 设置 TTL；会清空缓存（契约 §9.12 的 TTL 变更语义）。
     pub fn set_ttl(&self, ttl: Duration) {
+        // 契约 §9.12：范围「下限待定 ～ 300 秒」。超出区间按边界截断，
+        // 而不是静默接受 —— 否则一个写错的配置就能把缓存变成永久或零。
+        let ttl = ttl.clamp(MIN_TTL, MAX_TTL);
         *self.ttl.write().unwrap_or_else(|e| e.into_inner()) = ttl;
         self.cache.lock().unwrap_or_else(|e| e.into_inner()).clear();
     }
@@ -345,13 +358,25 @@ impl AppConfigService {
                 }
                 ConfigScope::User => {
                     let user = target.user_id.clone().unwrap_or_default();
-                    let layer = layers
-                        .user
-                        .entry((target.tenant_id.clone(), user, target.app_id.clone()))
-                        .or_default();
+                    let slot = (target.tenant_id.clone(), user, target.app_id.clone());
+                    // 先在副本上应用，再整体校验大小 —— 超限时不留半写入的结果。
+                    let mut next = layers.user.get(&slot).cloned().unwrap_or_default();
                     for (key, value) in entries {
-                        put_or_remove(layer, key, value);
+                        put_or_remove(&mut next, key, value);
                     }
+                    let bytes = serde_json::to_string(&next)
+                        .map(|raw| raw.len())
+                        .unwrap_or(0);
+                    if bytes > MAX_USER_CONFIG_BYTES {
+                        return Err(AppConfigError::new(
+                            CODE_TOO_LARGE,
+                            format!(
+                                "user config would be {bytes} bytes; limit is \
+                                 {MAX_USER_CONFIG_BYTES} (§9.6)"
+                            ),
+                        ));
+                    }
+                    layers.user.insert(slot, next);
                 }
             }
         }
@@ -765,5 +790,53 @@ mod tests {
         service.replace_descriptors(BTreeMap::new());
         // 缓存必须已经清掉，否则还会返回旧描述符算出来的默认值。
         assert!(service.effective(&target).items.is_empty());
+    }
+
+    #[test]
+    fn ttl_is_clamped_to_the_contract_range() {
+        let service = service();
+        service.set_ttl(Duration::from_secs(10_000));
+        assert_eq!(service.ttl(), MAX_TTL);
+        service.set_ttl(Duration::ZERO);
+        assert_eq!(service.ttl(), MIN_TTL);
+    }
+
+    #[test]
+    fn oversized_user_config_is_rejected_without_partial_write() {
+        let mut descriptors = std::collections::BTreeMap::new();
+        descriptors.insert(
+            "app.demo.blob".to_string(),
+            descriptor("string", &[ConfigScope::User], true, json!("")),
+        );
+        let service = AppConfigService::new(descriptors);
+        let target = ConfigTarget::new("demo", "t1").with_user("u1");
+
+        service
+            .write(
+                &target,
+                ConfigScope::User,
+                &[("app.demo.blob".to_string(), json!("small"))],
+            )
+            .unwrap();
+
+        let huge = "x".repeat(MAX_USER_CONFIG_BYTES + 1024);
+        let error = service
+            .write(
+                &target,
+                ConfigScope::User,
+                &[("app.demo.blob".to_string(), json!(huge))],
+            )
+            .unwrap_err();
+        assert_eq!(error.code, "CONFIG_VALUE_TOO_LARGE");
+
+        // 超限写入必须整体失败：原值不能被改掉一半。
+        let effective = service.effective(&target);
+        assert_eq!(
+            effective
+                .items
+                .get("app.demo.blob")
+                .map(|item| item.value.clone()),
+            Some(json!("small"))
+        );
     }
 }

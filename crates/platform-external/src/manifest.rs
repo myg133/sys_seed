@@ -19,6 +19,23 @@ use crate::config::{ConfigDescriptor, ConfigScope, ConfigType};
 /// 契约 §13.3 的组件白名单（v1 只渲染这 6 个）。
 pub const ADMIN_COMPONENTS: [&str; 6] = ["form", "table", "stats", "actions", "tabs", "section"];
 
+/// `form.fields[].type` 的 v1 白名单（契约 §13.4）。
+///
+/// 未知类型只告警、不阻断：前端渲染不出的字段会降级成文本，
+/// 而 manifest 因此被整版拒绝，代价明显更大。
+pub const ADMIN_FIELD_TYPES: [&str; 10] = [
+    "text",
+    "textarea",
+    "number",
+    "integer",
+    "boolean",
+    "select",
+    "date",
+    "datetime",
+    "stringList",
+    "secretRef",
+];
+
 /// 单个页面的区块数不限，但页面数上限 50（§13.7）。
 pub const MAX_ADMIN_PAGES: usize = 50;
 
@@ -1128,6 +1145,21 @@ impl ExternalManifest {
             ));
             return;
         };
+
+        match field.get("type").and_then(Value::as_str) {
+            Some(kind) if ADMIN_FIELD_TYPES.contains(&kind) => {}
+            Some(kind) => issues.push(Issue::warning(
+                format!("{path}.type"),
+                format!(
+                    "unknown field type {kind:?}; v1 renders {} (§13.4)",
+                    ADMIN_FIELD_TYPES.join(" / ")
+                ),
+            )),
+            None => issues.push(Issue::warning(
+                format!("{path}.type"),
+                "field type is missing; the renderer falls back to text (§13.4)",
+            )),
+        }
 
         if page.placement != Placement::Profile {
             return;
