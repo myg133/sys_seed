@@ -18,6 +18,7 @@
 use std::sync::Arc;
 
 use axum::extract::{Path, Query, State};
+use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
@@ -179,6 +180,7 @@ async fn get_effective(
     State(state): State<AppConfigState>,
     Path(app_id): Path<String>,
     Query(query): Query<EffectiveQuery>,
+    headers: HeaderMap,
     caller: Option<Extension<Caller>>,
     principal: Option<Extension<AppPrincipal>>,
 ) -> Response {
@@ -214,14 +216,17 @@ async fn get_effective(
 
     let target = ConfigTarget::new(app_id, tenant);
     let config = state.service.effective(&target);
+    let etag = format!("W/\"{}\"", config.revision);
+    if not_modified(&headers, &etag) {
+        return (StatusCode::NOT_MODIFIED, [("etag", etag)]).into_response();
+    }
+    let ttl = config.ttl.as_secs();
     (
         StatusCode::OK,
         [
-            (
-                "cache-control",
-                format!("private, max-age={}", config.ttl.as_secs()),
-            ),
-            ("x-base-config-ttl", config.ttl.as_secs().to_string()),
+            ("etag", etag),
+            ("cache-control", format!("private, max-age={ttl}")),
+            ("x-base-config-ttl", ttl.to_string()),
         ],
         Json(config_json(config)),
     )
@@ -232,6 +237,7 @@ async fn get_user_effective(
     State(state): State<AppConfigState>,
     Path((app_id, user_id)): Path<(String, String)>,
     Query(query): Query<EffectiveQuery>,
+    headers: HeaderMap,
     caller: Option<Extension<Caller>>,
     principal: Option<Extension<AppPrincipal>>,
 ) -> Response {
@@ -261,14 +267,17 @@ async fn get_user_effective(
 
     let target = ConfigTarget::new(app_id, tenant).with_user(user_id);
     let config = state.service.effective(&target);
+    let etag = format!("W/\"{}\"", config.revision);
+    if not_modified(&headers, &etag) {
+        return (StatusCode::NOT_MODIFIED, [("etag", etag)]).into_response();
+    }
+    let ttl = config.ttl.as_secs();
     (
         StatusCode::OK,
         [
-            (
-                "cache-control",
-                format!("private, max-age={}", config.ttl.as_secs()),
-            ),
-            ("x-base-config-ttl", config.ttl.as_secs().to_string()),
+            ("etag", etag),
+            ("cache-control", format!("private, max-age={ttl}")),
+            ("x-base-config-ttl", ttl.to_string()),
         ],
         Json(config_json(config)),
     )
@@ -449,6 +458,20 @@ fn config_json(config: crate::app_config::EffectiveConfig) -> Value {
         })
         .collect();
     json!({ "revision": config.revision, "items": items })
+}
+
+/// `If-None-Match` 命中（支持 `*` 与逗号列表）。
+fn not_modified(headers: &HeaderMap, etag: &str) -> bool {
+    let Some(raw) = headers
+        .get("if-none-match")
+        .and_then(|value| value.to_str().ok())
+    else {
+        return false;
+    };
+    raw.split(',').any(|candidate| {
+        let candidate = candidate.trim();
+        candidate == etag || candidate == "*"
+    })
 }
 
 fn unauthorized() -> Response {
@@ -864,5 +887,71 @@ mod tests {
         )
         .await;
         assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+    }
+
+    fn admin_caller() -> Caller {
+        Caller::new("t1", Some("u1".into()), vec![])
+    }
+
+    async fn fetch(app: Router, if_none_match: Option<&str>) -> (StatusCode, Option<String>) {
+        let mut builder = Request::builder().uri("/api/config/apps/demo");
+        if let Some(etag) = if_none_match {
+            builder = builder.header("if-none-match", etag);
+        }
+        let response = app
+            .oneshot(
+                builder
+                    .extension(admin_caller())
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let status = response.status();
+        let etag = response
+            .headers()
+            .get("etag")
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_string);
+        (status, etag)
+    }
+
+    #[tokio::test]
+    async fn read_returns_etag_and_honors_if_none_match() {
+        let app = router(AppConfigState::new(service()));
+
+        let (status, etag) = fetch(app.clone(), None).await;
+        assert_eq!(status, StatusCode::OK);
+        let etag = etag.expect("200 必须带 ETag");
+
+        let (status, echoed) = fetch(app.clone(), Some(&etag)).await;
+        assert_eq!(status, StatusCode::NOT_MODIFIED);
+        assert_eq!(echoed.as_deref(), Some(etag.as_str()));
+
+        // 写入后 revision 变了，旧 ETag 不能再命中。
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("PUT")
+                    .uri("/api/config/apps/demo")
+                    .header("content-type", "application/json")
+                    .extension(Caller::new("t1", Some("admin".into()), vec![]))
+                    .body(Body::from(
+                        json!({
+                            "scope": "tenant",
+                            "entries": [{ "key": "app.demo.mode", "value": "assist" }]
+                        })
+                        .to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+
+        let (status, new_etag) = fetch(app, Some(&etag)).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_ne!(new_etag.as_deref(), Some(etag.as_str()));
     }
 }
