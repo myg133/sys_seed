@@ -388,7 +388,7 @@ const HOT_MANIFEST: &str = r#"{
   "id": "hot",
   "name": "Hot",
   "version": "1.0.0",
-  "capabilities": ["manifest", "config"],
+  "capabilities": ["manifest", "config", "admin-ui"],
   "permissions": [],
   "menus": [],
   "config": {
@@ -397,7 +397,31 @@ const HOT_MANIFEST: &str = r#"{
       "scopes": ["tenant"],
       "labelKey": "hot.flag",
       "default": true
+    },
+    "app.hot.label": {
+      "type": "string",
+      "scopes": ["tenant"],
+      "labelKey": "hot.label",
+      "default": "hot"
     }
+  },
+  "admin": {
+    "version": "1.1",
+    "pages": [
+      {
+        "id": "settings",
+        "placement": "app",
+        "title": "Settings",
+        "sections": [
+          {
+            "component": "form",
+            "title": "General",
+            "source": {"type": "config", "scope": "tenant"},
+            "fields": [{"key": "app.hot.label", "label": "Label", "type": "text"}]
+          }
+        ]
+      }
+    ]
   },
   "runtime": {
     "kind": "remote",
@@ -516,4 +540,59 @@ async fn rate_limiter_blocks_service_calls_with_429() {
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+}
+
+#[tokio::test]
+async fn admin_spec_is_readable_with_user_token() {
+    let (router, tokens) = hot_app(None);
+    let service_token = tokens.issue("hot", None).await.unwrap().token;
+
+    let bundle = json!({
+        "appId": "hot",
+        "version": "1.0.0",
+        "contract": "1.0",
+        "contentHash": "h-hot",
+        "manifest": serde_json::from_str::<Value>(HOT_MANIFEST).unwrap()
+    });
+    router
+        .clone()
+        .oneshot(service_request(
+            "PUT",
+            "/api/apps/hot/manifest",
+            &service_token,
+            Some(bundle),
+        ))
+        .await
+        .unwrap();
+    router
+        .clone()
+        .oneshot(service_request(
+            "POST",
+            "/api/apps/hot/manifest/activate",
+            &service_token,
+            Some(json!({"version": "1.0.0"})),
+        ))
+        .await
+        .unwrap();
+
+    // 前端就是这么读的：用户令牌 + <appId>:config:read。
+    let body = json_body(
+        router
+            .oneshot(get("/api/apps/hot/admin", Some("good")))
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(body["pages"][0]["placement"], json!("app"));
+    assert_eq!(body["pages"][0]["id"], json!("settings"));
+}
+
+#[tokio::test]
+async fn admin_spec_requires_user_token() {
+    let (router, _tokens) = hot_app(None);
+    let response = router
+        .oneshot(get("/api/apps/hot/admin", None))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
 }

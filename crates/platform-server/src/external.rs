@@ -140,6 +140,9 @@ fn mount_user_routes(app: Router, deps: &ExternalDeps) -> Router {
         checker: deps.checker.clone(),
     });
 
+    // `admin` 描述是前端渲染管理页用的（用户令牌），与 manifest 的推/拉分开挂。
+    let admin_state =
+        ManifestHttpState::new(deps.manifests.clone()).with_authorizer(config_authorizer.clone());
     let config = AppConfigState::new(deps.config.clone())
         .with_bus(deps.events.clone())
         .with_audit_sink(deps.audit_sink.clone())
@@ -150,6 +153,7 @@ fn mount_user_routes(app: Router, deps: &ExternalDeps) -> Router {
     // 否则会把用户令牌中间件罩到已有的全部平台路由上。
     let user_routes = Router::new()
         .merge(platform_external::http::router(config))
+        .merge(platform_external::manifest_http::admin_router(admin_state))
         .merge(platform_external::token_http::router(tokens))
         .layer(axum::middleware::from_fn_with_state(
             CallerState {

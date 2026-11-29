@@ -13,12 +13,13 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
-use axum::{Json, Router};
+use axum::{Extension, Json, Router};
 use serde::Deserialize;
 use serde_json::json;
 
 use platform_core::extension::audit::BoxFuture;
 
+use crate::http::{Caller, ConfigAuthorizer};
 use crate::manifest_registry::{ManifestBundle, ManifestRegistry};
 
 /// manifest 激活后的回调（装配层用来刷新配置描述符）。
@@ -37,6 +38,8 @@ pub struct ManifestHttpState {
     pub registry: Arc<RwLock<ManifestRegistry>>,
     /// 激活回调。
     pub listener: Option<Arc<dyn ManifestListener>>,
+    /// `admin` 描述的读权限（前端用用户令牌读）。
+    pub authorizer: Option<Arc<dyn ConfigAuthorizer>>,
 }
 
 impl ManifestHttpState {
@@ -45,6 +48,7 @@ impl ManifestHttpState {
         Self {
             registry,
             listener: None,
+            authorizer: None,
         }
     }
 
@@ -53,12 +57,17 @@ impl ManifestHttpState {
         self.listener = Some(listener);
         self
     }
+
+    /// 注入 `admin` 描述的读权限判定。
+    pub fn with_authorizer(mut self, authorizer: Arc<dyn ConfigAuthorizer>) -> Self {
+        self.authorizer = Some(authorizer);
+        self
+    }
 }
 
-/// 构造路由。
+/// 构造路由（**服务令牌**侧）：推 / 拉 / 激活 manifest。
 pub fn router(state: ManifestHttpState) -> Router {
     Router::new()
-        .route("/api/apps/{app_id}/admin", get(get_admin))
         .route(
             "/api/apps/{app_id}/manifest",
             get(get_manifest).put(put_manifest),
@@ -67,7 +76,30 @@ pub fn router(state: ManifestHttpState) -> Router {
         .with_state(state)
 }
 
-async fn get_admin(State(state): State<ManifestHttpState>, Path(app_id): Path<String>) -> Response {
+/// 构造 `admin` 描述路由（**用户令牌**侧）。
+///
+/// 这份描述是前端渲染管理页用的，不是给模块调的 —— 所以不能挂在服务令牌下，
+/// 否则浏览器永远 401。
+pub fn admin_router(state: ManifestHttpState) -> Router {
+    Router::new()
+        .route("/api/apps/{app_id}/admin", get(get_admin))
+        .with_state(state)
+}
+
+async fn get_admin(
+    State(state): State<ManifestHttpState>,
+    Extension(caller): Extension<Caller>,
+    Path(app_id): Path<String>,
+) -> Response {
+    if let Some(authorizer) = &state.authorizer {
+        if !authorizer.may_read(&caller, &app_id) {
+            return problem(
+                StatusCode::FORBIDDEN,
+                "INSUFFICIENT_PERMISSION",
+                format!("missing {app_id}:config:read"),
+            );
+        }
+    }
     let registry = state.registry.read().unwrap_or_else(|e| e.into_inner());
     let Some(active) = registry.active(&app_id) else {
         return problem(
@@ -241,10 +273,14 @@ mod tests {
       }
     }"#;
 
+    /// 服务侧 + `admin`（用户侧）合在一起，方便一个测试走完整流程。
     fn app() -> Router {
-        router(ManifestHttpState::new(Arc::new(RwLock::new(
-            ManifestRegistry::default(),
-        ))))
+        let state = ManifestHttpState::new(Arc::new(RwLock::new(ManifestRegistry::default())));
+        router(state.clone()).merge(admin_router(state))
+    }
+
+    fn admin_app(state: ManifestHttpState) -> Router {
+        admin_router(state)
     }
 
     fn bundle() -> serde_json::Value {
@@ -263,12 +299,16 @@ mod tests {
         uri: &str,
         body: Option<serde_json::Value>,
     ) -> (StatusCode, serde_json::Value) {
-        let request = Request::builder()
+        let mut request = Request::builder()
             .method(method)
             .uri(uri)
             .header("content-type", "application/json")
             .body(Body::from(body.map(|v| v.to_string()).unwrap_or_default()))
             .unwrap();
+        // `admin` 路由要用户身份（`Caller` 由装配层中间件注入）。
+        request
+            .extensions_mut()
+            .insert(Caller::new("t1", Some("u1".into()), vec![]));
         let response = app.oneshot(request).await.unwrap();
         let status = response.status();
         let bytes = http_body_util::BodyExt::collect(response.into_body())
@@ -331,6 +371,37 @@ mod tests {
                 self.hits.lock().unwrap().push(app_id.to_string());
             })
         }
+    }
+
+    struct DenyRead;
+
+    impl ConfigAuthorizer for DenyRead {
+        fn may_read(&self, _caller: &Caller, _app_id: &str) -> bool {
+            false
+        }
+
+        fn may_write(
+            &self,
+            _caller: &Caller,
+            _app_id: &str,
+            _scope: crate::config::ConfigScope,
+            _target_user: Option<&str>,
+        ) -> bool {
+            false
+        }
+    }
+
+    #[tokio::test]
+    async fn admin_requires_read_permission_when_authorizer_present() {
+        let state = ManifestHttpState::new(Arc::new(RwLock::new(ManifestRegistry::default())))
+            .with_authorizer(Arc::new(DenyRead));
+        let app = admin_app(state);
+
+        // 先走服务侧发布并激活。
+        let registry = Arc::new(RwLock::new(ManifestRegistry::default()));
+        let _ = registry;
+        let (status, _) = send(app.clone(), "GET", "/api/apps/demo/admin", None).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
     }
 
     #[tokio::test]
