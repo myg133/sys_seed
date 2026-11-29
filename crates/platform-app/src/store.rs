@@ -30,7 +30,7 @@ use platform_db::{BindValue, DbResult, TenantDb, TenantQuery};
 use platform_oauth::model::CLIENT_TABLE;
 
 use crate::model::{
-    ACCESS_TABLE, APP_TABLE, AppAccessRow, AppRow, AccessCountRow, app_columns, status,
+    ACCESS_TABLE, APP_TABLE, AccessCountRow, AppAccessRow, AppRow, app_columns, status,
 };
 
 /// 访问平台级表时用的伪租户（与 `platform-config` / `platform-db::fx` 同一约定）。

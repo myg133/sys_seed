@@ -50,6 +50,7 @@ pub mod config;
 pub mod error;
 pub mod events;
 pub mod http;
+pub mod manifest_draft;
 pub mod model;
 pub mod service;
 pub mod store;

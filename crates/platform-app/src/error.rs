@@ -277,9 +277,7 @@ mod tests {
     fn all_variants() -> Vec<AppError> {
         vec![
             AppError::NotFound,
-            AppError::Duplicated {
-                field: "clientId",
-            },
+            AppError::Duplicated { field: "clientId" },
             AppError::ClientInvalid {
                 reason: "the oauth client does not exist",
             },
@@ -386,10 +384,7 @@ mod tests {
             .status(),
             StatusCode::BAD_REQUEST
         );
-        assert_eq!(
-            AppError::LaunchUrlInvalid.status(),
-            StatusCode::BAD_REQUEST
-        );
+        assert_eq!(AppError::LaunchUrlInvalid.status(), StatusCode::BAD_REQUEST);
         assert_eq!(AppError::IconUrlInvalid.status(), StatusCode::BAD_REQUEST);
         assert_eq!(
             AppError::InvalidRequest {

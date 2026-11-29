@@ -21,6 +21,7 @@ use platform_core::extension::audit::BoxFuture;
 
 use crate::http::{Caller, ConfigAuthorizer};
 use crate::manifest_registry::{ManifestBundle, ManifestRegistry};
+use crate::manifest_store::PgManifestStore;
 
 /// manifest 激活后的回调（装配层用来刷新配置描述符）。
 ///
@@ -40,6 +41,10 @@ pub struct ManifestHttpState {
     pub listener: Option<Arc<dyn ManifestListener>>,
     /// `admin` 描述的读权限（前端用用户令牌读）。
     pub authorizer: Option<Arc<dyn ConfigAuthorizer>>,
+    /// 持久化层。注入后 `activate` 会回查数据库 ——
+    /// 否则「库里已发布、但本进程没装载」的版本永远激活不了
+    /// （工作台注册应用时生成的 manifest 草稿就是这种情况）。
+    pub store: Option<Arc<PgManifestStore>>,
 }
 
 impl ManifestHttpState {
@@ -49,6 +54,7 @@ impl ManifestHttpState {
             registry,
             listener: None,
             authorizer: None,
+            store: None,
         }
     }
 
@@ -62,6 +68,41 @@ impl ManifestHttpState {
     pub fn with_authorizer(mut self, authorizer: Arc<dyn ConfigAuthorizer>) -> Self {
         self.authorizer = Some(authorizer);
         self
+    }
+
+    /// 注入持久化层（`activate` 找不到内存版本时回查数据库）。
+    pub fn with_store(mut self, store: Arc<PgManifestStore>) -> Self {
+        self.store = Some(store);
+        self
+    }
+
+    /// 把数据库里该应用的全部版本补进内存注册表（已存在的跳过）。
+    async fn hydrate(&self, app_id: &str) {
+        let Some(store) = &self.store else {
+            return;
+        };
+        let rows = match store.list(app_id).await {
+            Ok(rows) => rows,
+            Err(error) => {
+                tracing::warn!(app = %app_id, %error, "从数据库补读 manifest 失败");
+                return;
+            }
+        };
+        let mut registry = self.registry.write().unwrap_or_else(|e| e.into_inner());
+        for row in rows {
+            let known = registry
+                .versions(app_id)
+                .iter()
+                .any(|version| version.bundle.version == row.bundle.version);
+            if known {
+                continue;
+            }
+            let bundle = row.bundle;
+            let version = bundle.version.clone();
+            if let Err(error) = registry.publish(bundle) {
+                tracing::warn!(app = %app_id, %version, %error, "数据库里的 manifest 无法装载");
+            }
+        }
     }
 }
 
@@ -183,6 +224,20 @@ async fn activate(
     Path(app_id): Path<String>,
     Json(body): Json<ActivateBody>,
 ) -> Response {
+    // 内存里没有的版本，先从数据库补 —— 工作台注册应用时生成的草稿就走这条路。
+    {
+        let known = {
+            let registry = state.registry.read().unwrap_or_else(|e| e.into_inner());
+            registry
+                .versions(&app_id)
+                .iter()
+                .any(|version| version.bundle.version == body.version)
+        };
+        if !known {
+            state.hydrate(&app_id).await;
+        }
+    }
+
     // 锁在块内释放：listener 可能要回读注册表（`active_config`），
     // 持着写锁去调用就是自死锁。
     let outcome = {

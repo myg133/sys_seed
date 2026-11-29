@@ -59,7 +59,10 @@ mod tests {
     fn every_wrapper_binds_its_permission_literal() {
         assert_eq!(require_registry_read().permission(), "app:registry:read");
         assert_eq!(require_registry_write().permission(), "app:registry:write");
-        assert_eq!(require_registry_delete().permission(), "app:registry:delete");
+        assert_eq!(
+            require_registry_delete().permission(),
+            "app:registry:delete"
+        );
     }
 
     /// 3 个封装**互不相同**（复制粘贴漏改会让两个端点共用一个权限点）。

@@ -55,7 +55,8 @@ pub fn repo_root() -> PathBuf {
 }
 
 fn read_file(path: &Path) -> String {
-    std::fs::read_to_string(path).unwrap_or_else(|err| panic!("读取 {} 失败：{err}", path.display()))
+    std::fs::read_to_string(path)
+        .unwrap_or_else(|err| panic!("读取 {} 失败：{err}", path.display()))
 }
 
 /// 测试库地址：只允许 `base_test`。
@@ -415,6 +416,7 @@ pub async fn setup_with_manifests(manifests: Vec<Manifest>) -> Fixture {
     ));
     let state = Arc::new(platform_app::http::AppState {
         service,
+        manifest_drafts: None,
         checker: Arc::new(UserPermissionChecker {
             table: permissions.clone(),
         }),

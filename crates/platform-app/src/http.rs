@@ -62,6 +62,8 @@ pub struct AppState {
     pub service: Arc<AppService>,
     /// 权限判定器（鉴权层从请求扩展里取）。
     pub checker: Arc<dyn PermissionChecker>,
+    /// manifest 草稿生成接缝；未注入时注册应用不生成草稿。
+    pub manifest_drafts: Option<Arc<dyn crate::manifest_draft::ManifestDraftSink>>,
     /// 权限判定的**异步刷新**接缝。
     ///
     /// ⚠️ **不能省**：`PermissionChecker::has` 是**纯缓存查询**，
@@ -145,7 +147,10 @@ where
 pub fn router<S2>(state: Arc<AppState>) -> Router<S2> {
     // 注册表 CRUD（用户会话 + **逐端点**的权限点）。
     let registry = Router::new()
-        .route("/", get(list_apps).route_layer(authz::require_registry_read()))
+        .route(
+            "/",
+            get(list_apps).route_layer(authz::require_registry_read()),
+        )
         .route(
             "/",
             post(create_app).route_layer(authz::require_registry_write()),
@@ -245,7 +250,10 @@ async fn authenticate(
 
 impl AppState {
     /// 验登录令牌 → 已认证用户（转发给服务层，避免 HTTP 层直接依赖 IAM）。
-    fn service_authenticate(&self, token: &str) -> Result<crate::tokens::VerifiedToken, ServiceError> {
+    fn service_authenticate(
+        &self,
+        token: &str,
+    ) -> Result<crate::tokens::VerifiedToken, ServiceError> {
         self.service.authenticate(token)
     }
 }
@@ -291,8 +299,54 @@ async fn create_app(
     Ctx { ctx, instance }: Ctx,
     ApiJson(body): ApiJson<CreateAppBody>,
 ) -> Response {
+    // 接入标识先校验：非法就不建应用（避免建完再回滚）。
+    let module_id = body.module_id.as_deref().map(str::trim).map(str::to_string);
+    if let Some(module_id) = &module_id {
+        if !crate::manifest_draft::is_valid_module_id(module_id) {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({
+                    "type": "https://errors.base.example/app_invalid_request",
+                    "title": "APP_INVALID_REQUEST",
+                    "status": StatusCode::BAD_REQUEST.as_u16(),
+                    "detail": "moduleId must match ^[a-z][a-z0-9-]*$",
+                    "instance": instance.as_str(),
+                    "code": "APP_INVALID_REQUEST",
+                    "trace_id": "",
+                })),
+            )
+                .into_response();
+        }
+    }
+
     match state.service.create_app(&ctx, &body).await {
-        Ok(created) => (StatusCode::CREATED, Json(created)).into_response(),
+        Ok(created) => {
+            // 草稿失败不影响应用创建：应用是主操作，草稿是便利。
+            let mut draft = None;
+            if let Some(module_id) = module_id.as_deref() {
+                if let Some(sink) = &state.manifest_drafts {
+                    match sink.ensure_draft(module_id, &created.display_name).await {
+                        Ok(outcome) => {
+                            draft = Some(if outcome.created { "created" } else { "exists" })
+                        }
+                        Err(error) => {
+                            tracing::warn!(module = module_id, %error, "manifest 草稿创建失败");
+                            draft = Some("failed");
+                        }
+                    }
+                }
+            }
+
+            let mut response = (StatusCode::CREATED, Json(created)).into_response();
+            if let Some(label) = draft {
+                if let Ok(value) = label.parse() {
+                    response
+                        .headers_mut()
+                        .insert("x-base-manifest-draft", value);
+                }
+            }
+            response
+        }
         Err(error) => service_problem_response(&error, &ctx, instance.as_str()),
     }
 }
@@ -399,7 +453,11 @@ async fn record_access(
 // ---------------------------------------------------------------------------
 
 /// 服务错误 → Problem Details 响应。
-fn service_problem_response(error: &ServiceError, ctx: &RequestContext, instance: &str) -> Response {
+fn service_problem_response(
+    error: &ServiceError,
+    ctx: &RequestContext,
+    instance: &str,
+) -> Response {
     problem_response(&error.problem_details(ctx, instance))
 }
 
@@ -441,7 +499,10 @@ mod tests {
     #[test]
     fn a_missing_or_blank_bearer_is_absent() {
         assert_eq!(bearer_token(&headers(&[])), None);
-        assert_eq!(bearer_token(&headers(&[("authorization", "Bearer   ")])), None);
+        assert_eq!(
+            bearer_token(&headers(&[("authorization", "Bearer   ")])),
+            None
+        );
         assert_eq!(
             bearer_token(&headers(&[("authorization", "Basic dXNlcjpwdw==")])),
             None

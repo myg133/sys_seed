@@ -44,12 +44,14 @@ use platform_external::events::EventBus;
 use platform_external::events_http::EventsHttpState;
 use platform_external::http::{AppConfigState, Caller, ConfigAuthorizer};
 use platform_external::manifest_http::{ManifestHttpState, ManifestListener};
-use platform_external::manifest_registry::ManifestRegistry;
 use platform_external::rbac_http::RbacHttpState;
 use platform_external::service_limit::{ServiceRateLimiter, operation_of};
 use platform_external::token_http::{AppAdminAuthorizer, TokenHttpState};
-use platform_external::{AppConfigService, PgAppTokenStore, PgManifestStore};
-use platform_external::{PermissionRegistrar, app_config_permissions};
+use platform_external::{AppConfigService, PgAppTokenStore};
+use platform_external::{
+    ExternalManifest, ManifestBundle, ManifestRegistry, ManifestStatus, PermissionRegistrar,
+    PgManifestStore, app_config_permissions, manifest_hash,
+};
 use serde_json::json;
 
 /// 装配输入。
@@ -660,5 +662,87 @@ mod tests {
         };
         assert!(admin.may_manage(&user("u1"), "demo"));
         assert!(!admin.may_manage(&user("u1"), "other"));
+    }
+}
+
+/// 工作台注册应用时生成 manifest 草稿（`platform-app` 的接缝实现）。
+///
+/// 草稿是最小合法 manifest：`manifest` + `config` 两个必选能力，没有 `runtime`。
+/// 补完 `runtime` / `config` 再激活 —— 激活时 `manifest_http` 会从数据库回查。
+pub struct ExternalManifestDrafts {
+    store: Arc<PgManifestStore>,
+}
+
+impl ExternalManifestDrafts {
+    /// 构造。
+    pub fn new(store: PgManifestStore) -> Self {
+        Self {
+            store: Arc::new(store),
+        }
+    }
+
+    fn draft_manifest(module_id: &str, display_name: &str) -> ExternalManifest {
+        ExternalManifest {
+            id: module_id.to_string(),
+            name: display_name.to_string(),
+            version: "0.1.0".to_string(),
+            enabled: true,
+            capabilities: vec!["manifest".to_string(), "config".to_string()],
+            permissions: Vec::new(),
+            menus: Vec::new(),
+            dependencies: Vec::new(),
+            config: BTreeMap::new(),
+            runtime: None,
+            admin: None,
+            error_codes: Vec::new(),
+            tenant_scoped: None,
+        }
+    }
+}
+
+impl platform_app::manifest_draft::ManifestDraftSink for ExternalManifestDrafts {
+    fn ensure_draft<'a>(
+        &'a self,
+        module_id: &'a str,
+        display_name: &'a str,
+    ) -> BoxFuture<'a, Result<platform_app::manifest_draft::DraftOutcome, String>> {
+        Box::pin(async move {
+            let existing = self
+                .store
+                .list(module_id)
+                .await
+                .map_err(|error| format!("读取已有 manifest 失败：{}", error.message))?;
+            if let Some(row) = existing.first() {
+                return Ok(platform_app::manifest_draft::DraftOutcome {
+                    module_id: module_id.to_string(),
+                    version: row.bundle.version.clone(),
+                    created: false,
+                });
+            }
+
+            let manifest = Self::draft_manifest(module_id, display_name);
+            let issues = manifest.validate();
+            let content_hash =
+                manifest_hash(&manifest).map_err(|error| format!("草稿哈希计算失败：{error}"))?;
+            let bundle = ManifestBundle {
+                app_id: module_id.to_string(),
+                version: manifest.version.clone(),
+                contract: "1.0".to_string(),
+                content_hash,
+                manifest,
+                published_at: None,
+                signature: None,
+            };
+            self.store
+                .upsert(&bundle, ManifestStatus::Draft, &issues)
+                .await
+                .map_err(|error| format!("草稿写入失败：{}", error.message))?;
+
+            Ok(platform_app::manifest_draft::DraftOutcome {
+                module_id: module_id.to_string(),
+                version: bundle.version,
+                created: true,
+            })
+        })
     }
 }

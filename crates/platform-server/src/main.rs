@@ -1709,6 +1709,9 @@ async fn build_app_state(
     // 扫 `modules/` + `crates/` 两处（与 `platform-rbac` / `platform-db` collect_scopes 同口径）。
     let manifests = load_module_manifests(&config.manifest_root)?;
 
+    // 注册应用时生成 manifest 草稿：共用同一个租户作用域入口（克隆 Arc 内部句柄）。
+    let draft_store = platform_external::PgManifestStore::new(tenant_db.clone());
+
     let service = Arc::new(platform_app::service::AppService::new(
         Arc::new(platform_app::store::AppStore::new(tenant_db)),
         Arc::new(PlatformAppConfigSource::new(config_service)),
@@ -1724,6 +1727,9 @@ async fn build_app_state(
 
     Ok(Arc::new(platform_app::http::AppState {
         service,
+        manifest_drafts: Some(Arc::new(
+            platform_server::external::ExternalManifestDrafts::new(draft_store),
+        )),
         checker: checker as Arc<dyn PermissionChecker>,
         refresher,
     }))

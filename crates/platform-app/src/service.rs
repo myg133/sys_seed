@@ -30,8 +30,8 @@ use std::sync::Arc;
 
 use platform_core::RequestContext;
 use platform_core::extension::audit::{AuditEvent, AuditSink};
-use platform_core::extension::permission::PermissionChecker;
 use platform_core::extension::manifest::{Manifest, MenuSpec};
+use platform_core::extension::permission::PermissionChecker;
 
 use crate::config::{AppConfigSource, AppSettings};
 use crate::error::{AppError, ServiceError};
@@ -120,10 +120,8 @@ impl AppService {
     ) -> Result<AppView, ServiceError> {
         // ① 必填 / 类型 ------------------------------------------------------
         let client_id = required_value(body.client_id.as_deref(), "the client id is required")?;
-        let display_name = required_value(
-            body.display_name.as_deref(),
-            "the display name is required",
-        )?;
+        let display_name =
+            required_value(body.display_name.as_deref(), "the display name is required")?;
         let category = match body.category.as_deref().map(str::trim) {
             Some(value) if !value.is_empty() => value.to_string(),
             _ => "general".to_string(),
@@ -349,8 +347,14 @@ impl AppService {
             launch_url: None,
             ..before.clone()
         };
-        self.audit_event(ctx, events::code::UPDATED, &after, Some(&before), Some(&after))
-            .await;
+        self.audit_event(
+            ctx,
+            events::code::UPDATED,
+            &after,
+            Some(&before),
+            Some(&after),
+        )
+        .await;
         Ok(())
     }
 
@@ -766,7 +770,11 @@ fn duplicate_or_internal(
     summary: &str,
 ) -> ServiceError {
     if let Some(constraint) = error.foreign_key_constraint() {
-        tracing::warn!(constraint, summary, "the app write hit a foreign key violation");
+        tracing::warn!(
+            constraint,
+            summary,
+            "the app write hit a foreign key violation"
+        );
     }
     // 唯一索引冲突（`platform_app_tenant_client_idx` / `..._display_name_idx`）→ 409。
     if let platform_db::DbError::Database(sql_error) = &error
@@ -818,8 +826,11 @@ mod tests {
 
     #[test]
     fn an_http_url_is_rejected_by_default_and_accepted_when_allowed() {
-        let rejected =
-            validate_optional_url(Some("http://x.example/a"), false, AppError::LaunchUrlInvalid);
+        let rejected = validate_optional_url(
+            Some("http://x.example/a"),
+            false,
+            AppError::LaunchUrlInvalid,
+        );
         assert!(rejected.is_err(), "allowHttp=false 时 http 必须被拒");
         assert_eq!(
             rejected.expect_err("必须报错").code(),
@@ -858,8 +869,9 @@ mod tests {
     /// 图标 URL 报的是 `APP_ICON_URL_INVALID`（**不是** launch 那个码）。
     #[test]
     fn the_icon_url_error_carries_its_own_code() {
-        let error = validate_optional_url(Some("javascript:alert(1)"), false, AppError::IconUrlInvalid)
-            .expect_err("必须报错");
+        let error =
+            validate_optional_url(Some("javascript:alert(1)"), false, AppError::IconUrlInvalid)
+                .expect_err("必须报错");
         assert_eq!(error.code(), AppError::IconUrlInvalid.code());
     }
 
@@ -873,9 +885,7 @@ mod tests {
         assert_eq!(parse_status("active").expect("应当通过"), "active");
         assert_eq!(parse_status("hidden").expect("应当通过"), "hidden");
         assert_eq!(
-            parse_status("archived")
-                .expect_err("必须报错")
-                .code(),
+            parse_status("archived").expect_err("必须报错").code(),
             AppError::InvalidRequest {
                 reason: "the status must be either `active` or `hidden`"
             }
@@ -897,7 +907,10 @@ mod tests {
         assert_eq!(item.kind, kind::INTERNAL);
         assert_eq!(item.target, "/admin/audit");
         assert_eq!(item.label, "审计日志");
-        assert_eq!(item.required_permission.as_deref(), Some("audit:events:read"));
+        assert_eq!(
+            item.required_permission.as_deref(),
+            Some("audit:events:read")
+        );
         assert!(item.app_id.is_none());
     }
 }

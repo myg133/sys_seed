@@ -204,6 +204,12 @@ pub struct CreateAppBody {
     /// 入口 URL。
     #[serde(default)]
     pub launch_url: Option<String>,
+    /// 接入标识（`external-module-integration` 的 `moduleId`）。
+    ///
+    /// 填了就按它生成一份 manifest 草稿；不填就是纯工作台应用。
+    /// 格式：`^[a-z][a-z0-9-]*$`（要进配置键前缀与权限点编码）。
+    #[serde(default)]
+    pub module_id: Option<String>,
     /// 排序（缺省 0）。
     ///
     /// ⚠️ `i32` 而不是 `f64`：传 `"abc"` 或 `1e100` → **反序列化失败** →
@@ -550,8 +556,10 @@ mod tests {
     #[test]
     fn a_wrongly_typed_sort_order_fails_to_deserialize() {
         assert!(
-            serde_json::from_str::<CreateAppBody>(r#"{"clientId":"c","displayName":"d","sortOrder":"abc"}"#)
-                .is_err(),
+            serde_json::from_str::<CreateAppBody>(
+                r#"{"clientId":"c","displayName":"d","sortOrder":"abc"}"#
+            )
+            .is_err(),
             "sortOrder 类型错必须反序列化失败"
         );
     }

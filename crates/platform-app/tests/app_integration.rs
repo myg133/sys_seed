@@ -98,7 +98,10 @@ async fn an_app_can_be_created_and_read_back_verbatim() {
     }
     // createdAt 是 RFC3339 + 微秒 6 位。
     let created_at = created["createdAt"].as_str().expect("必须有 createdAt");
-    assert!(created_at.ends_with('Z'), "createdAt 必须是 UTC：{created_at}");
+    assert!(
+        created_at.ends_with('Z'),
+        "createdAt 必须是 UTC：{created_at}"
+    );
     assert_eq!(
         created_at.len(),
         "2026-11-21T00:00:00.000000Z".len(),
@@ -203,7 +206,10 @@ async fn deleting_an_app_then_reading_it_yields_app_not_found() {
         .call("GET", "/api/apps/app-del", Some(&admin), None)
         .await;
     assert_eq!(status, 404);
-    assert_eq!(body["code"], "APP_NOT_FOUND", "必须是 APP_NOT_FOUND：{body}");
+    assert_eq!(
+        body["code"], "APP_NOT_FOUND",
+        "必须是 APP_NOT_FOUND：{body}"
+    );
 
     // ⚠️ 第二次删除也是 404 + APP_NOT_FOUND（**不是** 500）。
     let (status, body) = fixture
@@ -245,7 +251,10 @@ async fn the_platform_app_table_has_exactly_twelve_columns() {
     .iter()
     .map(|value| value.to_string())
     .collect();
-    assert_eq!(columns, expected, "列集合必须**恰好**是 D265 的 12 列（双向相等）");
+    assert_eq!(
+        columns, expected,
+        "列集合必须**恰好**是 D265 的 12 列（双向相等）"
+    );
 
     // **不含** client 的敏感字段（引用而非复制）。
     for forbidden in [
@@ -283,12 +292,8 @@ async fn the_platform_app_table_has_exactly_twelve_columns() {
 async fn a_duplicate_client_or_display_name_is_rejected_with_conflict() {
     let fixture = setup().await;
     grant_baseline(&fixture);
-    fixture
-        .seed_client("client-A", "active", &[], None)
-        .await;
-    fixture
-        .seed_client("client-B", "active", &[], None)
-        .await;
+    fixture.seed_client("client-A", "active", &[], None).await;
+    fixture.seed_client("client-B", "active", &[], None).await;
     fixture
         .seed_app(
             "app-first",
@@ -331,9 +336,7 @@ async fn a_duplicate_client_or_display_name_is_rejected_with_conflict() {
     assert_eq!(body["params"]["field"], "displayName");
 
     // 对照：唯一 client + 唯一名字 → 201（证明 409 不是「一律拒绝」）。
-    fixture
-        .seed_client("client-C", "active", &[], None)
-        .await;
+    fixture.seed_client("client-C", "active", &[], None).await;
     let (status, body) = fixture
         .call(
             "POST",
@@ -620,7 +623,11 @@ async fn tenant_isolation_hides_other_tenants_rows() {
         .into_iter()
         .map(|row| row.tenant_id)
         .collect();
-    assert_eq!(rows_a, vec![TENANT_A.to_string()], "tenant-a 只看到自己的行");
+    assert_eq!(
+        rows_a,
+        vec![TENANT_A.to_string()],
+        "tenant-a 只看到自己的行"
+    );
 
     let rows_b: Vec<String> = fixture
         .app_db
@@ -635,7 +642,11 @@ async fn tenant_isolation_hides_other_tenants_rows() {
         .into_iter()
         .map(|row| row.tenant_id)
         .collect();
-    assert_eq!(rows_b, vec![TENANT_B.to_string()], "tenant-b 只看到自己的行");
+    assert_eq!(
+        rows_b,
+        vec![TENANT_B.to_string()],
+        "tenant-b 只看到自己的行"
+    );
 }
 
 /// 租户 ID 的一列（RLS 用例专用）。
@@ -644,16 +655,16 @@ struct TenantIdRow {
     tenant_id: String,
 }
 
-platform_db::tenant_row!(TenantIdRow { tenant_id: "tenant_id" });
+platform_db::tenant_row!(TenantIdRow {
+    tenant_id: "tenant_id"
+});
 
 /// AC-S-157 步骤 4（**写侧 fail closed**）：应用角色**不设上下文** → 0 行。
 #[tokio::test]
 #[ignore = "需要真实库（DATABASE_URL_TEST）"]
 async fn the_app_role_sees_nothing_without_a_tenant_context() {
     let fixture = setup().await;
-    fixture
-        .seed_client("client-iso", "active", &[], None)
-        .await;
+    fixture.seed_client("client-iso", "active", &[], None).await;
     fixture
         .seed_app(
             "app-iso",
@@ -671,7 +682,10 @@ async fn the_app_role_sees_nothing_without_a_tenant_context() {
     let visible = platform_db::unscoped_row_count(&fixture.app_db, "platform_app")
         .await
         .expect("自检查询应能执行");
-    assert_eq!(visible, 0, "不设租户上下文时应用角色必须看到 0 行（fail closed）");
+    assert_eq!(
+        visible, 0,
+        "不设租户上下文时应用角色必须看到 0 行（fail closed）"
+    );
 }
 
 /// AC-S-157 步骤 5（**写侧 WITH CHECK**）：跨租户 INSERT 被 RLS 拒（SQLSTATE 42501）。
@@ -843,7 +857,8 @@ async fn deleting_a_client_cascades_to_its_apps() {
     let deleted = fixture
         .app_db
         .execute(
-            &platform_core::RequestContext::new().with_tenant(platform_app::store::PLATFORM_SCOPE_TENANT),
+            &platform_core::RequestContext::new()
+                .with_tenant(platform_app::store::PLATFORM_SCOPE_TENANT),
             &platform_db::TenantQuery::new(
                 "DELETE FROM platform_oauth_client WHERE {tenant} IS NOT NULL AND client_id = ?",
             )
@@ -906,7 +921,10 @@ async fn deleting_a_shared_client_removes_apps_in_every_tenant() {
     let remaining = fixture
         .scalar("SELECT count(*) FROM platform_app WHERE client_id = 'client-shared-probe'")
         .await;
-    assert_eq!(remaining, 0, "client 是平台级、跨租户共享 → 两租户的行都必须被删");
+    assert_eq!(
+        remaining, 0,
+        "client 是平台级、跨租户共享 → 两租户的行都必须被删"
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -969,9 +987,7 @@ async fn the_app_scopes_are_a_live_projection_of_the_client() {
     );
 
     // 列表路径**同样**跟着变（TC-016-029）。
-    let (status, list) = fixture
-        .call("GET", "/api/apps", Some(&admin), None)
-        .await;
+    let (status, list) = fixture.call("GET", "/api/apps", Some(&admin), None).await;
     assert_eq!(status, 200);
     assert_eq!(
         list[0]["scopes"],
@@ -1057,6 +1073,7 @@ async fn a_failing_permission_refresh_fails_the_protected_endpoint_closed() {
     ));
     let state = std::sync::Arc::new(platform_app::http::AppState {
         service,
+        manifest_drafts: None,
         checker: std::sync::Arc::new(UserPermissionChecker {
             table: fixture.permissions.clone(),
         }),
@@ -1098,19 +1115,43 @@ async fn seed_workspace(fixture: &Fixture) {
     // 这样「按 id 兜底排序」的实现会得到 D → C（错），只有**按 displayName** 才是 C → D（对）
     // → 否则次级排序键删掉也测不出来（夹具无区分力，dev-guide §9.15 的「无区分力夹具」）。
     fixture
-        .seed_app("app-a", TENANT_A, "client-A", "差旅报销", "finance", 20, "active", None)
+        .seed_app(
+            "app-a",
+            TENANT_A,
+            "client-A",
+            "差旅报销",
+            "finance",
+            20,
+            "active",
+            None,
+        )
         .await;
     fixture
-        .seed_app("app-b", TENANT_A, "client-B", "费用申请", "finance", 10, "active", None)
+        .seed_app(
+            "app-b",
+            TENANT_A,
+            "client-B",
+            "费用申请",
+            "finance",
+            10,
+            "active",
+            None,
+        )
         .await;
     fixture
-        .seed_app("app-z", TENANT_A, "client-C", "C 应用", "general", 0, "active", None)
+        .seed_app(
+            "app-z", TENANT_A, "client-C", "C 应用", "general", 0, "active", None,
+        )
         .await;
     fixture
-        .seed_app("app-a2", TENANT_A, "client-D", "D 应用", "general", 0, "active", None)
+        .seed_app(
+            "app-a2", TENANT_A, "client-D", "D 应用", "general", 0, "active", None,
+        )
         .await;
     fixture
-        .seed_app("app-e", TENANT_A, "client-E", "E 应用", "general", 0, "hidden", None)
+        .seed_app(
+            "app-e", TENANT_A, "client-E", "E 应用", "general", 0, "hidden", None,
+        )
         .await;
 }
 
@@ -1139,7 +1180,11 @@ async fn the_workspace_groups_and_orders_apps_deterministically() {
         .iter()
         .map(|app| app["displayName"].as_str().unwrap_or_default())
         .collect();
-    assert_eq!(finance, vec!["费用申请", "差旅报销"], "sortOrder 10 < 20 → B 在 A 前");
+    assert_eq!(
+        finance,
+        vec!["费用申请", "差旅报销"],
+        "sortOrder 10 < 20 → B 在 A 前"
+    );
 
     let general: Vec<&str> = groups[1]["apps"]
         .as_array()
@@ -1159,7 +1204,10 @@ async fn the_workspace_groups_and_orders_apps_deterministically() {
         .flat_map(|group| group["apps"].as_array().expect("数组").iter())
         .map(|app| app["appId"].as_str().unwrap_or_default())
         .collect();
-    assert!(!all_ids.contains(&"app-e"), "hidden 应用必须被过滤：{all_ids:?}");
+    assert!(
+        !all_ids.contains(&"app-e"),
+        "hidden 应用必须被过滤：{all_ids:?}"
+    );
     assert_eq!(all_ids.len(), 4, "总数必须 4（5 个里 1 个 hidden）");
 
     // 步骤 2：连打 3 次，**逐字节相同**。
@@ -1184,12 +1232,11 @@ async fn the_workspace_respects_the_max_apps_configuration_immediately() {
     seed_workspace(&fixture).await;
 
     // 步骤 4：默认值 60。
-    let configured: serde_json::Value = sqlx::query_scalar(
-        "SELECT value FROM platform_config WHERE key = 'app.workspace.maxApps'",
-    )
-    .fetch_one(&fixture.admin_pool)
-    .await
-    .expect("配置行应当存在");
+    let configured: serde_json::Value =
+        sqlx::query_scalar("SELECT value FROM platform_config WHERE key = 'app.workspace.maxApps'")
+            .fetch_one(&fixture.admin_pool)
+            .await
+            .expect("配置行应当存在");
     assert_eq!(configured, json!(60), "app.workspace.maxApps 默认必须是 60");
 
     let token = token_for(TENANT_A, READ_USER);
@@ -1227,7 +1274,11 @@ async fn the_workspace_respects_the_max_apps_configuration_immediately() {
         .flat_map(|group| group["apps"].as_array().expect("数组").iter())
         .map(|app| app["appId"].as_str().unwrap_or_default())
         .collect();
-    assert_eq!(limited_ids.len(), 2, "**恰好** 2 条（不是「不超过 2」）：{limited}");
+    assert_eq!(
+        limited_ids.len(),
+        2,
+        "**恰好** 2 条（不是「不超过 2」）：{limited}"
+    );
     // 全局 `(category, sortOrder, displayName)` 序的前 2 条 = finance 组的 B、A。
     assert_eq!(
         limited_ids,
@@ -1263,7 +1314,12 @@ async fn recents_and_frequents_track_access_order_and_count() {
     // ⚠️ 顺序钉死：最后一条必须是 A，否则 `recent[0]` 不是 A。
     for app in ["app-a", "app-b", "app-c", "app-a"] {
         let (status, body) = fixture
-            .call("POST", &format!("/api/apps/{app}/access"), Some(&token), None)
+            .call(
+                "POST",
+                &format!("/api/apps/{app}/access"),
+                Some(&token),
+                None,
+            )
             .await;
         assert_eq!(status, 200, "记访问必须 200：{body}");
     }
@@ -1290,12 +1346,7 @@ async fn recents_and_frequents_track_access_order_and_count() {
 
     // 步骤 4：再打一次 A → 响应 accessCount == 3。
     let (status, body) = fixture
-        .call(
-            "POST",
-            "/api/apps/app-a/access",
-            Some(&token),
-            None,
-        )
+        .call("POST", "/api/apps/app-a/access", Some(&token), None)
         .await;
     assert_eq!(status, 200);
     assert_eq!(body["status"], "recorded");
@@ -1341,7 +1392,12 @@ async fn a_hidden_app_disappears_from_recents_and_frequents() {
     let token = token_for(TENANT_A, READ_USER);
     for app in ["app-a", "app-b"] {
         fixture
-            .call("POST", &format!("/api/apps/{app}/access"), Some(&token), None)
+            .call(
+                "POST",
+                &format!("/api/apps/{app}/access"),
+                Some(&token),
+                None,
+            )
             .await;
     }
 
@@ -1360,7 +1416,10 @@ async fn a_hidden_app_disappears_from_recents_and_frequents() {
         .iter()
         .map(|app| app["appId"].as_str().unwrap_or_default())
         .collect();
-    assert!(!ids.contains(&"app-b"), "hidden 的 B 不得出现在 recent：{ids:?}");
+    assert!(
+        !ids.contains(&"app-b"),
+        "hidden 的 B 不得出现在 recent：{ids:?}"
+    );
     assert!(ids.contains(&"app-a"), "A 必须仍在：{ids:?}");
 }
 
@@ -1410,7 +1469,11 @@ async fn orphan_access_rows_are_not_returned() {
             !ids.contains(&"app-real") || ids.len() == 1,
             "孤儿行不得出现（长度不受影响）：{endpoint} → {ids:?}"
         );
-        assert_eq!(ids.len(), 1, "只应返回**在册**的那个应用：{endpoint} → {ids:?}");
+        assert_eq!(
+            ids.len(),
+            1,
+            "只应返回**在册**的那个应用：{endpoint} → {ids:?}"
+        );
         assert_eq!(ids[0], "app-real");
     }
 }
@@ -1483,12 +1546,25 @@ async fn navigation_merges_modules_and_apps_and_filters_by_permission() {
     module_keys.sort_unstable();
     assert_eq!(
         module_keys,
-        vec!["icon", "kind", "label", "requiredPermission", "source", "target"],
+        vec![
+            "icon",
+            "kind",
+            "label",
+            "requiredPermission",
+            "source",
+            "target"
+        ],
         "module 项必须恰好 6 个键（没有 appId / labelKey / category / sortOrder）"
     );
-    assert_eq!(module_item["kind"], "internal", "module 项 kind 必须是 internal");
+    assert_eq!(
+        module_item["kind"], "internal",
+        "module 项 kind 必须是 internal"
+    );
     assert_eq!(module_item["requiredPermission"], "audit:events:read");
-    assert_eq!(module_item["label"], "审计日志", "label 必须是 manifest 的中文文案");
+    assert_eq!(
+        module_item["label"], "审计日志",
+        "label 必须是 manifest 的中文文案"
+    );
 
     let app_item = app_items[0];
     let mut app_keys: Vec<&str> = app_item
@@ -1599,9 +1675,7 @@ async fn a_menu_without_a_permission_is_always_visible() {
 async fn clearing_the_launch_url_removes_the_app_from_navigation() {
     let fixture = setup().await;
     grant_baseline(&fixture);
-    fixture
-        .seed_client("client-A", "active", &[], None)
-        .await;
+    fixture.seed_client("client-A", "active", &[], None).await;
     fixture
         .seed_app(
             "app-nav-clear",
@@ -1693,9 +1767,7 @@ async fn clearing_the_launch_url_removes_the_app_from_navigation() {
 async fn registry_mutations_emit_one_audit_event_each() {
     let fixture = setup().await;
     grant_baseline(&fixture);
-    fixture
-        .seed_client("client-A", "active", &[], None)
-        .await;
+    fixture.seed_client("client-A", "active", &[], None).await;
     let admin = token_for(TENANT_A, ADMIN_USER);
 
     let (status, created) = fixture
@@ -1730,9 +1802,17 @@ async fn registry_mutations_emit_one_audit_event_each() {
         "app.registry.deleted",
     ] {
         let events = fixture.sink.with_action(action);
-        assert_eq!(events.len(), 1, "`{action}` 必须恰好 1 条：{:?}", fixture.sink.events());
+        assert_eq!(
+            events.len(),
+            1,
+            "`{action}` 必须恰好 1 条：{:?}",
+            fixture.sink.events()
+        );
         let event = &events[0];
-        assert_eq!(event.object_type, "platform_app", "object_type 必须恰好是 platform_app");
+        assert_eq!(
+            event.object_type, "platform_app",
+            "object_type 必须恰好是 platform_app"
+        );
         assert_eq!(event.object_id.as_deref(), Some(app_id.as_str()));
         assert_eq!(event.actor_id.as_deref(), Some(ADMIN_USER));
         assert_eq!(event.tenant_id, TENANT_A);
