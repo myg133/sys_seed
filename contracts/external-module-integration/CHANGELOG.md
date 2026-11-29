@@ -1,5 +1,36 @@
 # CHANGELOG — external-module-integration
 
+## v1 接入闭环（2026-11-29）
+
+补上「新应用接入」流程的最后一块：**内置权限点登记**。
+
+### 代码
+
+- `platform-rbac`：新增 `RbacStore::upsert_permission` 与
+  `registry::register_external_permissions`；启动双向对账**跳过 `source = external:*`** 的行
+- `platform-external`：新增 `PermissionRegistrar` 接缝与 `app_config_permissions`
+- `platform-server`：manifest 激活回调与启动装载时登记 `<appId>:config:read|write`
+
+### 为什么必须做
+
+外部应用的 manifest 不在 `manifest_root` 下，权限点没法用迁移预置。不登记的话，
+管理员手上没有 `<appId>:config:write`，**签发服务令牌会一直 403** —— 接入卡在第一步。
+
+登记之后不需要额外授权：RBAC 的内置管理员角色是「权限点注册表全集的动态视图」。
+
+### 登记后的接入流程
+
+```
+激活 manifest → 自动登记 <app>:config:read|write → 管理员可签服务令牌 → 应用接入完成
+```
+
+### 仍存在的约束（接入方必须知道）
+
+- **服务令牌不绑租户**：平台只校验令牌属于该应用，不校验它能读哪个租户。
+  应用读配置时必须自己保证 `tenantId` 来自会话/路由等可信来源，不能取客户端参数。
+- 工作台的「应用注册」（`POST /api/apps`）与外部模块接入**尚未联动**，
+  接入以 manifest 激活为准。
+
 ## v1 对齐修正（2026-11-29）
 
 按 `feature/external-module` 分支的实现做了一次契约 ↔ 代码核对，结果如下。

@@ -39,6 +39,35 @@
 
 服务令牌不要下发到浏览器，也不要写进前端构建产物。
 
+### 2.1 部署时要配什么、租户 ID 从哪来
+
+应用后端一般只需要三个部署项：
+
+```env
+BASE_PLATFORM_URL=https://platform.example   # 平台地址
+BASE_APP_ID=aibridge                         # 应用标识 = manifest 的 id，不能含 "."
+BASE_SERVICE_TOKEN=sat.aibridge.xxxx.yyyy    # 服务令牌
+```
+
+**租户 ID 不一定进环境变量**，取决于部署形态：
+
+| 形态 | 租户来源 | 说明 |
+|---|---|---|
+| 一个实例只服务一个租户（私有化 / 大客户独享） | 环境变量当默认值 | 如 `BASE_DEFAULT_TENANT_ID=qingchuan` |
+| 一个实例服务多个租户 | 应用自己的会话或路由上下文 | **不能用**进程级常量，同一进程要服务不同租户 |
+
+⚠️ **服务令牌不绑租户**：平台只校验「令牌属于这个应用」，不校验「这个应用能不能读这个租户」。
+
+```bash
+# 用 A 的令牌读租户 B 的配置 —— 平台会放行
+GET /api/config/apps/aibridge?tenantId=B&scope=effective
+Authorization: Bearer sat.aibridge.xxx
+```
+
+这是契约的设计（令牌是应用级、不是租户级），但它意味着 **`tenantId` 必须来自可信来源**：
+从登录会话、路由参数或已校验的上下文里取，**绝不能**直接用 query / body / 前端 header 里客户端传来的值，
+否则改个参数就能读到别的租户的配置。
+
 ---
 
 ## 3. 五个步骤（按顺序）
@@ -62,6 +91,10 @@
 **按需接，不要为了"完整"全接。** 声明了却用不好，比不声明更糟。
 
 ### 步骤 2：拿一个服务令牌 ✅ 已实现
+
+> 内置权限点**不需要手工创建**：manifest 激活时平台自动登记
+> `<appId>:config:read` 与 `<appId>:config:write`，内置管理员角色自动拥有。
+> 如果签令牌返回 403，先确认 manifest 已经 `activate`（见步骤 4）。
 
 用**有该应用管理权限的用户令牌**签发（权限点 `<appId>:config:write`）：
 
@@ -474,6 +507,7 @@ Content-Type: application/json
 
 - [ ] `PUT /manifest` 返回 `action = app.manifest.publish`，`issues` 里没有 Error
 - [ ] `POST /manifest/activate` 成功
+- [ ] 激活后管理员能用用户令牌签发服务令牌（权限点已自动登记；403 说明没激活）
 - [ ] `GET /manifest` 返回的 `version` 与激活的一致
 - [ ] 服务令牌 `GET /api/config/apps/{appId}?tenantId=<tid>` 能看到 `source=default` 的项
 - [ ] 服务令牌 `GET .../users/{userId}?tenantId=<tid>` 能读到该用户的合并值
@@ -510,5 +544,7 @@ Content-Type: application/json
 - 平台 → 应用的 HMAC 上下文签名（`X-Base-Signature` 等头）—— 目前没有反代链路
 - 服务令牌的自动轮换与到期提醒 —— 手动签发 / 吊销
 - `proxy.http`、`identity` 等能力只有声明与校验，没有运行时
+- 平台工作台的「应用注册」（`POST /api/apps`）与外部模块接入**尚未联动**：
+  注册一个应用不等于接入它，接入以 manifest 激活为准
 
 需要这些的时候先找平台方确认，不要照 v1.md 的实现假设写。
