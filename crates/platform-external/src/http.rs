@@ -39,8 +39,18 @@ pub use crate::gateway::Caller;
 pub trait ConfigAuthorizer: Send + Sync {
     /// 能否读该应用的配置（含管理员视角的用户级配置）。
     fn may_read(&self, caller: &Caller, app_id: &str) -> bool;
-    /// 能否以 `scope` 写（`user` + 本人时实现方通常直接放行）。
-    fn may_write(&self, caller: &Caller, app_id: &str, scope: ConfigScope) -> bool;
+    /// 能否以 `scope` 写。
+    ///
+    /// `target_user` 是**实际写入对象**（`user` 层时由 body 的 `userId` 或调用者自身决定）。
+    /// 实现方必须比对它与 `caller.user_id`：仅凭 `scope == user` 就放行，
+    /// 等于允许任何人改别人的配置。
+    fn may_write(
+        &self,
+        caller: &Caller,
+        app_id: &str,
+        scope: ConfigScope,
+        target_user: Option<&str>,
+    ) -> bool;
 }
 
 /// Router 状态。
@@ -91,9 +101,15 @@ impl AppConfigState {
     }
 
     /// 写入鉴权（未注入策略则不拦）。
-    fn write_denied(&self, caller: &Caller, app_id: &str, scope: ConfigScope) -> Option<Response> {
+    fn write_denied(
+        &self,
+        caller: &Caller,
+        app_id: &str,
+        scope: ConfigScope,
+        target_user: Option<&str>,
+    ) -> Option<Response> {
         let authorizer = self.authorizer.as_ref()?;
-        if authorizer.may_write(caller, app_id, scope) {
+        if authorizer.may_write(caller, app_id, scope, target_user) {
             None
         } else {
             Some(problem(
@@ -232,10 +248,6 @@ async fn put_entries(
         );
     }
 
-    if let Some(response) = state.write_denied(&caller, &app_id, scope) {
-        return response;
-    }
-
     let mut target = ConfigTarget::new(app_id, caller.tenant_id.clone());
     if scope == ConfigScope::User {
         let Some(user) = body.user_id.clone().or(caller.user_id.clone()) else {
@@ -246,6 +258,16 @@ async fn put_entries(
             );
         };
         target = target.with_user(user);
+    }
+
+    // 鉴权要在**目标用户确定之后**做：user 层可以由 body 指定他人。
+    if let Some(response) = state.write_denied(
+        &caller,
+        target.app_id.as_str(),
+        scope,
+        target.user_id.as_deref(),
+    ) {
+        return response;
     }
 
     let entries: Vec<(String, Value)> = body
@@ -501,7 +523,13 @@ mod tests {
             false
         }
 
-        fn may_write(&self, _caller: &Caller, _app_id: &str, _scope: ConfigScope) -> bool {
+        fn may_write(
+            &self,
+            _caller: &Caller,
+            _app_id: &str,
+            _scope: ConfigScope,
+            _target_user: Option<&str>,
+        ) -> bool {
             false
         }
     }
@@ -514,8 +542,14 @@ mod tests {
             true
         }
 
-        fn may_write(&self, caller: &Caller, _app_id: &str, scope: ConfigScope) -> bool {
-            scope == ConfigScope::User && caller.user_id.is_some()
+        fn may_write(
+            &self,
+            caller: &Caller,
+            _app_id: &str,
+            scope: ConfigScope,
+            target_user: Option<&str>,
+        ) -> bool {
+            scope == ConfigScope::User && target_user == caller.user_id.as_deref()
         }
     }
 
@@ -573,5 +607,21 @@ mod tests {
         )
         .await;
         assert_eq!(user_status, StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn cannot_write_other_users_config() {
+        let app = router(AppConfigState::new(service()).with_authorizer(Arc::new(SelfServe)));
+        let status = put(
+            app,
+            Caller::new("t1", Some("u1".into()), vec![]),
+            json!({
+                "scope": "user",
+                "userId": "u2",
+                "entries": [{ "key": "app.demo.mode", "value": "manual" }]
+            }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
     }
 }
