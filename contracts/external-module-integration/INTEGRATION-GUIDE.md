@@ -231,6 +231,8 @@ Authorization: Bearer sat.…
 - 返回**租户级**有效值（`default → platform → tenant` 合并，不含用户层）
 - 服务令牌**必须**带 `tenantId`；缺了返回 `400 CONFIG_TARGET_INVALID`
 - 响应头带 `x-base-config-ttl`（秒，默认 120），应用据此决定本地缓存多久
+- 响应头带 `ETag: W/"<revision>"`；下次带上 `If-None-Match: <etag>`，未变更返回
+  **`304`（无 body）** —— 这是契约 §9.6 的 30 秒轮询用法：304 什么都不做
 
 读某个用户的四层有效值：
 
