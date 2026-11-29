@@ -184,6 +184,12 @@ impl AppService {
                     sort_order: body.sort_order.unwrap_or(0),
                     status: status::ACTIVE.to_string(),
                     created_by: ctx.user_id().unwrap_or_default().to_string(),
+                    module_id: body
+                        .module_id
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|value| !value.is_empty())
+                        .map(str::to_string),
                 },
             )
             .await

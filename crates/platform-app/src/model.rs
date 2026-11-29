@@ -80,6 +80,8 @@ pub struct AppRow {
     pub created_at: OffsetDateTime,
     /// 创建人。
     pub created_by: String,
+    /// 外部模块接入标识（空 = 纯工作台应用）。
+    pub module_id: Option<String>,
 }
 
 platform_db::tenant_row!(AppRow {
@@ -95,6 +97,7 @@ platform_db::tenant_row!(AppRow {
     status: "status",
     created_at: "created_at",
     created_by: "created_by",
+    module_id: "module_id",
 });
 
 /// `platform_app.access_count` 的**当前值**（UPSERT 后的累加结果）。
@@ -138,6 +141,8 @@ pub struct AppAccessRow {
     pub created_at: OffsetDateTime,
     /// 创建人。
     pub created_by: String,
+    /// 外部模块接入标识。
+    pub module_id: Option<String>,
 }
 
 platform_db::tenant_row!(AppAccessRow {
@@ -153,6 +158,7 @@ platform_db::tenant_row!(AppAccessRow {
     status: "status",
     created_at: "created_at",
     created_by: "created_by",
+    module_id: "module_id",
 });
 
 impl From<AppRow> for AppAccessRow {
@@ -170,6 +176,7 @@ impl From<AppRow> for AppAccessRow {
             status: row.status,
             created_at: row.created_at,
             created_by: row.created_by,
+            module_id: row.module_id,
         }
     }
 }
@@ -277,6 +284,9 @@ pub struct AppView {
     pub status: String,
     /// **只读投影**：`platform_oauth_client.allowed_scopes`（D266）。
     pub scopes: Vec<String>,
+    /// 外部模块接入标识（空 = 纯工作台应用）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub module_id: Option<String>,
     /// 创建时刻（RFC3339、UTC、微秒 6 位）。
     pub created_at: String,
     /// 创建人。
@@ -348,10 +358,10 @@ pub struct NavigationView {
     pub items: Vec<NavigationItem>,
 }
 
-/// 查询 `platform_app` 的 12 列（**唯一**一份列清单，避免两处漂移）。
+/// 查询 `platform_app` 的 13 列（**唯一**一份列清单，避免两处漂移）。
 pub(crate) fn app_columns() -> &'static str {
     "id, tenant_id, client_id, display_name, description, category, icon_url, \
-     launch_url, sort_order, status, created_at, created_by"
+     launch_url, sort_order, status, created_at, created_by, module_id"
 }
 
 /// 由行 + client 的 `allowed_scopes` 组装响应体。
@@ -367,6 +377,7 @@ pub(crate) fn view_of(row: &AppRow, scopes: Vec<String>) -> AppView {
         sort_order: row.sort_order,
         status: row.status.clone(),
         scopes,
+        module_id: row.module_id.clone(),
         created_at: platform_core::extension::audit::format_timestamp_micros_utc(&row.created_at),
         created_by: row.created_by.clone(),
     }
@@ -385,6 +396,7 @@ pub(crate) fn view_of_access(row: &AppAccessRow, scopes: Vec<String>) -> AppView
         sort_order: row.sort_order,
         status: row.status.clone(),
         scopes,
+        module_id: row.module_id.clone(),
         created_at: platform_core::extension::audit::format_timestamp_micros_utc(&row.created_at),
         created_by: row.created_by.clone(),
     }
@@ -412,6 +424,7 @@ mod tests {
                 .expect("合法时刻")
                 .assume_utc(),
             created_by: "u-perm-app@example.com".to_string(),
+            module_id: None,
         }
     }
 

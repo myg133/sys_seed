@@ -59,6 +59,8 @@ pub struct NewApp {
     pub status: String,
     /// 创建人。
     pub created_by: String,
+    /// 外部模块接入标识。
+    pub module_id: Option<String>,
 }
 
 /// 应用的可选改动（`None` = 不改）。
@@ -122,8 +124,8 @@ impl AppStore {
         let query = TenantQuery::new(format!(
             "INSERT INTO {table} \
              (tenant_id, id, client_id, display_name, description, category, icon_url, \
-              launch_url, sort_order, status, created_at, created_by) \
-             VALUES ({{tenant}}, ?, ?, ?, ?, ?, ?, ?, ?, ?, now(), ?) \
+              launch_url, sort_order, status, created_at, created_by, module_id) \
+             VALUES ({{tenant}}, ?, ?, ?, ?, ?, ?, ?, ?, ?, now(), ?, ?) \
              RETURNING {columns}",
             table = self.db.table(APP_TABLE),
             columns = app_columns()
@@ -137,7 +139,8 @@ impl AppStore {
         .bind(app.launch_url.clone())
         .bind(i64::from(app.sort_order))
         .bind(app.status.clone())
-        .bind(app.created_by.clone());
+        .bind(app.created_by.clone())
+        .bind(app.module_id.clone());
         self.db.fetch_one(ctx, &query).await
     }
 
@@ -517,10 +520,10 @@ mod tests {
 
     /// join 用的列清单带表别名（**12 列一个不少**）。
     #[test]
-    fn the_prefixed_column_list_has_twelve_entries() {
+    fn the_prefixed_column_list_has_thirteen_entries() {
         let columns = prefixed_columns("a");
         let entries: Vec<&str> = columns.split(", ").collect();
-        assert_eq!(entries.len(), 12, "12 列一个不少：{columns}");
+        assert_eq!(entries.len(), 13, "13 列一个不少：{columns}");
         assert!(entries.iter().all(|entry| entry.starts_with("a.")));
     }
 }
