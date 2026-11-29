@@ -11,6 +11,7 @@
 - 契约正文、接入流程、分发、准入检查表、4 个 prompt 已落在 `BA/contracts/`（`demand`，`c878a08`）。
 - JSON Schema（manifest/admin/config/audit/problem）、两份 OpenAPI（平台侧/模块侧）、示例与零依赖校验脚本。
 - `code/docs/contracts` 快照同步到 `api-conventions v3` / `extension-points v2`（工作区改动，未提交）。
+- 前端：`PageRenderer`、`AppSettings`、`/admin/apps/:id/settings` 入口与路由、`admin.*` i18n；441 个 shell 测试通过。
 - 契约归一：`BA/contracts/INDEX.md` 是唯一入口；临时分支与 `demand` 同一 commit。
 
 ### `crates/platform-external`（纯逻辑）
@@ -30,9 +31,12 @@
 | `audit_http.rs` | `POST /api/audit/ingest` |
 | `pg_store.rs` | Postgres 三层读取、用户层写入/删除（需 DB） |
 | `examples/assemble.rs` | 可运行装配：合并三组路由 + Caller 中间件 |
+| `examples/pg_smoke.rs` | 真实 Postgres 冒烟：写用户配置 → 读回 → 删除 |
 
 测试：`cargo test -p platform-external --features http` → **77 passed**。
 装配示例已用 curl 验证：admin 描述、租户配置写入/读取、审计接收。
+迁移 `20261129000100` 已在 podman Postgres 16 上应用；`platform_user_config` 的 RLS 已启用；
+`pg_smoke` 在真实库上跑通写入/读取/删除。
 静态检查：`cargo fmt --check`、`cargo clippy --all-targets --features http -- -D warnings` 均通过。
 
 ## 未完成（按契约 P0）
