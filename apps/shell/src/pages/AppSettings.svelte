@@ -27,6 +27,10 @@
     readonly client: ApiClient;
     readonly appId: string;
     readonly canWrite?: boolean;
+    /** `app`（管理员）或 `profile`（个人）。 */
+    readonly placement?: 'app' | 'profile';
+    /** profile 页必填。 */
+    readonly userId?: string;
   }
 
   const props: Props = $props();
@@ -47,12 +51,17 @@
     notice = '';
     try {
       const spec = await loadAdmin(props.client, props.appId);
-      page = spec.pages.find((candidate) => candidate.placement === 'app') ?? null;
+      page =
+        spec.pages.find((candidate) => candidate.placement === (props.placement ?? 'app')) ?? null;
       if (page === null) {
         error = $i18n.t('admin.noAdminPage');
         return;
       }
-      const config = await loadEffective(props.client, props.appId);
+      const config = await loadEffective(
+        props.client,
+        props.appId,
+        props.placement === 'profile' ? props.userId : undefined,
+      );
       values = valuesOf(config);
       sources = sourcesOf(config);
       dirty = false;
@@ -105,7 +114,11 @@
       }
       notice = $i18n.t('admin.saved');
       dirty = false;
-      const config = await loadEffective(props.client, props.appId);
+      const config = await loadEffective(
+        props.client,
+        props.appId,
+        props.placement === 'profile' ? props.userId : undefined,
+      );
       values = valuesOf(config);
       sources = sourcesOf(config);
     } catch (cause) {

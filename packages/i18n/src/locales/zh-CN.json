@@ -805,5 +805,9 @@
   "admin.source.platform": "平台",
   "admin.source.tenant": "租户",
   "admin.source.user": "我的",
-  "admin.invalidApp": "缺少应用 ID"
+  "admin.invalidApp": "缺少应用 ID",
+  "admin.profileTitle": "应用偏好",
+  "admin.profileDesc": "在这里调整你个人的应用设置；管理员配置仍由租户管理员维护。",
+  "admin.profileEmpty": "没有可配置的应用",
+  "admin.profileEmptyHint": "接入的应用还没有声明个人配置项。"
 }

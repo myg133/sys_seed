@@ -805,5 +805,9 @@
   "admin.source.platform": "Platform",
   "admin.source.tenant": "Tenant",
   "admin.source.user": "Mine",
-  "admin.invalidApp": "Missing app id"
+  "admin.invalidApp": "Missing app id",
+  "admin.profileTitle": "App preferences",
+  "admin.profileDesc": "Adjust your personal app settings; tenant-wide settings stay with administrators.",
+  "admin.profileEmpty": "No configurable apps",
+  "admin.profileEmptyHint": "Connected apps do not declare personal preferences yet."
 }

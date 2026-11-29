@@ -91,6 +91,16 @@ function initialRoute(session: SessionState | null): RouteId {
   if (path === '/leave') {
     return 'leave';
   }
+  if (path === '/account/apps') {
+    globalThis.sessionStorage?.removeItem('base.profileAppId');
+    return 'profile-apps';
+  }
+  const profileApp = path.match(/^\/account\/apps\/([^/]+)$/);
+  const profileId = profileApp?.[1];
+  if (profileId !== undefined) {
+    globalThis.sessionStorage?.setItem('base.profileAppId', decodeURIComponent(profileId));
+    return 'profile-apps';
+  }
   const settings = path.match(/^\/admin\/apps\/([^/]+)\/settings$/);
   const appId = settings?.[1];
   if (appId !== undefined) {

@@ -21,6 +21,8 @@
     readonly tenantId: string;
     readonly permissions: readonly string[];
     readonly onLogoutAll: () => void;
+    /** 打开个人应用偏好（由壳层注入）。 */
+    readonly onOpenProfileApps?: () => void;
   }
 
   const props: Props = $props();
@@ -124,6 +126,9 @@
     <p class="pb-page-sub">{$i18n.t('account.pageDesc')}</p>
   </div>
   <div class="pb-page-actions">
+    {#if props.onOpenProfileApps}
+      <Button onclick={props.onOpenProfileApps}>{$i18n.t('admin.profileTitle')}</Button>
+    {/if}
     <Button variant="danger" onclick={props.onLogoutAll}>{$i18n.t('account.logoutAll')}</Button>
   </div>
 </div>

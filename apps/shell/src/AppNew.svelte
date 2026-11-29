@@ -34,6 +34,7 @@
   import NotifyView from './pages/native/NotifyView.svelte';
   import AppsView from './pages/native/AppsView.svelte';
   import AppSettings from './pages/AppSettings.svelte';
+  import ProfileApps from './pages/ProfileApps.svelte';
   import FilesView from './pages/native/FilesView.svelte';
   import OAuthView from './pages/native/OAuthView.svelte';
   import ConfigView from './pages/native/ConfigView.svelte';
@@ -59,6 +60,7 @@
     | 'rbac'
     | 'apps'
     | 'app-settings'
+    | 'profile-apps'
     | 'audit'
     | 'notify'
     | 'files'
@@ -116,6 +118,8 @@
   let route = $state<RouteId>(props.initialRoute);
   // svelte-ignore state_referenced_locally
   let adminAppId = $state(globalThis.sessionStorage?.getItem('base.adminAppId') ?? '');
+  // svelte-ignore state_referenced_locally
+  let profileAppId = $state(globalThis.sessionStorage?.getItem('base.profileAppId') ?? '');
   let themeName = $state(activeThemeName());
   let brandTitle = $state('');
   /**
@@ -161,6 +165,7 @@
     rbac: 'rbac:role:read',
     apps: 'app:registry:read',
     'app-settings': 'app:registry:read',
+    'profile-apps': null,
     audit: 'audit:events:read',
     notify: 'notify:template:read',
     files: 'storage:file:read',
@@ -460,6 +465,16 @@
           canWrite={has('app:registry:write')}
         />
       {/if}
+    {:else if route === 'profile-apps'}
+      <ProfileApps
+        {client}
+        userId={session.userId}
+        appId={profileAppId === '' ? undefined : profileAppId}
+        onSelect={(appId) => {
+          profileAppId = appId;
+          globalThis.sessionStorage?.setItem('base.profileAppId', appId);
+        }}
+      />
     {:else if route === 'notify'}
       <NotifyView {client} canWriteTemplate={has('notify:template:write')} />
     {:else if route === 'rbac'}
@@ -490,6 +505,11 @@
         userId={session.userId}
         tenantId={session.tenantId}
         permissions={session.permissions}
+        onOpenProfileApps={() => {
+          profileAppId = '';
+          globalThis.sessionStorage?.removeItem('base.profileAppId');
+          navigate('profile-apps');
+        }}
         onLogoutAll={() => {
           void props.app.auth.logout().then(() => {
             session = null;
