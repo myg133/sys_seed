@@ -50,5 +50,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .await?;
     let rows = store.list("hello").await?;
     println!("status: {:?}", rows[0].status);
+
+    let active = store.list_active().await?;
+    println!("active rows: {}", active.len());
+    assert!(active.iter().any(|row| row.bundle.app_id == "hello"));
     Ok(())
 }

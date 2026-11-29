@@ -31,6 +31,18 @@ use crate::events::{EventBus, EventType};
 
 pub use crate::gateway::Caller;
 
+/// 配置读写的授权策略（由装配层提供）。
+///
+/// 契约 §9：读写分别对应 `<module>:config:read` / `<module>:config:write`；
+/// 但**用户改自己的配置不需要额外权限点** —— 这条规则依赖 body 里的 scope，
+/// 中间件拦不住，所以判定放在这里，由装配层按平台权限器实现。
+pub trait ConfigAuthorizer: Send + Sync {
+    /// 能否读该应用的配置（含管理员视角的用户级配置）。
+    fn may_read(&self, caller: &Caller, app_id: &str) -> bool;
+    /// 能否以 `scope` 写（`user` + 本人时实现方通常直接放行）。
+    fn may_write(&self, caller: &Caller, app_id: &str, scope: ConfigScope) -> bool;
+}
+
 /// Router 状态。
 #[derive(Clone)]
 pub struct AppConfigState {
@@ -38,18 +50,58 @@ pub struct AppConfigState {
     pub service: Arc<AppConfigService>,
     /// 事件总线；注入后写入成功会通知模块。
     pub bus: Option<Arc<EventBus>>,
+    /// 授权策略；未注入时不额外判权（由装配层中间件保证）。
+    pub authorizer: Option<Arc<dyn ConfigAuthorizer>>,
 }
 
 impl AppConfigState {
     /// 构造。
     pub fn new(service: Arc<AppConfigService>) -> Self {
-        Self { service, bus: None }
+        Self {
+            service,
+            bus: None,
+            authorizer: None,
+        }
     }
 
     /// 注入事件总线：写入成功自动发 `config.changed` / `config.user.changed`。
     pub fn with_bus(mut self, bus: Arc<EventBus>) -> Self {
         self.bus = Some(bus);
         self
+    }
+
+    /// 注入授权策略。
+    pub fn with_authorizer(mut self, authorizer: Arc<dyn ConfigAuthorizer>) -> Self {
+        self.authorizer = Some(authorizer);
+        self
+    }
+
+    /// 鉴权失败时的响应（未注入策略则不拦）。
+    fn read_denied(&self, caller: &Caller, app_id: &str) -> Option<Response> {
+        let authorizer = self.authorizer.as_ref()?;
+        if authorizer.may_read(caller, app_id) {
+            None
+        } else {
+            Some(problem(
+                StatusCode::FORBIDDEN,
+                "INSUFFICIENT_PERMISSION",
+                format!("missing {app_id}:config:read"),
+            ))
+        }
+    }
+
+    /// 写入鉴权（未注入策略则不拦）。
+    fn write_denied(&self, caller: &Caller, app_id: &str, scope: ConfigScope) -> Option<Response> {
+        let authorizer = self.authorizer.as_ref()?;
+        if authorizer.may_write(caller, app_id, scope) {
+            None
+        } else {
+            Some(problem(
+                StatusCode::FORBIDDEN,
+                "INSUFFICIENT_PERMISSION",
+                format!("missing {app_id}:config:write"),
+            ))
+        }
     }
 }
 
@@ -105,6 +157,9 @@ async fn get_effective(
             "only scope=effective is supported",
         );
     }
+    if let Some(response) = state.read_denied(&caller, &app_id) {
+        return response;
+    }
     let target = ConfigTarget::new(app_id, caller.tenant_id);
     let config = state.service.effective(&target);
     (
@@ -126,6 +181,9 @@ async fn get_user_effective(
     Extension(caller): Extension<Caller>,
     Path((app_id, user_id)): Path<(String, String)>,
 ) -> Response {
+    if let Some(response) = state.read_denied(&caller, &app_id) {
+        return response;
+    }
     let target = ConfigTarget::new(app_id, caller.tenant_id).with_user(user_id);
     let config = state.service.effective(&target);
     (
@@ -172,6 +230,10 @@ async fn put_entries(
             "INSUFFICIENT_PERMISSION",
             "tenant mismatch",
         );
+    }
+
+    if let Some(response) = state.write_denied(&caller, &app_id, scope) {
+        return response;
     }
 
     let mut target = ConfigTarget::new(app_id, caller.tenant_id.clone());
@@ -430,5 +492,86 @@ mod tests {
         assert_eq!(event.kind, EventType::ConfigUserChanged);
         assert_eq!(event.scope.as_deref(), Some("user"));
         assert_eq!(event.user_id.as_deref(), Some("u9"));
+    }
+
+    struct DenyAll;
+
+    impl ConfigAuthorizer for DenyAll {
+        fn may_read(&self, _caller: &Caller, _app_id: &str) -> bool {
+            false
+        }
+
+        fn may_write(&self, _caller: &Caller, _app_id: &str, _scope: ConfigScope) -> bool {
+            false
+        }
+    }
+
+    /// 能读；只能写自己的用户级配置。
+    struct SelfServe;
+
+    impl ConfigAuthorizer for SelfServe {
+        fn may_read(&self, _caller: &Caller, _app_id: &str) -> bool {
+            true
+        }
+
+        fn may_write(&self, caller: &Caller, _app_id: &str, scope: ConfigScope) -> bool {
+            scope == ConfigScope::User && caller.user_id.is_some()
+        }
+    }
+
+    async fn put(app: Router, caller: Caller, body: Value) -> StatusCode {
+        app.oneshot(
+            Request::builder()
+                .method("PUT")
+                .uri("/api/config/apps/demo")
+                .header("content-type", "application/json")
+                .extension(caller)
+                .body(Body::from(body.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap()
+        .status()
+    }
+
+    #[tokio::test]
+    async fn authorizer_denies_read() {
+        let app = router(AppConfigState::new(service()).with_authorizer(Arc::new(DenyAll)));
+        let (status, body) = get(
+            app,
+            "/api/config/apps/demo",
+            Caller::new("t1", Some("u1".into()), vec![]),
+        )
+        .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        assert_eq!(body["code"], "INSUFFICIENT_PERMISSION");
+    }
+
+    #[tokio::test]
+    async fn authorizer_allows_user_scope_write_only() {
+        let app = router(AppConfigState::new(service()).with_authorizer(Arc::new(SelfServe)));
+
+        let tenant_status = put(
+            app.clone(),
+            Caller::new("t1", Some("u1".into()), vec![]),
+            json!({
+                "scope": "tenant",
+                "entries": [{ "key": "app.demo.mode", "value": "assist" }]
+            }),
+        )
+        .await;
+        assert_eq!(tenant_status, StatusCode::FORBIDDEN);
+
+        let user_status = put(
+            app,
+            Caller::new("t1", Some("u1".into()), vec![]),
+            json!({
+                "scope": "user",
+                "userId": "u1",
+                "entries": [{ "key": "app.demo.mode", "value": "manual" }]
+            }),
+        )
+        .await;
+        assert_eq!(user_status, StatusCode::OK);
     }
 }

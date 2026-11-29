@@ -117,6 +117,36 @@ impl PgManifestStore {
         self.db.execute(&ctx, &query).await?;
         Ok(())
     }
+
+    /// 列出所有应用当前**已激活**的版本（启动装配用）。
+    pub async fn list_active(&self) -> Result<Vec<ManifestRow>, PgStoreError> {
+        let ctx = Self::ctx();
+        let query = TenantQuery::new(format!(
+            "SELECT app_id, version, contract, content_hash, manifest::text, status, issues::text \
+             FROM {} WHERE {{tenant}} IS NOT NULL AND status = ? ORDER BY app_id",
+            self.db.table("platform_app_manifest")
+        ))
+        .bind(ManifestStatus::Active.as_str().to_string());
+        let rows: Vec<(String, String, String, String, String, String, String)> =
+            self.db.fetch_all(&ctx, &query).await?;
+        let mut out = Vec::with_capacity(rows.len());
+        for (app_id, version, contract, content_hash, manifest, status, issues) in rows {
+            out.push(ManifestRow {
+                bundle: ManifestBundle {
+                    app_id,
+                    version,
+                    contract,
+                    content_hash,
+                    manifest: serde_json::from_str(&manifest)?,
+                    published_at: None,
+                    signature: None,
+                },
+                status: parse_status(&status)?,
+                issues: serde_json::from_str(&issues)?,
+            });
+        }
+        Ok(out)
+    }
 }
 
 fn parse_status(raw: &str) -> Result<ManifestStatus, PgStoreError> {
