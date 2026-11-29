@@ -29,8 +29,8 @@
 
 | 凭据 | 谁持有 | 怎么用 | 覆盖的端点 |
 |---|---|---|---|
-| **用户令牌**（平台登录 JWT） | 浏览器里的登录用户 | `Authorization: Bearer <JWT>` | `/api/config/apps/*`、`/api/apps/{appId}/admin`、`/api/apps/{appId}/tokens*` |
-| **服务令牌**（`sat.…`） | 应用后端 | `Authorization: Bearer sat.<appId>.<tokenId>.<secret>` | manifest（推/拉/激活）、events、audit/ingest、rbac/evaluate |
+| **用户令牌**（平台登录 JWT） | 浏览器里的登录用户 | `Authorization: Bearer <JWT>` | 写配置 `PUT /api/config/apps/*`、`/api/apps/{appId}/admin`、`/api/apps/{appId}/tokens*` |
+| **服务令牌**（`sat.…`） | 应用后端 | `Authorization: Bearer sat.<appId>.<tokenId>.<secret>` | 读配置 `GET /api/config/apps/*`、manifest（推/拉/激活）、events、audit/ingest、rbac/evaluate |
 
 两条铁律：
 
@@ -215,11 +215,11 @@ default（manifest 里的 default）
 - 对象**深合并**，数组**整体替换**，`null` **清除该键**
 - 读接口返回每一项的来源（`source`），便于排查"为什么这个值不对"
 
-### 4.2 读
+### 4.2 读（**服务令牌**，这是模块后端的主要用法）
 
 ```http
-GET /api/config/apps/{appId}
-Authorization: Bearer <用户 JWT>
+GET /api/config/apps/{appId}?scope=effective&tenantId=<tid>
+Authorization: Bearer sat.…
 ```
 
 ```json
@@ -228,13 +228,22 @@ Authorization: Bearer <用户 JWT>
 ]}
 ```
 
-响应头带 `x-base-config-ttl`（秒，默认 120），应用可据此决定本地缓存多久。
+- 返回**租户级**有效值（`default → platform → tenant` 合并，不含用户层）
+- 服务令牌**必须**带 `tenantId`；缺了返回 `400 CONFIG_TARGET_INVALID`
+- 响应头带 `x-base-config-ttl`（秒，默认 120），应用据此决定本地缓存多久
 
-管理员视角读某个用户的生效值：
+读某个用户的四层有效值：
 
 ```http
-GET /api/config/apps/{appId}/users/{userId}
+GET /api/config/apps/{appId}/users/{userId}?tenantId=<tid>
+Authorization: Bearer sat.…
 ```
+
+返回 `default → platform → tenant → user` 合并后的值。用户级配置上限 64 KB。
+
+> **同一路径也接受用户令牌**（平台自己的管理页要用）：此时 `tenantId` 被忽略，
+> 租户取自令牌；读别人的用户级配置需要 `<appId>:config:read`，读自己不需要。
+> 模块不要去用这条路径兜身份 —— 你们没有用户 JWT 是正常的。
 
 ### 4.3 写
 
@@ -253,6 +262,8 @@ Content-Type: application/json
 ```json
 {"revision": 13, "scope": "user", "changedKeys": ["app.aibridge.mode"]}
 ```
+
+写入**只接受用户令牌**：服务令牌写配置返回 `403`（契约 §9.7：写入只经平台 UI / 管理 API）。
 
 权限规则：
 
@@ -422,7 +433,7 @@ Content-Type: application/json
 | `CONFIG_KEY_NOT_REGISTERED` | 400 | 配置键未声明 |
 | `CONFIG_TYPE_MISMATCH` | 400 | 值类型不符 |
 | `CONFIG_SCOPE_NOT_ALLOWED` | 400 | 该键不允许这个层级 |
-| `CONFIG_TARGET_INVALID` | 400 | 用户层缺少目标用户 |
+| `CONFIG_TARGET_INVALID` | 400 | 服务令牌读配置缺 `tenantId`；或用户层缺少目标用户 |
 | `INVALID_SCOPE` | 400 | 读配置时 `scope` 只支持 `effective` |
 | `AUDIT_BATCH_TOO_LARGE` | 400 | 批量 > 100 |
 | `AUDIT_EVENT_ID_INVALID` | 400（逐条） | `eventId` 为空 |
@@ -451,7 +462,9 @@ Content-Type: application/json
 - [ ] `PUT /manifest` 返回 `action = app.manifest.publish`，`issues` 里没有 Error
 - [ ] `POST /manifest/activate` 成功
 - [ ] `GET /manifest` 返回的 `version` 与激活的一致
-- [ ] 用户令牌 `GET /api/config/apps/{appId}` 能看到 `source=default` 的项
+- [ ] 服务令牌 `GET /api/config/apps/{appId}?tenantId=<tid>` 能看到 `source=default` 的项
+- [ ] 服务令牌 `GET .../users/{userId}?tenantId=<tid>` 能读到该用户的合并值
+- [ ] 服务令牌 `PUT` 配置返回 403（写入只能用用户令牌）
 - [ ] 写一条 `scope=user`（本人）成功；写别人的 `userId` 返回 403
 - [ ] `POST /api/audit/ingest` 返回 `accepted` 里有你的 `eventId`；再来一次进 `duplicates`
 - [ ] 改一条租户配置后，`GET /events` 能在 `wait` 内收到 `config.changed`
