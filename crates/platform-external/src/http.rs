@@ -28,6 +28,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::app_config::{AppConfigService, ConfigTarget};
+use crate::app_token::AppPrincipal;
 use crate::config::ConfigScope;
 use crate::events::{EventBus, EventType};
 
@@ -151,6 +152,9 @@ pub fn router(state: AppConfigState) -> Router {
 struct EffectiveQuery {
     #[serde(default)]
     scope: Option<String>,
+    /// 服务令牌读取时必填；用户令牌读取时忽略（租户从令牌取）。
+    #[serde(default)]
+    tenant_id: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -173,9 +177,10 @@ struct Entry {
 
 async fn get_effective(
     State(state): State<AppConfigState>,
-    Extension(caller): Extension<Caller>,
     Path(app_id): Path<String>,
     Query(query): Query<EffectiveQuery>,
+    caller: Option<Extension<Caller>>,
+    principal: Option<Extension<AppPrincipal>>,
 ) -> Response {
     if query.scope.as_deref().is_some_and(|s| s != "effective") {
         return problem(
@@ -184,10 +189,30 @@ async fn get_effective(
             "only scope=effective is supported",
         );
     }
-    if let Some(response) = state.read_denied(&caller, &app_id) {
-        return response;
-    }
-    let target = ConfigTarget::new(app_id, caller.tenant_id);
+
+    // 契约 §9.6/§9.12：这个接口本来是**服务间**的（模块后端读租户级有效值）。
+    // 平台自己的管理页也用用户令牌读，所以两种身份都接受 —— 区别只在租户从哪来。
+    let tenant = match (&caller, &principal) {
+        (Some(Extension(caller)), _) => {
+            if let Some(response) = state.read_denied(caller, &app_id) {
+                return response;
+            }
+            caller.tenant_id.clone()
+        }
+        (None, Some(_)) => match query.tenant_id.clone() {
+            Some(tenant) if !tenant.trim().is_empty() => tenant,
+            _ => {
+                return problem(
+                    StatusCode::BAD_REQUEST,
+                    "CONFIG_TARGET_INVALID",
+                    "tenantId is required for service-token reads",
+                );
+            }
+        },
+        (None, None) => return unauthorized(),
+    };
+
+    let target = ConfigTarget::new(app_id, tenant);
     let config = state.service.effective(&target);
     (
         StatusCode::OK,
@@ -205,13 +230,36 @@ async fn get_effective(
 
 async fn get_user_effective(
     State(state): State<AppConfigState>,
-    Extension(caller): Extension<Caller>,
     Path((app_id, user_id)): Path<(String, String)>,
+    Query(query): Query<EffectiveQuery>,
+    caller: Option<Extension<Caller>>,
+    principal: Option<Extension<AppPrincipal>>,
 ) -> Response {
-    if let Some(response) = state.read_denied(&caller, &app_id) {
-        return response;
-    }
-    let target = ConfigTarget::new(app_id, caller.tenant_id).with_user(user_id);
+    let tenant = match (&caller, &principal) {
+        (Some(Extension(caller)), _) => {
+            // 读自己不需要权限点；读别人要有读权限。
+            let reading_self = caller.user_id.as_deref() == Some(user_id.as_str());
+            if !reading_self {
+                if let Some(response) = state.read_denied(caller, &app_id) {
+                    return response;
+                }
+            }
+            caller.tenant_id.clone()
+        }
+        (None, Some(_)) => match query.tenant_id.clone() {
+            Some(tenant) if !tenant.trim().is_empty() => tenant,
+            _ => {
+                return problem(
+                    StatusCode::BAD_REQUEST,
+                    "CONFIG_TARGET_INVALID",
+                    "tenantId is required for service-token reads",
+                );
+            }
+        },
+        (None, None) => return unauthorized(),
+    };
+
+    let target = ConfigTarget::new(app_id, tenant).with_user(user_id);
     let config = state.service.effective(&target);
     (
         StatusCode::OK,
@@ -229,10 +277,20 @@ async fn get_user_effective(
 
 async fn put_entries(
     State(state): State<AppConfigState>,
-    Extension(caller): Extension<Caller>,
     Path(app_id): Path<String>,
+    caller: Option<Extension<Caller>>,
     Json(body): Json<WriteBody>,
 ) -> Response {
+    // 契约 §9.7：写入只经平台 UI / 平台管理 API（用户令牌）。
+    // 服务令牌是只读的身份，写配置会绕过管理面的审计与权限。
+    let Some(Extension(caller)) = caller else {
+        return problem(
+            StatusCode::FORBIDDEN,
+            "INSUFFICIENT_PERMISSION",
+            "service tokens cannot write configuration",
+        );
+    };
+
     let scope = match body.scope.as_str() {
         "platform" => ConfigScope::Platform,
         "tenant" => ConfigScope::Tenant,
@@ -391,6 +449,14 @@ fn config_json(config: crate::app_config::EffectiveConfig) -> Value {
         })
         .collect();
     json!({ "revision": config.revision, "items": items })
+}
+
+fn unauthorized() -> Response {
+    problem(
+        StatusCode::UNAUTHORIZED,
+        "UNAUTHENTICATED",
+        "missing or unsupported credential",
+    )
 }
 
 fn problem(status: StatusCode, code: &str, detail: impl Into<String>) -> Response {

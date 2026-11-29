@@ -151,8 +151,8 @@ fn mount_user_routes(app: Router, deps: &ExternalDeps) -> Router {
 
     // ⚠️ layer 只能盖在我们自己的路由上：先 merge 成一个独立 Router 再套中间件，
     // 否则会把用户令牌中间件罩到已有的全部平台路由上。
-    let user_routes = Router::new()
-        .merge(platform_external::http::router(config))
+    // 只允许用户令牌：签发令牌、读 admin 描述。
+    let user_only = Router::new()
         .merge(platform_external::manifest_http::admin_router(admin_state))
         .merge(platform_external::token_http::router(tokens))
         .layer(axum::middleware::from_fn_with_state(
@@ -162,7 +162,19 @@ fn mount_user_routes(app: Router, deps: &ExternalDeps) -> Router {
             inject_caller,
         ));
 
-    app.merge(user_routes)
+    // 配置读写：契约里读取接口是**服务间**的（模块后端读租户级/用户级有效值），
+    // 平台管理页也用用户令牌读同一路径 —— 所以两种身份都接受，由凭证前缀区分。
+    let config_routes = Router::new()
+        .merge(platform_external::http::router(config))
+        .layer(axum::middleware::from_fn_with_state(
+            DualAuthState {
+                verifier: deps.verifier.clone(),
+                tokens: deps.tokens.clone(),
+            },
+            authenticate_any,
+        ));
+
+    app.merge(user_only).merge(config_routes)
 }
 
 fn mount_service_routes(
@@ -224,6 +236,59 @@ async fn inject_caller(
         }
         Err(_) => unauthenticated("invalid bearer token"),
     }
+}
+
+#[derive(Clone)]
+struct DualAuthState {
+    verifier: Arc<dyn TokenVerifier>,
+    tokens: Arc<AppTokenService>,
+}
+
+/// 配置端点的双凭据：`sat.` 前缀走服务令牌，其余走用户 JWT。
+async fn authenticate_any(
+    State(state): State<DualAuthState>,
+    mut request: Request,
+    next: Next,
+) -> Response {
+    let Some(token) = bearer_token(&request) else {
+        return unauthenticated("missing bearer token");
+    };
+
+    if token.starts_with("sat.") {
+        let Some(principal) = state.tokens.authenticate(&token).await else {
+            return unauthenticated("invalid service token");
+        };
+        if let Some(path_app) = config_app_id(request.uri().path()) {
+            if path_app != principal.app_id {
+                return problem(
+                    StatusCode::FORBIDDEN,
+                    "INSUFFICIENT_PERMISSION",
+                    "service token does not belong to this app",
+                );
+            }
+        }
+        request.extensions_mut().insert(principal);
+        return next.run(request).await;
+    }
+
+    match state.verifier.verify(&token) {
+        Ok(verified) => {
+            request.extensions_mut().insert(Caller::new(
+                verified.tenant_id,
+                Some(verified.user_id),
+                Vec::new(),
+            ));
+            next.run(request).await
+        }
+        Err(_) => unauthenticated("invalid bearer token"),
+    }
+}
+
+/// `/api/config/apps/{appId}/...` 的 appId。
+fn config_app_id(path: &str) -> Option<&str> {
+    let rest = path.strip_prefix("/api/config/apps/")?;
+    let segment = rest.split('/').next()?;
+    (!segment.is_empty()).then_some(segment)
 }
 
 #[derive(Clone)]
@@ -539,6 +604,16 @@ mod tests {
     fn user_scope_without_target_is_not_self_served() {
         let auth = authorizer(&[]);
         assert!(!auth.may_write(&user("u1"), "demo", ConfigScope::User, None));
+    }
+
+    #[test]
+    fn config_app_id_extracts_first_segment() {
+        assert_eq!(config_app_id("/api/config/apps/demo"), Some("demo"));
+        assert_eq!(
+            config_app_id("/api/config/apps/demo/users/u1"),
+            Some("demo")
+        );
+        assert_eq!(config_app_id("/api/audit/ingest"), None);
     }
 
     #[test]

@@ -596,3 +596,80 @@ async fn admin_spec_requires_user_token() {
         .unwrap();
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
 }
+
+#[tokio::test]
+async fn service_token_reads_tenant_level_config() {
+    let (router, tokens) = service_app();
+    let token = tokens.issue("demo", None).await.unwrap().token;
+
+    let response = router
+        .oneshot(service_get("/api/config/apps/demo?tenantId=t1", &token))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = json_body(response).await;
+    assert_eq!(body["items"][0]["key"], json!("app.demo.mode"));
+    assert_eq!(body["items"][0]["value"], json!("guide"));
+    assert_eq!(body["items"][0]["source"], json!("default"));
+}
+
+#[tokio::test]
+async fn service_token_reads_user_level_config() {
+    let (router, tokens) = service_app();
+    let token = tokens.issue("demo", None).await.unwrap().token;
+
+    let response = router
+        .oneshot(service_get(
+            "/api/config/apps/demo/users/u9?tenantId=t1",
+            &token,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+}
+
+#[tokio::test]
+async fn service_token_read_requires_tenant_id() {
+    let (router, tokens) = service_app();
+    let token = tokens.issue("demo", None).await.unwrap().token;
+
+    let response = router
+        .oneshot(service_get("/api/config/apps/demo", &token))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    let body = json_body(response).await;
+    assert_eq!(body["code"], json!("CONFIG_TARGET_INVALID"));
+}
+
+#[tokio::test]
+async fn service_token_cannot_write_config() {
+    let (router, tokens) = service_app();
+    let token = tokens.issue("demo", None).await.unwrap().token;
+
+    let response = router
+        .oneshot(service_request(
+            "PUT",
+            "/api/config/apps/demo",
+            &token,
+            Some(json!({
+                "scope": "tenant",
+                "entries": [{ "key": "app.demo.mode", "value": "assist" }]
+            })),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn service_token_cannot_read_other_app_config() {
+    let (router, tokens) = service_app();
+    let token = tokens.issue("demo", None).await.unwrap().token;
+
+    let response = router
+        .oneshot(service_get("/api/config/apps/other?tenantId=t1", &token))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+}
