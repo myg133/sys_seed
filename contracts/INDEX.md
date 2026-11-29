@@ -12,7 +12,7 @@
 |------|-------|----------|--------|-----------|------|
 | [api-conventions](api-conventions/CURRENT) | myg133-ba-1 | **v3** | ratified | REQ-002 ~ REQ-022 | 跨模块共享的接口约定：API 分组、路径形式、上下文请求头、权限点映射、越权码、错误体、分页、幂等、配置键、审计字段、命名规范、OAuth 协议端点的错误体例外 |
 | [extension-points](extension-points/CURRENT) | myg133-ba-1 | **v2** | ratified | REQ-003 ~ REQ-020 | **业务模块与平台之间的接缝**：5 个扩展点 trait 签名、编译期注册、契约检查 C-1~C-5、manifest 结构。含 **dyn 兼容性限制**（RPITIT 形态，不可用于 trait object） |
-| [external-module-integration](external-module-integration/v1.md) | myg133-ba-1 | **v1** | **draft** | 首个：AI-Bridge（Go） | **进程边界**：外部系统以独立进程接入时的责任边界、签名上下文、权限/审计/配置契约、**管理面描述（admin）**、接入流程、分发与准入。配套：[接入流程](external-module-integration/onboarding.md)、[分发](external-module-integration/distribution.md)、[检查表](external-module-integration/checklist.md)、[prompts](external-module-integration/prompts/README.md) |
+| [external-module-integration](external-module-integration/v1.md) | myg133-ba-1 | **v1** | **draft** | 任意外部应用（首个：AI-Bridge） | **进程边界**：外部系统以独立进程接入时的责任边界、签名上下文、权限/审计/配置契约、**管理面描述（admin）**、接入流程、分发与准入。**接入方先读**：[应用接入指南（通用）](external-module-integration/INTEGRATION-GUIDE.md)（只写已实现行为，适用于任意应用）。配套：[接入流程](external-module-integration/onboarding.md)、[分发](external-module-integration/distribution.md)、[检查表](external-module-integration/checklist.md)、[prompts](external-module-integration/prompts/README.md) |
 
 ### 版本沿革
 
