@@ -36,6 +36,9 @@ platform-audit.workspace = true
 platform-oauth.workspace = true
 # 应用接入与应用注册表（REQ-016）：/api/apps/* 路由 + 工作台 / 导航
 platform-app.workspace = true
+# 外部模块接入（external-module-integration v1）：/api/config/apps/* 的装配。
+# ⚠️ 必须带 `http` feature —— 路由与中间件都在那里。
+platform-external = { workspace = true, features = ["http"] }
 # 通知系统（REQ-015）：/api/notify/* 路由 + `xtask notify worker` 的投递批处理。
 # ⚠️ 它的 8 个错误码要进 `TITLES`（107 行），
 # 而 `tests/i18n_titles.rs` 的 `all_codes()` 要按 crate 列举 —— 所以是**正式依赖**

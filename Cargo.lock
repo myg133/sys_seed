@@ -2081,6 +2081,7 @@ dependencies = [
  "platform-config",
  "platform-core",
  "platform-db",
+ "platform-external",
  "platform-iam",
  "platform-notify",
  "platform-oauth",

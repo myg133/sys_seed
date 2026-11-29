@@ -33,6 +33,7 @@ publish = false
 [workspace.dependencies]
 platform-core = { path = "crates/platform-core" }
 platform-app = { path = "crates/platform-app" }
+platform-external = { path = "crates/platform-external" }
 platform-notify = { path = "crates/platform-notify" }
 platform-storage = { path = "crates/platform-storage" }
 platform-observability = { path = "crates/platform-observability" }

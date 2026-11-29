@@ -29,7 +29,6 @@ use platform_core::extension::expr::CompiledCondition;
 use platform_core::extension::permission::{
     DataScope, PermissionChecker, PermissionProvider, PermissionRefresher, ScopeFilter,
 };
-use platform_core::log_filter;
 use platform_iam::config::IamConfig;
 use platform_iam::http::IamState;
 use platform_iam::service::IamService;
@@ -119,7 +118,8 @@ struct AppState {
     /// ⚠️ 用 `OnceLock` 而不是 `Option<Arc<..>>`：
     /// 就绪探针要读它（AC-S-038），而它依赖配置服务 ——
     /// 两者构造顺序在本函数里是固定的（`AppState` 先）。
-    rate_limit: Arc<OnceLock<Option<Arc<platform_observability::rate_limit::middleware::RateLimitState>>>>,
+    rate_limit:
+        Arc<OnceLock<Option<Arc<platform_observability::rate_limit::middleware::RateLimitState>>>>,
 }
 
 /// 统一错误响应体（RFC 9457，见 `api-conventions v1` C6）。
@@ -253,7 +253,6 @@ fn load_config() -> Result<DeployConfig, Failure> {
 /// - `otel_provider`：`Some` → 挂 span 层（span 会被导出）；`None` → 只打日志
 fn init_tracing(level: &str, otel_provider: Option<&opentelemetry_sdk::trace::SdkTracerProvider>) {
     use opentelemetry::trace::TracerProvider as _;
-    use tracing_subscriber::layer::SubscriberExt;
     use tracing_subscriber::util::SubscriberInitExt;
 
     // ⚠️ **过滤器 / 格式化层 / writer 的组装只有一份实现**（复核 F8 的处置）：
@@ -269,14 +268,9 @@ fn init_tracing(level: &str, otel_provider: Option<&opentelemetry_sdk::trace::Sd
         Some(provider) => {
             // ⚠️ 这里挂 `tracing_opentelemetry` 的 layer → `tracing` 的 span
             // 会被转成 OTel span 并批量导出（AC-S-037 步骤 1 的前提）。
-            let otel_layer = tracing_opentelemetry::layer()
-                .with_tracer(provider.tracer("base"));
-            platform_core::log::build_subscriber_with_layer(
-                level,
-                std::io::stdout,
-                otel_layer,
-            )
-            .init();
+            let otel_layer = tracing_opentelemetry::layer().with_tracer(provider.tracer("base"));
+            platform_core::log::build_subscriber_with_layer(level, std::io::stdout, otel_layer)
+                .init();
         }
         None => {
             // 未启用 OTel → 走 `build_subscriber`（与测试**同一份代码**）。
@@ -620,9 +614,9 @@ async fn serve() -> Result<(), Failure> {
             // → 这里拆开：`connect`（拿状态）→ 显式注入审计与通知 → `router`。
             // 两个注入口都是平台的实现，业务侧只认 trait（AC-S-188 ⑤⑥⑦⑧）。
             "leave" => {
-                let mut leave_state = leave::connect(&config.database_url).await.map_err(|error| {
-                    Failure::Runtime(format!("请假模块装配失败：{error:#}"))
-                })?;
+                let mut leave_state = leave::connect(&config.database_url)
+                    .await
+                    .map_err(|error| Failure::Runtime(format!("请假模块装配失败：{error:#}")))?;
                 // 审计：平台 sink（与 IAM / RBAC / 配置同一个实例）。
                 leave_state = leave_state.with_audit(audit_sink.clone());
                 // 通知：落库适配器（D354）—— 内部走 `NotifyService::enqueue`，
@@ -641,8 +635,7 @@ async fn serve() -> Result<(), Failure> {
                          （审批结果不会写 platform_notify_delivery）"
                     ),
                 }
-                let router: Router<Arc<AppState>> =
-                    leave::http::router(Arc::new(leave_state));
+                let router: Router<Arc<AppState>> = leave::http::router(Arc::new(leave_state));
                 // 认证层由装配层加（模块不依赖 IAM / RBAC），与 sandbox 同一条中间件。
                 let router = router.layer(axum::middleware::from_fn_with_state(
                     ModuleAuthState {
@@ -743,6 +736,29 @@ async fn serve() -> Result<(), Failure> {
         app
     };
 
+    // 外部模块接入（`external-module-integration v1`）：用户侧 /api/config/apps/*。
+    //
+    // 只挂用户侧：模块侧的 manifest / 审计 / 事件端点要**服务令牌**，
+    // 而签名密钥的持久化与轮换还没落地（见 platform-server/src/external.rs）。
+    // 配置 descriptor 从已激活 manifest 装载；没有接入的应用 = 空描述符集，
+    // 读写会因「键未声明」被拒，这是预期行为。
+    let app = if let Some((iam, checker)) = app_iam.clone() {
+        let verifier: Arc<dyn platform_app::tokens::TokenVerifier> =
+            Arc::new(AppIamTokenVerifier::new(iam));
+        let deps = platform_server::external::build_deps(
+            &config.database_url,
+            verifier,
+            checker as Arc<dyn platform_core::extension::permission::PermissionChecker>,
+        )
+        .await
+        .map_err(Failure::Runtime)?;
+        tracing::info!("外部模块配置已启用：/api/config/apps/*");
+        platform_server::external::mount(app, deps)
+    } else {
+        tracing::warn!("未配置 IAM：平台不提供 /api/config/apps/*（用户级配置按登录用户隔离）");
+        app
+    };
+
     // 通知系统（REQ-015）：`/api/notify/*`。
     //
     // ⚠️ **与 `/api/apps/*` 同款口径**：IAM 没配 → 不提供（通知模板按租户隔离，
@@ -753,17 +769,16 @@ async fn serve() -> Result<(), Failure> {
     //
     // ⚠️ 服务实例在业务模块装配**之前**就已构造（`notify_service`）——
     //    这里只把它接到 HTTP 上，**不**再建第二个实例。
-    let app = if let (Some((iam, checker)), Some(service)) =
-        (app_iam.clone(), notify_service.clone())
-    {
-        let notify_state = build_notify_state(service, iam, checker);
-        let app = app.nest("/api/notify", platform_notify::http::router(notify_state));
-        tracing::info!("通知系统已启用：/api/notify/*（模板 / 投递记录 / 订阅偏好）");
-        app
-    } else {
-        tracing::warn!("未配置 IAM：平台不提供 /api/notify/*（通知模板按租户隔离）");
-        app
-    };
+    let app =
+        if let (Some((iam, checker)), Some(service)) = (app_iam.clone(), notify_service.clone()) {
+            let notify_state = build_notify_state(service, iam, checker);
+            let app = app.nest("/api/notify", platform_notify::http::router(notify_state));
+            tracing::info!("通知系统已启用：/api/notify/*（模板 / 投递记录 / 订阅偏好）");
+            app
+        } else {
+            tracing::warn!("未配置 IAM：平台不提供 /api/notify/*（通知模板按租户隔离）");
+            app
+        };
 
     // 文件存储与导入导出（REQ-018）：`/api/storage/*`。
     //
@@ -914,13 +929,11 @@ async fn serve() -> Result<(), Failure> {
     // **真验签**）—— 与限流的顶层解析是**同一份**验签逻辑，不新开第二条路径。
     let app = match sso_iam.clone() {
         Some(service) => {
-            let observability_router =
-                platform_server::observability::router(observability_state).layer(
-                    axum::middleware::from_fn_with_state(
-                        Arc::new(TokenTenantResolverImpl { service }),
-                        require_authenticated,
-                    ),
-                );
+            let observability_router = platform_server::observability::router(observability_state)
+                .layer(axum::middleware::from_fn_with_state(
+                    Arc::new(TokenTenantResolverImpl { service }),
+                    require_authenticated,
+                ));
             tracing::info!("可观测性已启用：/api/observability/*（需认证）");
             app.nest("/api/observability", observability_router)
         }
@@ -929,9 +942,7 @@ async fn serve() -> Result<(), Failure> {
             //
             // 宁可 404 也不匿名暴露配额：这个端点本就是运维视图，
             // 没有认证体系时它没有存在意义。
-            tracing::warn!(
-                "可观测性端点**未挂载**：未配置 IAM，无法认证（避免匿名暴露限流配额）"
-            );
+            tracing::warn!("可观测性端点**未挂载**：未配置 IAM，无法认证（避免匿名暴露限流配额）");
             app
         }
     };
@@ -1465,9 +1476,7 @@ async fn build_rate_limit_state(
 /// 验不过 → **401** + 统一错误体（`UNAUTHENTICATED`）。
 /// ⚠️ 不返回 403：这是「你没登录」，不是「你没权限」。
 async fn require_authenticated(
-    axum::extract::State(resolver): axum::extract::State<
-        Arc<TokenTenantResolverImpl>,
-    >,
+    axum::extract::State(resolver): axum::extract::State<Arc<TokenTenantResolverImpl>>,
     request: axum::extract::Request,
     next: axum::middleware::Next,
 ) -> axum::response::Response {
@@ -1553,7 +1562,11 @@ impl platform_observability::rate_limit::middleware::RateLimitConfigSource for P
         &'a self,
         ctx: &'a platform_core::RequestContext,
     ) -> std::pin::Pin<
-        Box<dyn std::future::Future<Output = platform_observability::rate_limit::RateLimitSettings> + Send + 'a>,
+        Box<
+            dyn std::future::Future<Output = platform_observability::rate_limit::RateLimitSettings>
+                + Send
+                + 'a,
+        >,
     > {
         Box::pin(async move {
             use platform_observability::rate_limit::{RateLimitSettings, WindowLimit};
@@ -1588,14 +1601,10 @@ impl platform_observability::rate_limit::middleware::RateLimitConfigSource for P
                 entries.iter().find(|e| e.key == key).map(|e| &e.value)
             };
             let bool_of = |key: &str, default: bool| -> bool {
-                value_of(key)
-                    .and_then(|v| v.as_bool())
-                    .unwrap_or(default)
+                value_of(key).and_then(|v| v.as_bool()).unwrap_or(default)
             };
             let i64_of = |key: &str, default: i64| -> i64 {
-                value_of(key)
-                    .and_then(|v| v.as_i64())
-                    .unwrap_or(default)
+                value_of(key).and_then(|v| v.as_i64()).unwrap_or(default)
             };
 
             RateLimitSettings {
@@ -2247,16 +2256,14 @@ async fn ready(State(state): State<Arc<AppState>>) -> Response {
     // —— 那样才有测试能覆盖它（bin crate 的函数测不着）。
     let probe_ctx = RequestContext::new().with_tenant("_probe");
     let rate_limit_slot: Option<Arc<_>> = state.rate_limit.get().cloned().flatten();
-    let rate_limit_ok: Option<bool> = platform_observability::http::rate_limit_readiness(
-        &rate_limit_slot,
-        &probe_ctx,
-    )
-    .await;
+    let rate_limit_ok: Option<bool> =
+        platform_observability::http::rate_limit_readiness(&rate_limit_slot, &probe_ctx).await;
 
     // ⚠️ 判定逻辑在 `platform_observability`（F5 的处置）：那段原先内联在这里，
     // 而 bin crate 的函数测试够不着 → 503 分支一行都没被测过。
     // 现在 main 与测试**调同一个函数**。
-    let rate_limit_outcome = platform_observability::http::readiness_rate_limit_outcome(rate_limit_ok);
+    let rate_limit_outcome =
+        platform_observability::http::readiness_rate_limit_outcome(rate_limit_ok);
 
     if readiness.is_ready() && rate_limit_outcome.is_ok() {
         let mut body = serde_json::json!({
@@ -2283,7 +2290,10 @@ async fn ready(State(state): State<Arc<AppState>>) -> Response {
             "readiness 未通过：限流存储不可达（面向用户的中文文案由前端按 code 渲染）"
         );
         let problem = ProblemDetails {
-            kind: format!("https://errors.base.example/{}", platform_core::problem::kebab_case(code)),
+            kind: format!(
+                "https://errors.base.example/{}",
+                platform_core::problem::kebab_case(code)
+            ),
             title: platform_core::titles::title_of_code(code).to_string(),
             status: StatusCode::SERVICE_UNAVAILABLE.as_u16(),
             // ⚠️ detail 不含表名 / SQL（不泄露实现细节）。
