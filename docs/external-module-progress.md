@@ -2,85 +2,104 @@
 
 > 分支：`feature/external-module`（worktree `feature-external-module/`）
 > 契约正本：`BA/contracts/external-module-integration/v1.md`（draft）
-> 最近提交：`30c04aa`（配置托管 + HTTP）、`b345ba7`（manifest/config 解析）
+> 最近提交：`a101b95`（server 挂载用户侧）、`e20a631`（越权修正）、`7da7a34`（授权策略）、`09dbdb9`（审计入链 + 事件）
 
 ## 已完成
 
 ### 契约与文档
 
-- 契约正文、接入流程、分发、准入检查表、4 个 prompt 已落在 `BA/contracts/`（`demand`，`c878a08`）。
+- 契约正文、接入流程、分发、准入检查表、4 个 prompt 在 `BA/contracts/external-module-integration/`（`demand`）。
 - JSON Schema（manifest/admin/config/audit/problem）、两份 OpenAPI（平台侧/模块侧）、示例与零依赖校验脚本。
-- `code/docs/contracts` 快照同步到 `api-conventions v3` / `extension-points v2`（工作区改动，未提交）。
-- 前端：`PageRenderer`、`AppSettings`、`/admin/apps/:id/settings` 入口与路由、`admin.*` i18n；441 个 shell 测试通过。
-- 契约归一：`BA/contracts/INDEX.md` 是唯一入口；临时分支与 `demand` 同一 commit。
+- `conformance/`（Go 套件）、`examples/go-hello-module/`、`VERSION`、`scripts/package.sh`。
+- 契约归一：`BA/contracts/INDEX.md` 是唯一入口。
 
-### `crates/platform-external`（纯逻辑）
+### `crates/platform-external`（逻辑层）
 
 | 模块 | 内容 |
 |---|---|
-| `capability.rs` | 10 项能力、Display/FromStr、依赖表 |
-| `config.rs` | descriptor、类型、四层 `merge_layers`（深合并/数组替换/null 清除） |
-| `manifest.rs` | `ExternalManifest`、runtime/admin、`validate()` 与 `Issue` |
+| `capability.rs` | 10 项能力、依赖表；未知能力告警而非失败 |
+| `config.rs` | descriptor、四层 `merge_layers`（深合并/数组替换/null 清除） |
+| `manifest.rs` | `ExternalManifest`、runtime/admin、`validate()` |
 | `app_config.rs` | 四层解析、TTL 缓存（默认 120s）、写入校验、精确失效 |
-| `http.rs`（feature `http`） | `GET /api/config/apps/{id}`、`GET .../users/{uid}`、`PUT ...` |
-| `manifest_registry.rs` | publish/activate/rollback、contentHash 幂等、版本状态机 |
-| `audit_ingest.rs` | 批次上限、字段校验、eventId 幂等窗口、敏感键拒绝、部分成功 |
-| `signing.rs` | HMAC-SHA256 上下文签名/验签、±300s、nonce 重放、kid 轮换 |
-| `gateway.rs` | Caller、路由规则、最长前缀授权、签名转发头 |
-| `manifest_http.rs` | admin 描述、Pull、Push、activate |
-| `audit_http.rs` | `POST /api/audit/ingest` |
-| `pg_store.rs` | Postgres 三层读取、用户层写入/删除（需 DB） |
-| `examples/assemble.rs` | 可运行装配：合并三组路由 + Caller 中间件 |
-| `examples/pg_smoke.rs` | 真实 Postgres 冒烟：写用户配置 → 读回 → 删除 |
+| `manifest_registry.rs` | publish/activate/rollback、版本状态机 |
+| `manifest_store.rs` | Postgres 持久化；`list()` 按应用、`list_active()` 全量激活 |
+| `audit_ingest.rs` | 批次上限、字段校验、eventId 幂等窗口、`forget()` 回退 |
+| `audit_bridge.rs` | 接收事件 → core 审计事件（失败加 `.failed`，traceId/errorCode 进 `after`） |
+| `audit_http.rs` | `POST /api/audit/ingest`；注入 sink 后逐条入链，失败 500 并释放窗口 |
+| `signing.rs` | HMAC-SHA256 上下文签名、±300s、nonce 重放、kid 轮换 |
+| `gateway.rs` | Caller、最长前缀授权、`authorize_with`（接权限器，不展开权限列表） |
+| `events.rs` | 进程内事件总线（按 app 分信道 + 有界历史 + `since` 游标） |
+| `events_http.rs` | `GET /api/apps/{appId}/events` 长轮询（wait 1..=30，超时 204） |
+| `rbac_http.rs` | `POST /api/rbac/evaluate`（allow / scope / condition） |
+| `http.rs` | 配置读写；`ConfigAuthorizer` 注入；写入成功发事件 |
+| `pg_store.rs` | 三层读取、用户层写入/删除 |
+| `examples/` | `assemble.rs`（可运行装配）、`pg_smoke.rs`、`pg_manifest_smoke.rs` |
 
-测试：`cargo test -p platform-external --features http` → **77 passed**。
-装配示例已用 curl 验证：admin 描述、租户配置写入/读取、审计接收。
-迁移 `20261129000100` 已在 podman Postgres 16 上应用；`platform_user_config` 的 RLS 已启用；
-`pg_smoke` 在真实库上跑通写入/读取/删除。
-静态检查：`cargo fmt --check`、`cargo clippy --all-targets --features http -- -D warnings` 均通过。
+测试：`cargo test -p platform-external --features http` → **105 passed**（82 + 4 + 19）。
+迁移 `20261129000100_external_config`、`20261129000200_app_manifest` 已在 podman Postgres 16 上验证。
+`pg_smoke` / `pg_manifest_smoke` 在真实库上跑通（含 `list_active`）。
 
-## 未完成（按契约 P0）
+### `crates/platform-server`（装配层）
 
-1. **P0-4 DB 持久化**：`app_config` 目前是进程内存储。需要：
-   - 迁移 `platform_user_config`（tenant_id/user_id/app_id/key/value + RLS）；
-   - 把 `AppConfigService` 的存储换成 `TenantDb` 实现（接口已隔离，替换点集中）；
-   - 平台/租户层可复用 `platform_config` / `platform_tenant_config`。
-2. **P0-4 审计接入**：`ConfigChange` 已产出，但还没接 `AuditSink`；需要转成 `config.update` / `user.config.update` 事件，批量聚合 `changedKeys`。
-3. **P0-3 审计入链**：接收端点已完成；还缺把 accepted 事件交给 `platform-audit` 的调用。
-4. **P0-2b manifest 持久化**：端点与状态机已完成；还缺 DB 持久化与 `contentHash` 计算（目前由调用方提供）。
-5. **P0-1 网关挂载**：策略、签名头、Caller 已完成；还缺在 `platform-server` 中挂载、从 `RequestContext`/RBAC 构造 Caller、真实反代与限流。
-6. **P0-5 签名密钥的装配**：签名/验签与多 kid 已完成；还缺密钥的存储、轮换调度与吊销接口。
-7. **P0-7 契约测试**：HTTP 黑盒套件（目前是 crate 级单测）。
-8. **P0-8 契约包**：`conformance/`、`examples/go-hello-module/`、`VERSION`/`SHA256SUMS`。
-9. **P0-6 PageRenderer**：admin 描述的前端渲染（可复用刚完成的 UI 外壳）。
+`src/external.rs`：
+
+- 启动时从 `platform_manifest` 表装载已激活 manifest，合并其 `config` 描述符构造 `AppConfigService`。
+- 用户令牌中间件：`Authorization: Bearer` → `TokenVerifier` → `Caller` 注入请求扩展。
+- `PlatformConfigAuthorizer`：`<appId>:config:read|write`；**user 层写本人配置免权限点**。
+- 挂载 `/api/config/apps/{appId}`（GET/PUT）与 `/api/config/apps/{appId}/users/{userId}`（GET）。
+- 装配级测试 `tests/external_config.rs` → 6 passed：401 / 403 / 读有效值 / 本人写 / 租户层拒绝。
+
+`cargo test -p platform-server --lib` → 75 passed。
+
+## 未完成
+
+1. **服务令牌与密钥管理（阻塞服务侧全部端点）**：签名/验签已完成，但缺密钥的持久化、
+   轮换调度与吊销接口。没有它就不该把 `manifest` / `audit/ingest` / `events` /
+   `rbac/evaluate` 挂到公网 —— 当前**故意不挂**。
+2. **manifest 出站拉取**：`POST /api/apps/{appId}/manifest/published` 尚未实现
+   （需要 SSRF 受限的出站 HTTP 客户端）。
+3. **descriptor 热更新**：配置描述符在启动时装载；manifest 重新激活后需重启生效。
+   要改 `AppConfigService.descriptors` 为可替换（`RwLock`）并接 `manifest_registry`。
+4. **配置变更进审计链**：`ConfigChange` 已产出，但用户配置写入还没调用 `AuditSink`。
+5. **HTTP 黑盒 conformance**：目前是 crate 级单测 + Go 侧套件，缺平台侧反代/权限的端到端。
+6. **限流与真实反代**：`gateway` 的策略与签名头就绪，`platform-server` 侧未接反代。
+7. **多副本事件一致性**：事件总线是进程内的（提示性消息，可接受），但多副本下
+   长轮询可能落在没有该事件的实例上 —— 上多副本前要换共享信道或改成短轮询。
 
 ## 如何继续
 
 ```bash
 cd feature-external-module
 
-# 全量验证
+# 逻辑层
 cargo test -p platform-external --features http
 cargo fmt --check -p platform-external
 cargo clippy -p platform-external --all-targets --features http -- -D warnings
+
+# 装配层
+cargo test -p platform-server --lib --test external_config
+cargo clippy -p platform-server --lib --no-deps -- -D warnings
 ```
 
-装配提示：
+⚠️ `cargo clippy -p platform-server --all-targets` 会连带检查依赖 crate，而
+`platform-observability` 有 65 个**既有** clippy 错误 —— 与本特性无关，用 `--no-deps` 限定。
 
-- 挂载 `platform_external::http::router(...)` 到 `platform-server`；
-- 认证中间件负责验签/租户/权限，并把 `Caller { tenant_id, user_id }` 放进请求扩展；
-- `AppConfigService` 的 descriptor 来自 manifest（`ExternalManifest.config`）；
-- 不要修改 `crates/platform-core/`、`crates/platform-contracts/`（AGENTS.md 硬规则）。
+真实库：
+
+```bash
+podman start base-postgres   # 127.0.0.1:5433，base/base，库 base_dev
+DATABASE_URL=postgres://base:base@127.0.0.1:5433/base_dev \
+  cargo run -q -p platform-external --example pg_manifest_smoke --features http
+```
 
 ## 已知偏差
 
-- 存储是内存实现，重启丢失；HTTP 端点没有签名与权限（由装配层负责）。
-- manifest 只有解析与校验，没有注册状态机。
-- `admin` 的 section 用 `serde_json::Value` 存，校验时检查组件白名单；没有类型化每个组件的全部 props。
-- 契约仍是 draft：字段名/范围可能调整，改动请同步 `v1.md` 与本 crate。
+- 契约仍是 draft：字段名/范围可能调整，改动要同步 `v1.md` 与本 crate。
+- `admin` 的 section 用 `serde_json::Value` 存，只校验组件白名单，没有类型化全部 props。
+- 配置描述符随启动装载（见"未完成 3"）。
 
 ## 风险
 
-- 契约 draft 与实现并行，字段漂移风险由 `validate()` 和示例测试挡住一部分，但需在 ratified 前做一次全量对账。
-- 多副本下 TTL 缓存各自一份，靠失效事件/轮询收敛；`AppConfigService` 目前没有接入事件通道。
-- `ConfigTarget` 的 tenant/user 是字符串；接 DB 时要补长度/字符校验，避免把非法 ID 带进查询。
+- 服务令牌落地前，服务侧端点不能上线；先上线只会变成"用用户令牌调服务接口"的安全债。
+- 多副本下 TTL 缓存各自一份，靠事件/轮询收敛；事件总线本身也是进程内的。
+- `ConfigTarget` 的 tenant/user 是字符串，接 DB 时已由 `TenantQuery` 绑定，但仍缺长度/字符校验。
