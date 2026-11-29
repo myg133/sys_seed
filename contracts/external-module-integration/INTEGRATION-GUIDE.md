@@ -96,6 +96,9 @@ Authorization: Bearer sat.aibridge.xxx
 >
 > `moduleId` 与工作台的 `app_id` 不是一回事：工作台应用是**租户级**的（`app_<uuid>`），
 > manifest 是**平台级全局**的。格式 `^[a-z][a-z0-9-]*$`，会进配置键前缀与权限点编码。
+>
+> 填了 `moduleId` 会持久化到工作台应用记录里，查询应用时以 `moduleId` 字段返回；
+> **创建后不可修改**（`PATCH` 不涉及该字段）。
 
 ### 步骤 2：拿一个服务令牌 ✅ 已实现
 

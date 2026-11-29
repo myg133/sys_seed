@@ -26,10 +26,17 @@
   —— 否则注册时写进库的草稿永远激活不了
 - `platform-server`：`ExternalManifestDrafts`（最小合法 manifest）
 
+### 持久化关联
+
+- 迁移 `20261129000400`：`platform_app` 增加 `module_id`（可空 + 部分索引）
+- `AppView` 以 `moduleId` 返回；空值不序列化 —— 纯工作台应用的响应完全不变
+- 创建后不可修改（`PATCH` 不涉及该字段），要改只能重建
+
 ### 已知限制
 
-- 工作台应用与 `moduleId` 目前**没有持久化关联**，草稿生成是单向便利动作
 - 不带 `moduleId` 的注册不会产生任何 manifest
+- `moduleId` 与 manifest 的 `id` 不做强制一致性校验（草稿生成时一致，
+  后续手工推 manifest 用别的 id 不会被拦）
 
 ## v1 接入闭环（2026-11-29）
 
