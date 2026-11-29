@@ -13,6 +13,8 @@
   interface Props {
     readonly client: ApiClient;
     readonly canWrite: boolean;
+    /** 打开应用配置页（由壳层注入）。 */
+    readonly onConfigure?: (appId: string) => void;
   }
 
   const props: Props = $props();
@@ -170,6 +172,11 @@
           <td><span class="pb-badge pb-badge--neutral">{app.category}</span></td>
           <td class="pb-col-actions">
             <span class="pb-row" style="gap:4px;justify-content:flex-end">
+              {#if props.onConfigure}
+                <Button size="sm" onclick={() => props.onConfigure?.(app.appId)}>
+                  {$i18n.t('admin.configure')}
+                </Button>
+              {/if}
               {#if isExternal(app)}
                 <a class="pb-btn pb-btn--sm" href={app.launchUrl ?? '#'} target="_blank" rel="noreferrer">
                   {$i18n.t('workbench.open')}

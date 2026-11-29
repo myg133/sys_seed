@@ -91,6 +91,12 @@ function initialRoute(session: SessionState | null): RouteId {
   if (path === '/leave') {
     return 'leave';
   }
+  const settings = path.match(/^\/admin\/apps\/([^/]+)\/settings$/);
+  const appId = settings?.[1];
+  if (appId !== undefined) {
+    globalThis.sessionStorage?.setItem('base.adminAppId', decodeURIComponent(appId));
+    return 'app-settings';
+  }
   return 'workbench';
 }
 

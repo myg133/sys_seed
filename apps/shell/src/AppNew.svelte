@@ -33,6 +33,7 @@
   import RbacView from './pages/native/RbacView.svelte';
   import NotifyView from './pages/native/NotifyView.svelte';
   import AppsView from './pages/native/AppsView.svelte';
+  import AppSettings from './pages/AppSettings.svelte';
   import FilesView from './pages/native/FilesView.svelte';
   import OAuthView from './pages/native/OAuthView.svelte';
   import ConfigView from './pages/native/ConfigView.svelte';
@@ -57,6 +58,7 @@
     | 'org'
     | 'rbac'
     | 'apps'
+    | 'app-settings'
     | 'audit'
     | 'notify'
     | 'files'
@@ -112,6 +114,8 @@
   let session = $state<SessionState | null>(props.initialSession);
   // svelte-ignore state_referenced_locally
   let route = $state<RouteId>(props.initialRoute);
+  // svelte-ignore state_referenced_locally
+  let adminAppId = $state(globalThis.sessionStorage?.getItem('base.adminAppId') ?? '');
   let themeName = $state(activeThemeName());
   let brandTitle = $state('');
   /**
@@ -156,6 +160,7 @@
     org: 'org:org-node:read',
     rbac: 'rbac:role:read',
     apps: 'app:registry:read',
+    'app-settings': 'app:registry:read',
     audit: 'audit:events:read',
     notify: 'notify:template:read',
     files: 'storage:file:read',
@@ -436,7 +441,25 @@
         canArchive={has('audit:archive:run')}
       />
     {:else if route === 'apps'}
-      <AppsView {client} canWrite={has('app:registry:write')} />
+      <AppsView
+        {client}
+        canWrite={has('app:registry:write')}
+        onConfigure={(appId) => {
+          adminAppId = appId;
+          globalThis.sessionStorage?.setItem('base.adminAppId', appId);
+          navigate('app-settings');
+        }}
+      />
+    {:else if route === 'app-settings'}
+      {#if adminAppId === ''}
+        <ForbiddenPage required="adminAppId" onback={() => navigate('apps')} />
+      {:else}
+        <AppSettings
+          {client}
+          appId={adminAppId}
+          canWrite={has('app:registry:write')}
+        />
+      {/if}
     {:else if route === 'notify'}
       <NotifyView {client} canWriteTemplate={has('notify:template:write')} />
     {:else if route === 'rbac'}
