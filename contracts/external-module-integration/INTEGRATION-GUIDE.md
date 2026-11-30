@@ -104,7 +104,7 @@ Authorization: Bearer sat.aibridge.xxx
 >
 > 查询工作台应用时，带 `moduleId` 的记录还会返回 `manifestStatus`
 > （`active` / `draft` / `rejected`）；该接入标识从未推过 manifest 时不出现此字段。
-> 管理端据此能看出「已声明但还没接入」。
+> 管理端据此能看出「已声明但还没接入」。列表、详情、工作台、最近/常用都带这个字段。
 
 ### 步骤 2：拿一个服务令牌 ✅ 已实现
 

@@ -47,6 +47,7 @@
 - `AppView` 增加 `manifestStatus`（`active` / `draft` / `rejected`），
   由一次聚合查询填充（`bool_or(status='active')` 优先于 `draft`）；
   未推过 manifest 时不序列化该字段
+- 覆盖列表、详情、工作台（分组）、最近与常用五个视图，每个请求只查一次状态表
 - 纯工作台应用的响应不变
 
 ### 已知限制
