@@ -417,6 +417,7 @@ pub async fn setup_with_manifests(manifests: Vec<Manifest>) -> Fixture {
     let state = Arc::new(platform_app::http::AppState {
         service,
         manifest_drafts: None,
+        manifest_status: None,
         checker: Arc::new(UserPermissionChecker {
             table: permissions.clone(),
         }),

@@ -287,6 +287,9 @@ pub struct AppView {
     /// 外部模块接入标识（空 = 纯工作台应用）。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub module_id: Option<String>,
+    /// 该接入标识的 manifest 状态（`active` / `draft` / `rejected`）；未接入时不输出。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub manifest_status: Option<String>,
     /// 创建时刻（RFC3339、UTC、微秒 6 位）。
     pub created_at: String,
     /// 创建人。
@@ -378,8 +381,21 @@ pub(crate) fn view_of(row: &AppRow, scopes: Vec<String>) -> AppView {
         status: row.status.clone(),
         scopes,
         module_id: row.module_id.clone(),
+        manifest_status: None,
         created_at: platform_core::extension::audit::format_timestamp_micros_utc(&row.created_at),
         created_by: row.created_by.clone(),
+    }
+}
+
+/// 把 `moduleId -> 状态` 映射写进视图（纯函数，便于单测）。
+pub(crate) fn apply_manifest_status(
+    apps: &mut [AppView],
+    statuses: &std::collections::HashMap<String, String>,
+) {
+    for app in apps.iter_mut() {
+        if let Some(module_id) = &app.module_id {
+            app.manifest_status = statuses.get(module_id).cloned();
+        }
     }
 }
 
@@ -397,6 +413,7 @@ pub(crate) fn view_of_access(row: &AppAccessRow, scopes: Vec<String>) -> AppView
         status: row.status.clone(),
         scopes,
         module_id: row.module_id.clone(),
+        manifest_status: None,
         created_at: platform_core::extension::audit::format_timestamp_micros_utc(&row.created_at),
         created_by: row.created_by.clone(),
     }
@@ -575,5 +592,49 @@ mod tests {
             .is_err(),
             "sortOrder 类型错必须反序列化失败"
         );
+    }
+
+    fn sample_view() -> AppView {
+        AppView {
+            app_id: "app-01".to_string(),
+            client_id: "client-A".to_string(),
+            display_name: "示例".to_string(),
+            description: None,
+            category: "general".to_string(),
+            icon_url: None,
+            launch_url: None,
+            sort_order: 0,
+            status: status::ACTIVE.to_string(),
+            scopes: Vec::new(),
+            module_id: None,
+            manifest_status: None,
+            created_at: "2026-11-30T00:00:00Z".to_string(),
+            created_by: "u1".to_string(),
+        }
+    }
+
+    #[test]
+    fn apply_manifest_status_fills_only_mapped_modules() {
+        let mut with_module = sample_view();
+        with_module.module_id = Some("aibridge".to_string());
+        let mut without_module = sample_view();
+        without_module.module_id = None;
+
+        let mut apps = vec![with_module, without_module];
+        let statuses =
+            std::collections::HashMap::from([("aibridge".to_string(), "active".to_string())]);
+        apply_manifest_status(&mut apps, &statuses);
+
+        assert_eq!(apps[0].manifest_status.as_deref(), Some("active"));
+        assert_eq!(apps[1].manifest_status, None);
+    }
+
+    #[test]
+    fn apply_manifest_status_leaves_unknown_modules_empty() {
+        let mut app = sample_view();
+        app.module_id = Some("unknown".to_string());
+        let mut apps = vec![app];
+        apply_manifest_status(&mut apps, &std::collections::HashMap::new());
+        assert_eq!(apps[0].manifest_status, None);
     }
 }

@@ -1711,6 +1711,7 @@ async fn build_app_state(
 
     // 注册应用时生成 manifest 草稿：共用同一个租户作用域入口（克隆 Arc 内部句柄）。
     let draft_store = platform_external::PgManifestStore::new(tenant_db.clone());
+    let status_store = draft_store.clone();
 
     let service = Arc::new(platform_app::service::AppService::new(
         Arc::new(platform_app::store::AppStore::new(tenant_db)),
@@ -1729,6 +1730,9 @@ async fn build_app_state(
         service,
         manifest_drafts: Some(Arc::new(
             platform_server::external::ExternalManifestDrafts::new(draft_store),
+        )),
+        manifest_status: Some(Arc::new(
+            platform_server::external::ExternalManifestStatuses::new(status_store),
         )),
         checker: checker as Arc<dyn PermissionChecker>,
         refresher,

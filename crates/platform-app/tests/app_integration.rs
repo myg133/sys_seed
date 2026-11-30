@@ -1074,6 +1074,7 @@ async fn a_failing_permission_refresh_fails_the_protected_endpoint_closed() {
     let state = std::sync::Arc::new(platform_app::http::AppState {
         service,
         manifest_drafts: None,
+        manifest_status: None,
         checker: std::sync::Arc::new(UserPermissionChecker {
             table: fixture.permissions.clone(),
         }),

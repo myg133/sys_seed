@@ -64,6 +64,8 @@ pub struct AppState {
     pub checker: Arc<dyn PermissionChecker>,
     /// manifest 草稿生成接缝；未注入时注册应用不生成草稿。
     pub manifest_drafts: Option<Arc<dyn crate::manifest_draft::ManifestDraftSink>>,
+    /// manifest 状态探针；未注入时视图不带 `manifestStatus`。
+    pub manifest_status: Option<Arc<dyn crate::manifest_draft::ManifestStatusProbe>>,
     /// 权限判定的**异步刷新**接缝。
     ///
     /// ⚠️ **不能省**：`PermissionChecker::has` 是**纯缓存查询**，
@@ -286,9 +288,28 @@ fn original_path(extensions: &axum::http::Extensions, fallback: &str) -> String 
 // ---------------------------------------------------------------------------
 
 /// 列出全部应用（**数组**，不是 `{ apps: [] }`）。
+/// 给视图补上 `manifestStatus`（只给带 `moduleId` 的记录查，一次批量）。
+async fn fill_manifest_status(state: &AppState, apps: &mut [crate::model::AppView]) {
+    let Some(probe) = &state.manifest_status else {
+        return;
+    };
+    let ids: Vec<String> = apps
+        .iter()
+        .filter_map(|app| app.module_id.clone())
+        .collect();
+    if ids.is_empty() {
+        return;
+    }
+    let statuses = probe.statuses(&ids).await;
+    crate::model::apply_manifest_status(apps, &statuses);
+}
+
 async fn list_apps(State(state): State<Arc<AppState>>, Ctx { ctx, instance }: Ctx) -> Response {
     match state.service.list_apps(&ctx).await {
-        Ok(rows) => Json(rows).into_response(),
+        Ok(mut rows) => {
+            fill_manifest_status(&state, &mut rows).await;
+            Json(rows).into_response()
+        }
         Err(error) => service_problem_response(&error, &ctx, instance.as_str()),
     }
 }
@@ -320,7 +341,7 @@ async fn create_app(
     }
 
     match state.service.create_app(&ctx, &body).await {
-        Ok(created) => {
+        Ok(mut created) => {
             // 草稿失败不影响应用创建：应用是主操作，草稿是便利。
             let mut draft = None;
             if let Some(module_id) = module_id.as_deref() {
@@ -337,6 +358,7 @@ async fn create_app(
                 }
             }
 
+            fill_manifest_status(&state, std::slice::from_mut(&mut created)).await;
             let mut response = (StatusCode::CREATED, Json(created)).into_response();
             if let Some(label) = draft {
                 if let Ok(value) = label.parse() {
@@ -358,7 +380,10 @@ async fn get_app(
     Ctx { ctx, instance }: Ctx,
 ) -> Response {
     match state.service.get_app(&ctx, &app_id).await {
-        Ok(view) => Json(view).into_response(),
+        Ok(mut view) => {
+            fill_manifest_status(&state, std::slice::from_mut(&mut view)).await;
+            Json(view).into_response()
+        }
         Err(error) => service_problem_response(&error, &ctx, instance.as_str()),
     }
 }

@@ -149,6 +149,32 @@ impl PgManifestStore {
     }
 }
 
+/// 每个应用「最好的一个状态」（`active` 优先，其次 `draft`），一次查询取全量。
+///
+/// 工作台列表要显示「这个接入标识有没有生效」，逐条查会变成 N+1。
+impl PgManifestStore {
+    /// 全量状态映射：`appId -> 状态`。
+    pub async fn status_map(
+        &self,
+    ) -> Result<std::collections::BTreeMap<String, ManifestStatus>, PgStoreError> {
+        let ctx = Self::ctx();
+        let query = TenantQuery::new(format!(
+            "SELECT app_id, \
+                    CASE WHEN bool_or(status = 'active') THEN 'active' \
+                         WHEN bool_or(status = 'draft') THEN 'draft' \
+                         ELSE 'rejected' END AS state \
+             FROM {} WHERE {{tenant}} IS NOT NULL GROUP BY app_id",
+            self.db.table("platform_app_manifest")
+        ));
+        let rows: Vec<(String, String)> = self.db.fetch_all(&ctx, &query).await?;
+        let mut out = std::collections::BTreeMap::new();
+        for (app_id, state) in rows {
+            out.insert(app_id, parse_status(&state)?);
+        }
+        Ok(out)
+    }
+}
+
 fn parse_status(raw: &str) -> Result<ManifestStatus, PgStoreError> {
     match raw {
         "draft" => Ok(ManifestStatus::Draft),

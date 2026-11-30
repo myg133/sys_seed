@@ -56,6 +56,18 @@ pub trait ManifestDraftSink: Send + Sync {
     ) -> BoxFuture<'a, Result<DraftOutcome, String>>;
 }
 
+/// 查询接入标识的 manifest 状态（装配层注入）。
+///
+/// 工作台要显示「这个 `moduleId` 有没有生效」：`active` / `draft` / `rejected`。
+/// 查不到的（还没推过任何 manifest）不出现在返回值里。
+pub trait ManifestStatusProbe: Send + Sync {
+    /// 批量查询：`moduleId` → 状态字符串。
+    fn statuses<'a>(
+        &'a self,
+        module_ids: &'a [String],
+    ) -> BoxFuture<'a, std::collections::HashMap<String, String>>;
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -746,3 +746,44 @@ impl platform_app::manifest_draft::ManifestDraftSink for ExternalManifestDrafts 
         })
     }
 }
+
+/// 工作台视图的 manifest 状态探针（`platform-app` 的接缝实现）。
+///
+/// `platform_app_manifest` 是平台级表（无 RLS），所以可以在这里一次取全量；
+/// 查不到状态时返回空映射 —— 视图不显示状态，不影响主流程。
+pub struct ExternalManifestStatuses {
+    store: Arc<PgManifestStore>,
+}
+
+impl ExternalManifestStatuses {
+    /// 构造。
+    pub fn new(store: PgManifestStore) -> Self {
+        Self {
+            store: Arc::new(store),
+        }
+    }
+}
+
+impl platform_app::manifest_draft::ManifestStatusProbe for ExternalManifestStatuses {
+    fn statuses<'a>(
+        &'a self,
+        module_ids: &'a [String],
+    ) -> BoxFuture<'a, std::collections::HashMap<String, String>> {
+        Box::pin(async move {
+            let states = match self.store.status_map().await {
+                Ok(map) => map,
+                Err(error) => {
+                    tracing::warn!(%error, "读取 manifest 状态失败，工作台不显示接入状态");
+                    return std::collections::HashMap::new();
+                }
+            };
+            let mut out = std::collections::HashMap::new();
+            for module_id in module_ids {
+                if let Some(state) = states.get(module_id) {
+                    out.insert(module_id.clone(), state.as_str().to_string());
+                }
+            }
+            out
+        })
+    }
+}
