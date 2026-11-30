@@ -56,6 +56,11 @@ ul { margin: 0; padding: 0; list-style: none; }
 
 .pb-app.pb-is-collapsed { --ui-sidebar-w: 76px; }
 
+/* 悬浮布局（变体 B）：没有侧栏，主区独占整宽。
+   ⚠️ 少了这段，`.pb-main` 会落进第一列（--ui-sidebar-w），整页被压成窄条。 */
+.pb-app--float { grid-template-columns: minmax(0, 1fr); }
+.pb-app--float .pb-main { grid-column: 1 / -1; }
+
 .pb-topbar {
   grid-column: 1 / -1;
   display: flex;
@@ -1167,6 +1172,13 @@ ul { margin: 0; padding: 0; list-style: none; }
   will-change: transform;
   -webkit-tap-highlight-color: transparent;
 }
+/* 展开态：关闭态是 opacity:0 + scale(.4)，这里必须给出浮出的对应规则 ——
+   否则菜单项渲染了却永远透明（点了球看起来「没反应」）。 */
+.pb-fnav[data-open="true"] .pb-fnav-item {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+}
+
 .pb-fnav-item:hover, .pb-fnav-item:focus-visible {
   background: var(--ui-primary);
   border-color: var(--ui-primary);
