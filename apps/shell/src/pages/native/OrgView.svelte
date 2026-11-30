@@ -110,19 +110,15 @@
   </div>
   <div class="pb-page-actions">
     <Button
-      disabled={!props.canSync}
-      title={props.canSync ? '' : $i18n.t('org.needSyncPerm')}
-    >
+      disabled={true} title={$i18n.t('common.notImplemented')}>
       <Icon name="refresh" size={16} />
-      {$i18n.t('org.scimSync')}
+      {$i18n.t('org.scimSync')}
       </Button>
     <Button
       variant="primary"
-      disabled={!props.canWrite}
-      title={props.canWrite ? '' : $i18n.t('org.needWriteNodePerm')}
-    >
+      disabled={true} title={$i18n.t('common.notImplemented')}>
       <Icon name="plus" size={16} />
-      {$i18n.t('org.addMember')}
+      {$i18n.t('org.addMember')}
       </Button>
   </div>
 </div>

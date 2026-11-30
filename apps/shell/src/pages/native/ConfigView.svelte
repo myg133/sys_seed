@@ -192,7 +192,7 @@
 <Card title={$i18n.t('config.tenantEntries')}>
   {#snippet actions()}
     <span class="pb-small pb-muted pb-mono">GET /api/config/entries</span>
-    <Button size="sm" disabled={!props.canWriteTenant} title={props.canWriteTenant ? '' : $i18n.t('config.needWritePerm')}>
+    <Button size="sm" disabled={true} title={$i18n.t('common.notImplemented')}>
       {$i18n.t('config.edit2')}
     </Button>
   {/snippet}

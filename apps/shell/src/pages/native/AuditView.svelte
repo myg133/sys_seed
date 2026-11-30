@@ -123,9 +123,9 @@
     <p class="pb-page-sub">{$i18n.t('audit.pageDesc')}</p>
   </div>
   <div class="pb-page-actions">
-    <Button disabled={!props.canArchive} title={props.canArchive ? '' : $i18n.t('audit.needArchivePerm')}>
+    <Button disabled={true} title={$i18n.t('common.notImplemented')}>
       <Icon name="folder" size={16} />
-      {$i18n.t('audit.archive')}
+      {$i18n.t('audit.archive')}
       </Button>
     <Button
       variant="primary"

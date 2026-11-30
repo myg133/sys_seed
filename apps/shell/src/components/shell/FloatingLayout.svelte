@@ -143,13 +143,10 @@
       .filter((group) => group.items.length > 0);
   });
 
-  /** 球是否在屏幕右半边（决定弧形朝左还是朝右展开）。 */
-  const onRightHalf = $derived(pos.x + BALL_SIZE / 2 > globalThis.innerWidth / 2);
-
   /**
    * 弧形按钮的位置。
    *
-   * 以球心为圆心，朝**背离屏幕中心**的方向铺开发散角。
+   * 以球心为圆心，朝**空间更大**的一侧铺开（球贴边就往里开），半径随可用空间收缩。
    * 球在右半边 → 菜单整体朝左展开（往屏幕中间），否则朝右。
    */
   const ringPoints = $derived.by(() => {
@@ -158,20 +155,35 @@
       return [] as { x: number; y: number }[];
     }
     const size = itemSize();
-    const cx = pos.x + BALL_SIZE / 2;
-    const cy = pos.y + BALL_SIZE / 2;
-    const radius = Math.min(134, Math.max(82, Math.min(globalThis.innerWidth, globalThis.innerHeight) * 0.2));
-    // 朝屏幕中心的反方向
-    const base = onRightHalf ? Math.PI : 0;
-    const span = Math.PI * 0.68;
+    const half = size / 2;
+    const margin = 12;
+    const W = globalThis.innerWidth;
+    const H = globalThis.innerHeight;
+
+    // 弧形托盘的半径：固定下来（不随球的边距缩小），否则球贴角时
+    // 7 个按钮会挤成一条竖线。放不下就把**面板中心**往屏幕里挪。
+    const R = Math.min(132, Math.max(88, Math.min(W, H) * 0.2));
+    const ballCx = pos.x + BALL_SIZE / 2;
+    const ballCy = pos.y + BALL_SIZE / 2;
+    const minC = margin + half + R;
+    const cx = Math.min(Math.max(ballCx, minC), Math.max(minC, W - minC));
+    const cy = Math.min(Math.max(ballCy, minC), Math.max(minC, H - minC));
+
+    // 朝屏幕中心那一侧铺开（相对**面板中心**判断，不是球心）。
+    const horizontal = Math.abs(cx - W / 2) >= Math.abs(cy - H / 2);
+    const base = horizontal ? (cx < W / 2 ? 0 : Math.PI) : cy < H / 2 ? Math.PI / 2 : -Math.PI / 2;
+
+    const span = Math.PI * 0.62;
     const step = n > 1 ? span / (n - 1) : 0;
     const start = base - span / 2;
 
     return ringItems.map((_, i) => {
       const angle = n === 1 ? base : start + step * i;
+      const x = cx + Math.cos(angle) * R - half;
+      const y = cy + Math.sin(angle) * R - half;
       return {
-        x: cx + Math.cos(angle) * radius - size / 2,
-        y: cy + Math.sin(angle) * radius - size / 2,
+        x: Math.min(Math.max(x, margin), Math.max(margin, W - size - margin)),
+        y: Math.min(Math.max(y, margin), Math.max(margin, H - size - margin)),
       };
     });
   });
@@ -185,10 +197,20 @@
   const dockPoints = $derived.by(() => {
     const size = itemSize();
     const gap = 10;
+    const margin = 8;
     const n = ringItems.length;
-    const top = pos.y + BALL_SIZE - n * (size + gap) + gap;
-    const left = pos.x - size - 10;
-    return ringItems.map((_, i) => ({ x: left, y: top + i * (size + gap) }));
+    const W = globalThis.innerWidth;
+    const H = globalThis.innerHeight;
+    const total = n * (size + gap) - gap;
+
+    // 默认向上排（球在右下时符合直觉）；上方放不下就翻到下方，再夹进视口。
+    const upTop = pos.y + BALL_SIZE - total;
+    const top = upTop >= margin ? upTop : Math.min(pos.y, Math.max(margin, H - total - margin));
+    const left = Math.min(Math.max(pos.x - size - 10, margin), Math.max(margin, W - size - margin));
+    return ringItems.map((_, i) => ({
+      x: left,
+      y: Math.min(Math.max(top + i * (size + gap), margin), Math.max(margin, H - size - margin)),
+    }));
   });
 
   const points = $derived(useDock ? dockPoints : ringPoints);

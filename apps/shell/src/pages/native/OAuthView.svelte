@@ -116,9 +116,9 @@
     </p>
   </div>
   <div class="pb-page-actions">
-    <Button variant="primary" disabled={!props.canWrite} title={props.canWrite ? '' : $i18n.t('oauth.needWritePerm')}>
+    <Button variant="primary" disabled={true} title={$i18n.t('common.notImplemented')}>
       <Icon name="plus" size={16} />
-      {$i18n.t('oauth.newClient')}
+      {$i18n.t('oauth.newClient')}
       </Button>
   </div>
 </div>

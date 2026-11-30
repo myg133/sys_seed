@@ -122,11 +122,9 @@
   <div class="pb-page-actions">
     <Button
       variant="primary"
-      disabled={!props.canWriteTemplate}
-      title={props.canWriteTemplate ? '' : $i18n.t('notify.needWritePerm')}
-    >
+      disabled={true} title={$i18n.t('common.notImplemented')}>
       <Icon name="plus" size={16} />
-      {$i18n.t('notify.newTemplate')}
+      {$i18n.t('notify.newTemplate')}
       </Button>
   </div>
 </div>

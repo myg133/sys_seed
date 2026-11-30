@@ -75,13 +75,13 @@
     <p class="pb-page-sub">{$i18n.t('files.pageDesc')}</p>
   </div>
   <div class="pb-page-actions">
-    <Button disabled={!props.canWrite}>
+    <Button disabled={true} title={$i18n.t('common.notImplemented')}>
       <Icon name="download" size={16} />
-      {$i18n.t('files.exportNew')}
+      {$i18n.t('files.exportNew')}
       </Button>
-    <Button variant="primary" disabled={!props.canWrite}>
+    <Button variant="primary" disabled={true} title={$i18n.t('common.notImplemented')}>
       <Icon name="upload" size={16} />
-      {$i18n.t('files.importNew')}
+      {$i18n.t('files.importNew')}
       </Button>
   </div>
 </div>

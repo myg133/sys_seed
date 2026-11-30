@@ -157,13 +157,13 @@
     </p>
   </div>
   <div class="pb-page-actions">
-    <Button disabled={true} title={$i18n.t('roles.exportUnavailable')}>
+    <Button disabled={true} title={$i18n.t('common.notImplemented')}>
       <Icon name="download" size={16} />
-      {$i18n.t('roles.exportMatrix')}
+      {$i18n.t('roles.exportMatrix')}
       </Button>
-    <Button variant="primary" disabled={!props.canWrite} title={props.canWrite ? '' : $i18n.t('roles.needWritePerm')}>
+    <Button variant="primary" disabled={true} title={$i18n.t('common.notImplemented')}>
       <Icon name="plus" size={16} />
-      {$i18n.t('roles.create')}
+      {$i18n.t('roles.create')}
       </Button>
   </div>
 </div>
@@ -224,8 +224,8 @@
       <Card>
         {#snippet actions()}
           <div class="pb-row" style="gap:6px">
-            <Button size="sm" disabled={!props.canWrite}>{$i18n.t('roles.rename')}</Button>
-            <Button size="sm" variant="danger" disabled={!props.canWrite || selected.builtin}>
+            <Button size="sm" disabled={true} title={$i18n.t('common.notImplemented')}>{$i18n.t('roles.rename')}</Button>
+            <Button size="sm" variant="danger" disabled={true} title={$i18n.t('common.notImplemented')}>
               {$i18n.t('roles.deleteAction')}
             </Button>
           </div>

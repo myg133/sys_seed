@@ -177,6 +177,7 @@
   "common.login": "登录",
   "common.loginFailed": "登录失败",
   "common.switchLayout": "切换导航",
+  "common.notImplemented": "该操作尚未接入前端",
   "common.logout": "退出",
   "common.mainNav": "主导航",
   "common.name": "名称",

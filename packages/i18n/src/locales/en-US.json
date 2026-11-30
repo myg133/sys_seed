@@ -177,6 +177,7 @@
   "common.login": "Sign in",
   "common.loginFailed": "Sign-in failed",
   "common.switchLayout": "Switch navigation",
+  "common.notImplemented": "Not wired to the API yet",
   "common.logout": "Sign out",
   "common.mainNav": "Main navigation",
   "common.name": "Name",
