@@ -32,11 +32,20 @@
 - `AppView` 以 `moduleId` 返回；空值不序列化 —— 纯工作台应用的响应完全不变
 - 创建后不可修改（`PATCH` 不涉及该字段），要改只能重建
 
+### 一致性约束
+
+- **同一租户内 `moduleId` 唯一**（迁移 `20261129000500`，部分唯一索引）：
+  否则工作台会出现两条指向同一外部模块的记录，导航与配置入口重复。
+  跨租户允许重复。
+- `moduleId` 与 manifest 的 `id` **不需要额外校验**：manifest 推送时路径 `appId`
+  与 `bundle.appId`、`manifest.id` 三者已经强制相等，不存在"用另一个 id 推"
+  的可能。真正会出现的偏差是「工作台指向的 `moduleId` 还没有已激活的 manifest」，
+  这是**接入进度**问题而不是数据不一致，应在管理面显示状态。
+
 ### 已知限制
 
 - 不带 `moduleId` 的注册不会产生任何 manifest
-- `moduleId` 与 manifest 的 `id` 不做强制一致性校验（草稿生成时一致，
-  后续手工推 manifest 用别的 id 不会被拦）
+- 工作台目前不显示 `moduleId` 对应的 manifest 状态（`active` / `draft` / 无）
 
 ## v1 接入闭环（2026-11-29）
 

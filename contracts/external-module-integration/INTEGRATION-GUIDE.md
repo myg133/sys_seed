@@ -98,7 +98,9 @@ Authorization: Bearer sat.aibridge.xxx
 > manifest 是**平台级全局**的。格式 `^[a-z][a-z0-9-]*$`，会进配置键前缀与权限点编码。
 >
 > 填了 `moduleId` 会持久化到工作台应用记录里，查询应用时以 `moduleId` 字段返回；
-> **创建后不可修改**（`PATCH` 不涉及该字段）。
+> **创建后不可修改**（`PATCH` 不涉及该字段），且**同一租户内唯一**
+> （重复会返回 `409 APP_DUPLICATED`，`params.field = moduleId`）。
+> 跨租户可以重复 —— 同一个外部应用在每个租户各有一条工作台记录，这是预期形态。
 
 ### 步骤 2：拿一个服务令牌 ✅ 已实现
 
