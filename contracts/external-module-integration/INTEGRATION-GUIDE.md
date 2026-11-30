@@ -101,6 +101,10 @@ Authorization: Bearer sat.aibridge.xxx
 > **创建后不可修改**（`PATCH` 不涉及该字段），且**同一租户内唯一**
 > （重复会返回 `409 APP_DUPLICATED`，`params.field = moduleId`）。
 > 跨租户可以重复 —— 同一个外部应用在每个租户各有一条工作台记录，这是预期形态。
+>
+> 查询工作台应用时，带 `moduleId` 的记录还会返回 `manifestStatus`
+> （`active` / `draft` / `rejected`）；该接入标识从未推过 manifest 时不出现此字段。
+> 管理端据此能看出「已声明但还没接入」。
 
 ### 步骤 2：拿一个服务令牌 ✅ 已实现
 

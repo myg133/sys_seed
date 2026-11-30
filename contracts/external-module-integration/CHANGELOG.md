@@ -42,10 +42,16 @@
   的可能。真正会出现的偏差是「工作台指向的 `moduleId` 还没有已激活的 manifest」，
   这是**接入进度**问题而不是数据不一致，应在管理面显示状态。
 
+### 接入状态可见
+
+- `AppView` 增加 `manifestStatus`（`active` / `draft` / `rejected`），
+  由一次聚合查询填充（`bool_or(status='active')` 优先于 `draft`）；
+  未推过 manifest 时不序列化该字段
+- 纯工作台应用的响应不变
+
 ### 已知限制
 
 - 不带 `moduleId` 的注册不会产生任何 manifest
-- 工作台目前不显示 `moduleId` 对应的 manifest 状态（`active` / `draft` / 无）
 
 ## v1 接入闭环（2026-11-29）
 
