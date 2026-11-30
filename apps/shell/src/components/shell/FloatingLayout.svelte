@@ -172,10 +172,14 @@
     const panelHeight = Math.min(height, maxHeight);
     const top = openUp ? ballTop - gap - panelHeight : ballBottom + gap;
 
-    const left = Math.min(
-      Math.max(ballCx - width / 2, margin),
-      Math.max(margin, W - width - margin),
-    );
+    // 球必须**完全在面板外**：水平方向也不与面板重叠。
+    // 球在右半屏 → 面板放在球左侧（面板右缘 = 球左缘 - gap）；反之亦然。
+    // 这样球是面板角外的一个独立圆钮，而不是「挂在面板里」。
+    const ballLeft = pos.x;
+    const ballRight = pos.x + BALL_SIZE;
+    const alignRight = ballCx > W / 2;
+    const rawLeft = alignRight ? ballLeft - gap - width : ballRight + gap;
+    const left = Math.min(Math.max(rawLeft, margin), Math.max(margin, W - width - margin));
 
     return { left, top, width, openUp, maxHeight: panelHeight };
   });
