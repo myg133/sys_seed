@@ -480,7 +480,10 @@
     onclick={onBallClick}
     onkeydown={onRingKeydown}
   >
-    <span class="pb-fnav-icon"><Icon name={open ? 'close' : 'grid'} size={22} /></span>
+    <!-- 两个图标交叉淡入淡出（CSS 用 [data-open] 控制 opacity/旋转）：
+         只放一个并动态换 name 的话，展开态会把唯一的图标也藏掉。 -->
+    <span class="pb-fnav-icon"><Icon name="grid" size={22} /></span>
+    <span class="pb-fnav-x"><Icon name="close" size={22} /></span>
   </button>
 
   <!-- 首次提示气泡 -->

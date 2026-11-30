@@ -227,8 +227,14 @@ ul { margin: 0; padding: 0; list-style: none; }
 .pb-app.pb-is-collapsed .pb-brand-text,
 .pb-app.pb-is-collapsed .pb-nav-label,
 .pb-app.pb-is-collapsed .pb-nav-group-title,
-.pb-app.pb-is-collapsed .pb-nav-count,
-.pb-app.pb-is-collapsed .pb-sidebar-foot { display: none; }
+.pb-app.pb-is-collapsed .pb-nav-count { display: none; }
+
+/* ⚠️ 折叠态**不能**藏 side-bar-foot：那里有「展开侧栏」按钮本身 ——
+   藏掉之后用户再也展开不了。按钮文字由组件里的 `{#if !collapsed}` 控制。 */
+.pb-app.pb-is-collapsed .pb-sidebar-foot {
+  flex-direction: column;
+  align-items: center;
+}
 .pb-app.pb-is-collapsed .pb-nav-item { justify-content: center; padding: 10px 0; }
 .pb-app.pb-is-collapsed .pb-nav-group { margin-bottom: 6px; }
 .pb-app.pb-is-collapsed .pb-nav-item { position: relative; }

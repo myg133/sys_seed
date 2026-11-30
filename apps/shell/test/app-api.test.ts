@@ -70,7 +70,7 @@ describe('端点路径与白名单（与棒 1 逐字对照）', () => {
     expect(APP_ERROR_CODES).not.toContain('APP_INVALID_SCOPE_PROJECTION');
   });
 
-  it('可写字段白名单含 clientId/displayName/launchUrl，且不含响应侧字段（scopes/appId/status）', () => {
+  it('可写字段白名单含 clientId/displayName/launchUrl/moduleId，且不含响应侧字段（scopes/appId/status）', () => {
     expect([...APP_WRITABLE_FIELDS]).toEqual([
       'clientId',
       'displayName',
@@ -79,6 +79,7 @@ describe('端点路径与白名单（与棒 1 逐字对照）', () => {
       'iconUrl',
       'launchUrl',
       'sortOrder',
+      'moduleId',
     ]);
     for (const forbidden of ['appId', 'status', 'scopes', 'createdAt', 'createdBy']) {
       expect(APP_WRITABLE_FIELDS).not.toContain(forbidden);

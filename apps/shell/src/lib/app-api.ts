@@ -120,6 +120,7 @@ export const APP_WRITABLE_FIELDS = [
   'iconUrl',
   'launchUrl',
   'sortOrder',
+  'moduleId',
 ] as const;
 
 /** 可写字段名。 */
@@ -184,6 +185,10 @@ export interface AppView {
   readonly sortOrder: number;
   /** 状态。 */
   readonly status: string;
+  /** 外部模块接入标识（未声明时为 null）。 */
+  readonly moduleId?: string | null;
+  /** 该接入标识的 manifest 状态：active / draft / rejected（未接入为 null）。 */
+  readonly manifestStatus?: string | null;
   /** 权限范围（client `allowed_scopes` 的**只读投影**，D266）。 */
   readonly scopes: readonly string[];
   /** 接入时间（UTC、RFC3339、微秒 6 位）。 */
@@ -259,6 +264,8 @@ export interface AppInput {
   readonly launchUrl?: string;
   /** 排序值。 */
   readonly sortOrder?: number;
+  /** 外部模块接入标识（可选；填了平台会生成 manifest 草稿）。 */
+  readonly moduleId?: string;
 }
 
 /** 记一次访问的响应。 */
@@ -327,6 +334,8 @@ export function toAppView(raw: unknown): AppView {
     launchUrl: optionalText(record['launchUrl']),
     sortOrder: integer(record['sortOrder'], 0),
     status: text(record['status']),
+    moduleId: optionalText(record['moduleId']),
+    manifestStatus: optionalText(record['manifestStatus']),
     scopes: textList(record['scopes']),
     createdAt: text(record['createdAt']),
     createdBy: text(record['createdBy']),

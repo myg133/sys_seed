@@ -8,7 +8,7 @@
   import { i18nRuntime } from '../../lib/i18n';
   import { Button, Card, Table, Notice, Empty, Icon } from '@base/ui';
   import type { ApiClient } from '@base/sdk';
-  import { clearAppLaunchUrl, listApps, type AppView } from '../../lib/app-api';
+  import { clearAppLaunchUrl, createApp, listApps, type AppView } from '../../lib/app-api';
 
   interface Props {
     readonly client: ApiClient;
@@ -27,6 +27,50 @@
   let filter = $state<'all' | 'internal' | 'external'>('all');
   let keyword = $state('');
   let busyId = $state('');
+
+  let registerOpen = $state(false);
+  let registering = $state(false);
+  let newClientId = $state('');
+  let newDisplayName = $state('');
+  let newModuleId = $state('');
+  let newLaunchUrl = $state('');
+  let newSortOrder = $state('0');
+
+  /** 提交注册：POST /api/apps（带 moduleId 时平台会生成 manifest 草稿）。 */
+  async function submitRegister(): Promise<void> {
+    if (registering) {
+      return;
+    }
+    if (newClientId.trim() === '' || newDisplayName.trim() === '') {
+      notice = { tone: 'danger', text: $i18n.t('apps.registerRequired') };
+      return;
+    }
+    registering = true;
+    try {
+      await createApp(props.client, {
+        clientId: newClientId.trim(),
+        displayName: newDisplayName.trim(),
+        moduleId: newModuleId.trim() || undefined,
+        launchUrl: newLaunchUrl.trim() || undefined,
+        sortOrder: Number(newSortOrder) || 0,
+      });
+      registerOpen = false;
+      newClientId = '';
+      newDisplayName = '';
+      newModuleId = '';
+      newLaunchUrl = '';
+      newSortOrder = '0';
+      notice = { tone: 'ok', text: $i18n.t('apps.registered') };
+      await reload();
+    } catch (error) {
+      notice = {
+        tone: 'danger',
+        text: error instanceof Error ? error.message : $i18n.t('apps.registerFailed'),
+      };
+    } finally {
+      registering = false;
+    }
+  }
 
   async function reload(): Promise<void> {
     loading = true;
@@ -94,12 +138,52 @@
   </div>
   <div class="pb-page-actions">
     <Button onclick={() => void reload()}>{$i18n.t('common.refresh')}</Button>
-    <Button variant="primary" disabled={!props.canWrite} title={props.canWrite ? '' : $i18n.t('apps.needWritePerm')}>
+    <Button
+      variant="primary"
+      disabled={!props.canWrite}
+      title={props.canWrite ? '' : $i18n.t('apps.needWritePerm')}
+      onclick={() => (registerOpen = true)}
+    >
       <Icon name="plus" size={16} />
-      {$i18n.t('apps.register')}
-      </Button>
+      {$i18n.t('apps.register')}
+    </Button>
   </div>
 </div>
+
+{#if registerOpen}
+  <Card>
+    <div class="pb-card-head">
+      <h3>{$i18n.t('apps.register')}</h3>
+    </div>
+    <div class="pb-form-grid">
+      <label class="pb-field">
+        <span>clientId</span>
+        <input type="text" bind:value={newClientId} placeholder="client-A" />
+      </label>
+      <label class="pb-field">
+        <span>{$i18n.t('common.colApp')}</span>
+        <input type="text" bind:value={newDisplayName} placeholder={$i18n.t('apps.displayNameHint')} />
+      </label>
+      <label class="pb-field">
+        <span>moduleId</span>
+        <input type="text" bind:value={newModuleId} placeholder="aibridge" />
+        <small class="pb-hint">{$i18n.t('apps.moduleHint')}</small>
+      </label>
+      <label class="pb-field">
+        <span>{$i18n.t('apps.colLaunchUrl')}</span>
+        <input type="text" bind:value={newLaunchUrl} placeholder="https://example.com/" />
+      </label>
+    </div>
+    <div class="pb-row" style="gap:8px;margin-top:12px">
+      <Button variant="primary" disabled={registering} onclick={() => void submitRegister()}>
+        {$i18n.t('common.save')}
+      </Button>
+      <Button disabled={registering} onclick={() => (registerOpen = false)}>
+        {$i18n.t('common.cancel')}
+      </Button>
+    </div>
+  </Card>
+{/if}
 
 {#if notice}
   <Notice tone={notice.tone} ondismiss={() => (notice = null)}>{notice.text}</Notice>
@@ -140,6 +224,7 @@
           <th>{$i18n.t('common.colType')}</th>
           <th>{$i18n.t('apps.colLaunchUrl')}</th>
           <th>{$i18n.t('common.colCategory')}</th>
+          <th>{$i18n.t('apps.colIntegration')}</th>
           <th class="pb-col-actions">{$i18n.t('common.colActions')}</th>
         </tr>
       {/snippet}
@@ -170,6 +255,20 @@
             {/if}
           </td>
           <td><span class="pb-badge pb-badge--neutral">{app.category}</span></td>
+          <td>
+            {#if app.moduleId}
+              <div class="pb-mono" style="font-size:11px">{app.moduleId}</div>
+              <span
+                class="pb-badge"
+                class:pb-badge--primary={app.manifestStatus === 'active'}
+                class:pb-badge--neutral={app.manifestStatus !== 'active'}
+              >
+                {app.manifestStatus ?? $i18n.t('apps.manifestNone')}
+              </span>
+            {:else}
+              <span class="pb-muted">—</span>
+            {/if}
+          </td>
           <td class="pb-col-actions">
             <span class="pb-row" style="gap:4px;justify-content:flex-end">
               {#if props.onConfigure}
