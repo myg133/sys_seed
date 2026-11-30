@@ -165,14 +165,19 @@
     const spaceBelow = H - ballBottom - margin - gap;
     const openUp = spaceAbove >= height || spaceAbove >= spaceBelow;
 
+    // ⚠️ 面板高度必须被「球到屏幕边」的距离限制住。
+    // 只 clamp top 是不够的：向上展开但放不下时，top 被顶到 margin，
+    // 面板底边就会压过球顶 —— 看起来像球被包进了菜单里。
+    const maxHeight = Math.max(80, openUp ? spaceAbove : spaceBelow);
+    const panelHeight = Math.min(height, maxHeight);
+    const top = openUp ? ballTop - gap - panelHeight : ballBottom + gap;
+
     const left = Math.min(
       Math.max(ballCx - width / 2, margin),
       Math.max(margin, W - width - margin),
     );
-    const rawTop = openUp ? ballTop - gap - height : ballBottom + gap;
-    const top = Math.min(Math.max(rawTop, margin), Math.max(margin, H - height - margin));
 
-    return { left, top, width, openUp };
+    return { left, top, width, openUp, maxHeight: panelHeight };
   });
 
   /* ── 生命周期 ── */
@@ -422,7 +427,7 @@
     class:pb-is-up={panelLayout.openUp}
     role="menu"
     aria-hidden={!open}
-    style={`left:${panelLayout.left}px;top:${panelLayout.top}px;width:${panelLayout.width}px`}
+    style={`left:${panelLayout.left}px;top:${panelLayout.top}px;width:${panelLayout.width}px;max-height:${panelLayout.maxHeight}px`}
   >
     {#each ringItems as item, index (item.id)}
       <button
@@ -541,6 +546,8 @@
     z-index: 1;
     display: flex;
     flex-direction: column;
+    overflow-y: auto;
+    overscroll-behavior: contain;
     gap: 2px;
     padding: 8px;
     border: 1px solid var(--ui-line);
