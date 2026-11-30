@@ -61,6 +61,18 @@ impl PermissionChecker for FakeChecker {
     }
 }
 
+/// 权限缓存刷新：测试里不需要真刷新。
+struct AlwaysFresh;
+
+impl platform_core::extension::permission::PermissionRefresher for AlwaysFresh {
+    fn ensure_fresh<'a>(
+        &'a self,
+        _ctx: &'a RequestContext,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), String>> + Send + 'a>> {
+        Box::pin(async { Ok(()) })
+    }
+}
+
 fn config_service() -> Arc<AppConfigService> {
     let mut descriptors = BTreeMap::new();
     descriptors.insert(
@@ -101,6 +113,8 @@ fn app(granted: &[&'static str]) -> Router {
                 granted: granted.to_vec(),
             }),
             verifier: Arc::new(FakeVerifier),
+            refresher: Arc::new(AlwaysFresh),
+            manifest_store: None,
             audit_sink: Arc::new(NoopAudit),
             rate_limiter: None,
             registrar: None,
@@ -310,6 +324,8 @@ fn service_app() -> (Router, Arc<AppTokenService>) {
             tokens: tokens.clone(),
             checker: Arc::new(FakeChecker { granted: vec![] }),
             verifier: Arc::new(FakeVerifier),
+            refresher: Arc::new(AlwaysFresh),
+            manifest_store: None,
             audit_sink: Arc::new(NoopAudit),
             rate_limiter: None,
             registrar: None,
@@ -450,6 +466,8 @@ fn hot_app(limiter: Option<Arc<dyn ServiceRateLimiter>>) -> (Router, Arc<AppToke
                 granted: vec!["hot:config:read"],
             }),
             verifier: Arc::new(FakeVerifier),
+            refresher: Arc::new(AlwaysFresh),
+            manifest_store: None,
             audit_sink: Arc::new(NoopAudit),
             rate_limiter: limiter,
             registrar: None,
@@ -721,6 +739,8 @@ async fn manifest_activation_registers_builtin_permissions() {
             tokens: tokens.clone(),
             checker: Arc::new(FakeChecker { granted: vec![] }),
             verifier: Arc::new(FakeVerifier),
+            refresher: Arc::new(AlwaysFresh),
+            manifest_store: None,
             audit_sink: Arc::new(NoopAudit),
             rate_limiter: None,
             registrar: Some(registrar.clone()),

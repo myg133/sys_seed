@@ -20,7 +20,8 @@ use serde_json::json;
 use platform_core::extension::audit::BoxFuture;
 
 use crate::http::{Caller, ConfigAuthorizer};
-use crate::manifest_registry::{ManifestBundle, ManifestRegistry};
+use crate::manifest::Issue;
+use crate::manifest_registry::{ManifestAction, ManifestBundle, ManifestRegistry, ManifestStatus};
 use crate::manifest_store::PgManifestStore;
 
 /// manifest 激活后的回调（装配层用来刷新配置描述符）。
@@ -198,18 +199,49 @@ async fn put_manifest(
         );
     }
     bundle.app_id = app_id;
-    let mut registry = state.registry.write().unwrap_or_else(|e| e.into_inner());
-    match registry.publish(bundle) {
-        Ok(change) => (
-            StatusCode::OK,
-            Json(json!({
-                "version": change.version,
-                "action": change.action.as_str(),
-                "revision": change.revision,
-                "issues": change.issues,
-            })),
-        )
-            .into_response(),
+
+    // 写锁在块内释放：持久化要 await，持着 `RwLock` 守卫会让 handler 的
+    // Future 不再 `Send`（axum 直接拒绝编译）。
+    let stored = bundle.clone();
+    let outcome = {
+        let mut registry = state.registry.write().unwrap_or_else(|e| e.into_inner());
+        registry.publish(bundle)
+    };
+
+    match outcome {
+        Ok(change) => {
+            // 只改内存的 manifest 会在重启后消失（启动只从数据库装载）。
+            if let Some(store) = &state.store {
+                let status = if change.action == ManifestAction::Reject {
+                    ManifestStatus::Rejected
+                } else {
+                    ManifestStatus::Draft
+                };
+                let issues: Vec<Issue> = change
+                    .issues
+                    .iter()
+                    .map(|text| Issue::error("manifest", text.clone()))
+                    .collect();
+                if let Err(error) = store.upsert(&stored, status, &issues).await {
+                    tracing::warn!(app = %stored.app_id, version = %stored.version, message = %error.message, "manifest 落库失败");
+                    return problem(
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        "MANIFEST_PERSIST_FAILED",
+                        error.message,
+                    );
+                }
+            }
+            (
+                StatusCode::OK,
+                Json(json!({
+                    "version": change.version,
+                    "action": change.action.as_str(),
+                    "revision": change.revision,
+                    "issues": change.issues,
+                })),
+            )
+                .into_response()
+        }
         Err(err) => problem(StatusCode::CONFLICT, err.code, err.message),
     }
 }
@@ -247,6 +279,15 @@ async fn activate(
 
     match outcome {
         Ok(change) => {
+            // 激活同样是内存状态机：不写库，重启后这个版本仍是 draft。
+            if let Some(store) = &state.store {
+                if let Err(error) = store
+                    .set_status(&change.app_id, &change.version, ManifestStatus::Active)
+                    .await
+                {
+                    tracing::warn!(app = %change.app_id, version = %change.version, message = %error.message, "manifest 激活状态落库失败");
+                }
+            }
             if let Some(listener) = &state.listener {
                 listener.activated(&change.app_id).await;
             }

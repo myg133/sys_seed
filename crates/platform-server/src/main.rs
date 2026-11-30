@@ -384,6 +384,10 @@ async fn serve() -> Result<(), Failure> {
 
     // 外部应用内置权限点的登记器（需要 RBAC，所以跟着 IAM 一起有/没有）。
     let mut external_registrar: Option<Arc<dyn platform_external::PermissionRegistrar>> = None;
+    // 外部模块用户侧路由的权限缓存刷新器（缺了 → 第一次请求必然 403）。
+    let mut external_refresher: Option<
+        Arc<dyn platform_core::extension::permission::PermissionRefresher>,
+    > = None;
 
     // 审计 sink（REQ-014 D150）：**平台构造** sink → 以 `Arc<dyn AuditSink>`
     // **向下注入**各业务模块。
@@ -476,6 +480,8 @@ async fn serve() -> Result<(), Failure> {
         external_registrar = Some(Arc::new(RbacPermissionRegistrar::new(
             rbac_state.service.clone(),
         )));
+        external_refresher = Some(rbac_state.checker.clone()
+            as Arc<dyn platform_core::extension::permission::PermissionRefresher>);
 
         // 审计查询（REQ-014）：`/api/audit/*`。
         //
@@ -732,6 +738,7 @@ async fn serve() -> Result<(), Failure> {
             config_service.clone(),
             audit_sink.clone(),
             checker,
+            external_registrar.clone(),
         )
         .await?;
         let app = app.nest("/api/apps", platform_app::http::router(app_state));
@@ -757,6 +764,9 @@ async fn serve() -> Result<(), Failure> {
             checker as Arc<dyn platform_core::extension::permission::PermissionChecker>,
             audit_sink.clone(),
             external_registrar.clone(),
+            external_refresher
+                .clone()
+                .ok_or_else(|| Failure::Runtime("外部模块缺少权限刷新器".to_string()))?,
         )
         .await
         .map_err(Failure::Runtime)?;
@@ -1697,6 +1707,7 @@ async fn build_app_state(
     config_service: Arc<platform_config::ConfigService>,
     audit_sink: Arc<dyn platform_core::extension::audit::AuditSink>,
     checker: Arc<platform_rbac::RbacChecker>,
+    registrar: Option<Arc<dyn platform_external::PermissionRegistrar>>,
 ) -> Result<Arc<platform_app::http::AppState>, Failure> {
     // 数据访问走 `platform-db` 的租户作用域入口（**不得**直连池）。
     let tenant_db =
@@ -1729,7 +1740,7 @@ async fn build_app_state(
     Ok(Arc::new(platform_app::http::AppState {
         service,
         manifest_drafts: Some(Arc::new(
-            platform_server::external::ExternalManifestDrafts::new(draft_store),
+            platform_server::external::ExternalManifestDrafts::new(draft_store, registrar.clone()),
         )),
         manifest_status: Some(Arc::new(
             platform_server::external::ExternalManifestStatuses::new(status_store),

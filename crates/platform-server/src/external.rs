@@ -35,7 +35,7 @@ use axum::{Json, Router};
 use platform_app::tokens::TokenVerifier;
 use platform_core::context::RequestContext;
 use platform_core::extension::audit::{AuditSink, BoxFuture};
-use platform_core::extension::permission::PermissionChecker;
+use platform_core::extension::permission::{PermissionChecker, PermissionRefresher};
 use platform_external::app_token::{AppPrincipal, AppTokenService, TokenStore};
 use platform_external::audit_http::AuditHttpState;
 use platform_external::audit_ingest::AuditIngestService;
@@ -70,6 +70,10 @@ pub struct ExternalDeps {
     pub checker: Arc<dyn PermissionChecker>,
     /// 用户令牌校验器。
     pub verifier: Arc<dyn TokenVerifier>,
+    /// 权限缓存刷新器（`PermissionChecker::has` 只查缓存，不刷新就永远 fail closed）。
+    pub refresher: Arc<dyn PermissionRefresher>,
+    /// manifest 持久化层（推送 / 激活都要落库，否则重启即丢）。
+    pub manifest_store: Option<Arc<PgManifestStore>>,
     /// 审计 sink（配置变更必须入链）。
     pub audit_sink: Arc<dyn AuditSink>,
     /// 服务端点限流器。
@@ -88,11 +92,12 @@ pub async fn build_deps(
     checker: Arc<dyn PermissionChecker>,
     audit_sink: Arc<dyn AuditSink>,
     registrar: Option<Arc<dyn PermissionRegistrar>>,
+    refresher: Arc<dyn PermissionRefresher>,
 ) -> Result<ExternalDeps, String> {
     let db = platform_db::TenantDb::connect(database_url, platform_db::DbOptions::default())
         .await
         .map_err(|error| format!("外部模块：数据库连接串非法：{error}"))?;
-    let store = PgManifestStore::new(db.clone());
+    let store = Arc::new(PgManifestStore::new(db.clone()));
     let active = store
         .list_active()
         .await
@@ -140,6 +145,8 @@ pub async fn build_deps(
         audit_sink,
         rate_limiter: Some(rate_limiter),
         registrar,
+        refresher,
+        manifest_store: Some(store),
     })
 }
 
@@ -176,6 +183,7 @@ fn mount_user_routes(app: Router, deps: &ExternalDeps) -> Router {
         .layer(axum::middleware::from_fn_with_state(
             CallerState {
                 verifier: deps.verifier.clone(),
+                refresher: deps.refresher.clone(),
             },
             inject_caller,
         ));
@@ -200,12 +208,15 @@ fn mount_service_routes(
     deps: ExternalDeps,
     checker: Arc<dyn PermissionChecker>,
 ) -> Router {
-    let manifest_state =
+    let mut manifest_state =
         ManifestHttpState::new(deps.manifests.clone()).with_listener(Arc::new(ConfigRefresher {
             config: deps.config.clone(),
             manifests: deps.manifests.clone(),
             registrar: deps.registrar.clone(),
         }));
+    if let Some(store) = &deps.manifest_store {
+        manifest_state = manifest_state.with_store(store.clone());
+    }
     let manifests = platform_external::manifest_http::router(manifest_state);
     let events = platform_external::events_http::router(EventsHttpState::new(deps.events));
     let audit = platform_external::audit_http::router(
@@ -233,6 +244,7 @@ fn mount_service_routes(
 #[derive(Clone)]
 struct CallerState {
     verifier: Arc<dyn TokenVerifier>,
+    refresher: Arc<dyn PermissionRefresher>,
 }
 
 /// 从 `Authorization: Bearer` 解析用户身份，注入 [`Caller`]。
@@ -246,6 +258,19 @@ async fn inject_caller(
     };
     match state.verifier.verify(&token) {
         Ok(verified) => {
+            // `PermissionChecker::has` **只查缓存**。不在这里刷新，第一次请求必然
+            // 403（要等别处把缓存填上）—— 这正是"配了权限却不生效"的经典成因。
+            let ctx = RequestContext::new()
+                .with_tenant(verified.tenant_id.clone())
+                .with_user(verified.user_id.clone());
+            if let Err(error) = state.refresher.ensure_fresh(&ctx).await {
+                tracing::warn!(%error, "刷新权限缓存失败，按 fail closed 处理");
+                return problem(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "INTERNAL_ERROR",
+                    "permission refresh failed",
+                );
+            }
             request.extensions_mut().insert(Caller::new(
                 verified.tenant_id,
                 Some(verified.user_id),
@@ -557,10 +582,15 @@ struct PlatformAppAdmin {
 
 impl AppAdminAuthorizer for PlatformAppAdmin {
     fn may_manage(&self, caller: &Caller, app_id: &str) -> bool {
-        self.checker.has(
-            &PlatformConfigAuthorizer::ctx(caller),
-            &format!("{app_id}:config:write"),
-        )
+        let ctx = PlatformConfigAuthorizer::ctx(caller);
+        // 先看应用级权限点；再看平台管理员。
+        //
+        // ⚠️ 兜底不能省：`<appId>:config:write` 是**激活 manifest 时**才登记的，
+        // 而激活本身需要服务令牌 —— 只看应用级权限点会让新应用死锁在第一步。
+        // 能写应用注册表（`app:registry:write`）的人本来就是平台管理员，
+        // 让他签发首个令牌，链路才走得通。
+        self.checker.has(&ctx, &format!("{app_id}:config:write"))
+            || self.checker.has(&ctx, "app:registry:write")
     }
 }
 
@@ -671,13 +701,15 @@ mod tests {
 /// 补完 `runtime` / `config` 再激活 —— 激活时 `manifest_http` 会从数据库回查。
 pub struct ExternalManifestDrafts {
     store: Arc<PgManifestStore>,
+    registrar: Option<Arc<dyn PermissionRegistrar>>,
 }
 
 impl ExternalManifestDrafts {
     /// 构造。
-    pub fn new(store: PgManifestStore) -> Self {
+    pub fn new(store: PgManifestStore, registrar: Option<Arc<dyn PermissionRegistrar>>) -> Self {
         Self {
             store: Arc::new(store),
+            registrar,
         }
     }
 
@@ -737,6 +769,15 @@ impl platform_app::manifest_draft::ManifestDraftSink for ExternalManifestDrafts 
                 .upsert(&bundle, ManifestStatus::Draft, &issues)
                 .await
                 .map_err(|error| format!("草稿写入失败：{}", error.message))?;
+
+            // 草稿一出现就登记内置权限点：管理员不必等到激活就能把
+            // `<app>:config:read|write` 授给业务角色。
+            if let Some(registrar) = &self.registrar {
+                let codes = app_config_permissions(module_id);
+                if let Err(error) = registrar.register(module_id, &codes).await {
+                    tracing::warn!(module = module_id, %error, "草稿阶段登记权限点失败");
+                }
+            }
 
             Ok(platform_app::manifest_draft::DraftOutcome {
                 module_id: module_id.to_string(),
