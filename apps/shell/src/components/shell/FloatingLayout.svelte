@@ -72,11 +72,6 @@
   const TOPBAR = 60;
   const RING_MAX = 7;
 
-  /** 球与弧形按钮的直径（窄屏 44）。 */
-  function itemSize(): number {
-    return globalThis.innerWidth < 720 ? 44 : 48;
-  }
-
   /* ── 位置 ── */
 
   function clamp(value: number, min: number, max: number): number {
@@ -144,76 +139,41 @@
   });
 
   /**
-   * 弧形按钮的位置。
+   * 开始菜单式面板的位置。
    *
-   * 以球心为圆心，朝**空间更大**的一侧铺开（球贴边就往里开），半径随可用空间收缩。
-   * 球在右半边 → 菜单整体朝左展开（往屏幕中间），否则朝右。
+   * 球在下半屏 → 面板以球的**上顶点**为底向上展开；在上半屏 → 以下顶点为顶向下。
+   * 面板是圆角矩形，内部竖排列表；整体夹进视口，不会越界。
    */
-  const ringPoints = $derived.by(() => {
-    const n = ringItems.length;
-    if (n === 0) {
-      return [] as { x: number; y: number }[];
-    }
-    const size = itemSize();
-    const half = size / 2;
-    const margin = 12;
+  const panelLayout = $derived.by(() => {
     const W = globalThis.innerWidth;
     const H = globalThis.innerHeight;
-
-    // 弧形托盘的半径：固定下来（不随球的边距缩小），否则球贴角时
-    // 7 个按钮会挤成一条竖线。放不下就把**面板中心**往屏幕里挪。
-    const R = Math.min(132, Math.max(88, Math.min(W, H) * 0.2));
-    const ballCx = pos.x + BALL_SIZE / 2;
-    const ballCy = pos.y + BALL_SIZE / 2;
-    const minC = margin + half + R;
-    const cx = Math.min(Math.max(ballCx, minC), Math.max(minC, W - minC));
-    const cy = Math.min(Math.max(ballCy, minC), Math.max(minC, H - minC));
-
-    // 朝屏幕中心那一侧铺开（相对**面板中心**判断，不是球心）。
-    const horizontal = Math.abs(cx - W / 2) >= Math.abs(cy - H / 2);
-    const base = horizontal ? (cx < W / 2 ? 0 : Math.PI) : cy < H / 2 ? Math.PI / 2 : -Math.PI / 2;
-
-    const span = Math.PI * 0.62;
-    const step = n > 1 ? span / (n - 1) : 0;
-    const start = base - span / 2;
-
-    return ringItems.map((_, i) => {
-      const angle = n === 1 ? base : start + step * i;
-      const x = cx + Math.cos(angle) * R - half;
-      const y = cy + Math.sin(angle) * R - half;
-      return {
-        x: Math.min(Math.max(x, margin), Math.max(margin, W - size - margin)),
-        y: Math.min(Math.max(y, margin), Math.max(margin, H - size - margin)),
-      };
-    });
-  });
-
-  /**
-   * 窄屏改用竖向 dock（原型实测：390px 宽时弧形按钮间距不足 30px，会糊）。
-   */
-  const useDock = $derived(globalThis.innerWidth < 720);
-
-  /** 竖向 dock 的位置（球左侧，向上排）。 */
-  const dockPoints = $derived.by(() => {
-    const size = itemSize();
+    const margin = 10;
     const gap = 10;
-    const margin = 8;
-    const n = ringItems.length;
-    const W = globalThis.innerWidth;
-    const H = globalThis.innerHeight;
-    const total = n * (size + gap) - gap;
+    const rowHeight = 44;
+    const pad = 8;
+    const width = Math.min(240, Math.max(160, W - margin * 2));
+    // 行间距 gap:2px 也要算进去，否则面板会压住球（实测差 12px）。
+    const rowGap = 2;
+    const height =
+      ringItems.length * rowHeight + Math.max(0, ringItems.length - 1) * rowGap + pad * 2;
 
-    // 默认向上排（球在右下时符合直觉）；上方放不下就翻到下方，再夹进视口。
-    const upTop = pos.y + BALL_SIZE - total;
-    const top = upTop >= margin ? upTop : Math.min(pos.y, Math.max(margin, H - total - margin));
-    const left = Math.min(Math.max(pos.x - size - 10, margin), Math.max(margin, W - size - margin));
-    return ringItems.map((_, i) => ({
-      x: left,
-      y: Math.min(Math.max(top + i * (size + gap), margin), Math.max(margin, H - size - margin)),
-    }));
+    const ballCx = pos.x + BALL_SIZE / 2;
+    const ballTop = pos.y;
+    const ballBottom = pos.y + BALL_SIZE;
+
+    const spaceAbove = ballTop - margin - gap;
+    const spaceBelow = H - ballBottom - margin - gap;
+    const openUp = spaceAbove >= height || spaceAbove >= spaceBelow;
+
+    const left = Math.min(
+      Math.max(ballCx - width / 2, margin),
+      Math.max(margin, W - width - margin),
+    );
+    const rawTop = openUp ? ballTop - gap - height : ballBottom + gap;
+    const top = Math.min(Math.max(rawTop, margin), Math.max(margin, H - height - margin));
+
+    return { left, top, width, openUp };
   });
-
-  const points = $derived(useDock ? dockPoints : ringPoints);
 
   /* ── 生命周期 ── */
 
@@ -444,12 +404,8 @@
   </main>
 </div>
 
-<!-- ── 悬浮球 + 弧形菜单 ───────────────────────────────── -->
-<div
-  class="pb-fnav"
-  data-open={open ? 'true' : 'false'}
-  class:pb-show-labels={useDock}
->
+<!-- ── 悬浮球 + 开始菜单式面板 ─────────────────────────── -->
+<div class="pb-fnav" data-open={open ? 'true' : 'false'}>
   <!-- 展开时的背景压暗（点击关闭） -->
   <div
     class="pb-fnav-scrim"
@@ -460,30 +416,30 @@
     }}
   ></div>
 
-  <!-- 弧形 / 竖排按钮 -->
-  {#each ringItems as item, index (item.id)}
-    <button
-      class="pb-fnav-item"
-      type="button"
-      role="menuitem"
-      aria-label={item.label}
-      data-view={item.id}
-      tabindex={open ? 0 : -1}
-      class:pb-is-current={props.route === item.id}
-      style={`left:${points[index]?.x ?? 0}px;top:${points[index]?.y ?? 0}px;width:${itemSize()}px;height:${itemSize()}px;transition-delay:${index * 10}ms`}
-      onclick={() => pick(item.id)}
-    >
-      <Icon name={item.icon} size={19} />
-    </button>
-    <!-- 标签独立于按钮：按钮有 transform，会把 fixed 子孙的包含块变成自己 -->
-    <span
-      class="pb-fnav-label"
-      class:pb-is-visible={useDock || activeIndex === index}
-      style={`left:${(points[index]?.x ?? 0) + (useDock ? -8 : itemSize() / 2)}px;top:${(points[index]?.y ?? 0) + itemSize() / 2}px`}
-    >
-      {item.label}
-    </span>
-  {/each}
+  <!-- 面板：锚在球的上/下顶点，圆角矩形里竖排子菜单 -->
+  <div
+    class="pb-fnav-panel"
+    class:pb-is-up={panelLayout.openUp}
+    role="menu"
+    aria-hidden={!open}
+    style={`left:${panelLayout.left}px;top:${panelLayout.top}px;width:${panelLayout.width}px`}
+  >
+    {#each ringItems as item, index (item.id)}
+      <button
+        class="pb-fnav-row"
+        class:pb-is-current={props.route === item.id}
+        class:pb-is-active={activeIndex === index}
+        type="button"
+        role="menuitem"
+        data-view={item.id}
+        tabindex={open ? 0 : -1}
+        onclick={() => pick(item.id)}
+      >
+        <Icon name={item.icon} size={18} />
+        <span>{item.label}</span>
+      </button>
+    {/each}
+  </div>
 
   <!-- 球本体 -->
   <button
@@ -577,3 +533,71 @@
     </div>
   </div>
 </div>
+
+<style>
+  /* 开始菜单式面板：圆角矩形，从球的上/下顶点展开 */
+  .pb-fnav-panel {
+    position: fixed;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 8px;
+    border: 1px solid var(--ui-line);
+    border-radius: 16px;
+    background: var(--ui-surface);
+    box-shadow: var(--ui-shadow-2);
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(8px) scale(0.98);
+    transform-origin: bottom center;
+    transition:
+      opacity 0.16s var(--ui-ease),
+      transform 0.18s var(--ui-ease);
+  }
+
+  /* 向下展开时，锚点在上边 */
+  .pb-fnav-panel:not(.pb-is-up) {
+    transform: translateY(-8px) scale(0.98);
+    transform-origin: top center;
+  }
+
+  .pb-fnav[data-open='true'] .pb-fnav-panel {
+    opacity: 1;
+    pointer-events: auto;
+    transform: none;
+  }
+
+  .pb-fnav-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 44px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--ui-ink);
+    font: inherit;
+    font-size: 14px;
+    text-align: left;
+    cursor: pointer;
+    pointer-events: auto;
+    white-space: nowrap;
+  }
+
+  .pb-fnav-row:hover,
+  .pb-fnav-row.pb-is-active {
+    background: color-mix(in srgb, var(--ui-primary) 10%, transparent);
+  }
+
+  .pb-fnav-row.pb-is-current {
+    color: var(--ui-primary);
+    font-weight: 600;
+  }
+
+  .pb-fnav-row :global(svg) {
+    flex: none;
+    opacity: 0.85;
+  }
+</style>
