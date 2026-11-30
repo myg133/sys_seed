@@ -169,6 +169,7 @@
   "common.loggingIn": "Signing in…",
   "common.login": "Sign in",
   "common.loginFailed": "Sign-in failed",
+  "common.switchLayout": "Switch navigation",
   "common.logout": "Sign out",
   "common.mainNav": "Main navigation",
   "common.name": "Name",

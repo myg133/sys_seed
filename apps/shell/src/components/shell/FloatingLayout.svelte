@@ -55,6 +55,8 @@
     readonly onNavigate: (id: string) => void;
     readonly onOpenSearch: () => void;
     readonly onCycleTheme: () => void;
+    readonly onLogout: () => void;
+    readonly onSwitchLayout: () => void;
     readonly children: import('svelte').Snippet;
   }
 
@@ -539,6 +541,14 @@
       {#if panelGroups.length === 0}
         <p class="pb-small pb-muted">{$i18n.t('common.noMatch')}</p>
       {/if}
+      <div class="pb-np-foot">
+        <button class="pb-btn pb-btn--ghost pb-btn--sm" type="button" onclick={props.onSwitchLayout}>
+          <Icon name="layers" size={15} /> {$i18n.t('common.switchLayout')}
+        </button>
+        <button class="pb-btn pb-btn--ghost pb-btn--sm" type="button" onclick={props.onLogout}>
+          <Icon name="logout" size={15} /> {$i18n.t('common.logout')}
+        </button>
+      </div>
     </div>
   </div>
 </div>

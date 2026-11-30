@@ -52,6 +52,10 @@
     readonly onOpenSearch: () => void;
     readonly onCycleTheme: () => void;
     readonly onToggleSidebar: () => void;
+    /** 退出登录（顶栏头像之外的第二条快捷路径）。 */
+    readonly onLogout: () => void;
+    /** 切换到悬浮球导航。 */
+    readonly onSwitchLayout: () => void;
     readonly children: Snippet;
   }
 
@@ -171,6 +175,30 @@
     </nav>
 
     <div class="pb-sidebar-foot">
+      <button
+        class="pb-btn pb-btn--ghost pb-btn--sm"
+        type="button"
+        onclick={props.onSwitchLayout}
+        aria-label={$i18n.t('common.switchLayout')}
+        title={$i18n.t('common.switchLayout')}
+      >
+        <Icon name="layers" size={15} />
+        {#if !props.collapsed}
+          {$i18n.t('common.switchLayout')}
+        {/if}
+      </button>
+      <button
+        class="pb-btn pb-btn--ghost pb-btn--sm"
+        type="button"
+        onclick={props.onLogout}
+        aria-label={$i18n.t('common.logout')}
+        title={$i18n.t('common.logout')}
+      >
+        <Icon name="logout" size={15} />
+        {#if !props.collapsed}
+          {$i18n.t('common.logout')}
+        {/if}
+      </button>
       <button
         class="pb-btn pb-btn--ghost pb-btn--sm"
         type="button"

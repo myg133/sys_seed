@@ -555,6 +555,17 @@
     onNavigate={(id) => navigate(asRouteId(id))}
     onOpenSearch={() => (cmdkOpen = true)}
     onCycleTheme={cycleTheme}
+    onLogout={() => {
+      void props.app.auth.logout().then(() => {
+        session = null;
+        route = 'login';
+      });
+    }}
+    onSwitchLayout={() => {
+      const url = new URL(globalThis.location.href);
+      url.searchParams.set('shell', 'sidebar');
+      globalThis.location.assign(url.toString());
+    }}
   >
     {@render viewContent()}
   </FloatingLayout>
@@ -573,6 +584,17 @@
     onOpenSearch={() => (cmdkOpen = true)}
     onCycleTheme={cycleTheme}
     onToggleSidebar={() => (sidebarCollapsed = !sidebarCollapsed)}
+    onLogout={() => {
+      void props.app.auth.logout().then(() => {
+        session = null;
+        route = 'login';
+      });
+    }}
+    onSwitchLayout={() => {
+      const url = new URL(globalThis.location.href);
+      url.searchParams.set('shell', props.layout === 'ball' ? 'sidebar' : 'ball');
+      globalThis.location.assign(url.toString());
+    }}
   >
     {@render viewContent()}
   </SidebarLayout>

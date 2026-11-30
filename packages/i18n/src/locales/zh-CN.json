@@ -169,6 +169,7 @@
   "common.loggingIn": "登录中…",
   "common.login": "登录",
   "common.loginFailed": "登录失败",
+  "common.switchLayout": "切换导航",
   "common.logout": "退出",
   "common.mainNav": "主导航",
   "common.name": "名称",
