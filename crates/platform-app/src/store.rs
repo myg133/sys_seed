@@ -423,6 +423,8 @@ pub enum UniqueColumn {
     ClientId,
     /// `display_name`。
     DisplayName,
+    /// `module_id`（接入标识；同一租户内唯一）。
+    ModuleId,
 }
 
 impl UniqueColumn {
@@ -431,6 +433,7 @@ impl UniqueColumn {
         match self {
             Self::ClientId => "client_id",
             Self::DisplayName => "display_name",
+            Self::ModuleId => "module_id",
         }
     }
 
@@ -439,6 +442,7 @@ impl UniqueColumn {
         match self {
             Self::ClientId => "clientId",
             Self::DisplayName => "displayName",
+            Self::ModuleId => "moduleId",
         }
     }
 }

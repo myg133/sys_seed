@@ -169,6 +169,27 @@ impl AppService {
             .into());
         }
 
+        // 同一租户内一个接入标识只能被一条工作台记录声明（唯一索引兜底，这里先给出可读错误）。
+        if let Some(module_id) = body
+            .module_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+        {
+            if self
+                .store
+                .count_conflicts(ctx, UniqueColumn::ModuleId, module_id, None)
+                .await
+                .map_err(|error| internal("the module id uniqueness could not be checked", error))?
+                > 0
+            {
+                return Err(AppError::Duplicated {
+                    field: UniqueColumn::ModuleId.field(),
+                }
+                .into());
+            }
+        }
+
         let row = self
             .store
             .insert_app(
