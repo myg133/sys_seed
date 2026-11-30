@@ -301,7 +301,30 @@ async fn fill_manifest_status(state: &AppState, apps: &mut [crate::model::AppVie
         return;
     }
     let statuses = probe.statuses(&ids).await;
-    crate::model::apply_manifest_status(apps, &statuses);
+    crate::model::apply_manifest_status(apps.iter_mut(), &statuses);
+}
+
+/// 工作台视图是「分组 → 应用」两层，单独收集 `moduleId` 后一次批量查。
+async fn fill_workspace_status(state: &AppState, view: &mut crate::model::WorkspaceView) {
+    let Some(probe) = &state.manifest_status else {
+        return;
+    };
+    let ids: Vec<String> = view
+        .groups
+        .iter()
+        .flat_map(|group| group.apps.iter())
+        .filter_map(|app| app.module_id.clone())
+        .collect();
+    if ids.is_empty() {
+        return;
+    }
+    let statuses = probe.statuses(&ids).await;
+    crate::model::apply_manifest_status(
+        view.groups
+            .iter_mut()
+            .flat_map(|group| group.apps.iter_mut()),
+        &statuses,
+    );
 }
 
 async fn list_apps(State(state): State<Arc<AppState>>, Ctx { ctx, instance }: Ctx) -> Response {
@@ -432,7 +455,10 @@ async fn clear_launch_url(
 /// 工作台清单。
 async fn workspace(State(state): State<Arc<AppState>>, Ctx { ctx, instance }: Ctx) -> Response {
     match state.service.workspace(&ctx).await {
-        Ok(view) => Json(view).into_response(),
+        Ok(mut view) => {
+            fill_workspace_status(&state, &mut view).await;
+            Json(view).into_response()
+        }
         Err(error) => service_problem_response(&error, &ctx, instance.as_str()),
     }
 }
@@ -440,7 +466,10 @@ async fn workspace(State(state): State<Arc<AppState>>, Ctx { ctx, instance }: Ct
 /// 最近访问。
 async fn recent(State(state): State<Arc<AppState>>, Ctx { ctx, instance }: Ctx) -> Response {
     match state.service.recent(&ctx).await {
-        Ok(rows) => Json(rows).into_response(),
+        Ok(mut rows) => {
+            fill_manifest_status(&state, &mut rows).await;
+            Json(rows).into_response()
+        }
         Err(error) => service_problem_response(&error, &ctx, instance.as_str()),
     }
 }
@@ -448,7 +477,10 @@ async fn recent(State(state): State<Arc<AppState>>, Ctx { ctx, instance }: Ctx) 
 /// 常用应用。
 async fn frequent(State(state): State<Arc<AppState>>, Ctx { ctx, instance }: Ctx) -> Response {
     match state.service.frequent(&ctx).await {
-        Ok(rows) => Json(rows).into_response(),
+        Ok(mut rows) => {
+            fill_manifest_status(&state, &mut rows).await;
+            Json(rows).into_response()
+        }
         Err(error) => service_problem_response(&error, &ctx, instance.as_str()),
     }
 }

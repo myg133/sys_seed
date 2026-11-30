@@ -388,11 +388,16 @@ pub(crate) fn view_of(row: &AppRow, scopes: Vec<String>) -> AppView {
 }
 
 /// 把 `moduleId -> 状态` 映射写进视图（纯函数，便于单测）。
-pub(crate) fn apply_manifest_status(
-    apps: &mut [AppView],
+///
+/// 接受任意 `&mut AppView` 迭代器：平铺列表直接 `iter_mut()`，
+/// 工作台的「分组 → 应用」用 `flat_map`。
+pub(crate) fn apply_manifest_status<'a, I>(
+    apps: I,
     statuses: &std::collections::HashMap<String, String>,
-) {
-    for app in apps.iter_mut() {
+) where
+    I: IntoIterator<Item = &'a mut AppView>,
+{
+    for app in apps {
         if let Some(module_id) = &app.module_id {
             app.manifest_status = statuses.get(module_id).cloned();
         }
