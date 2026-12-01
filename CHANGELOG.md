@@ -46,6 +46,18 @@
 - **E2E**：`e2e/files-io-newui.spec.ts`（选文件上传 → 任务出现；失败行 → 错误弹窗；
   导出有下载按钮）；`scripts/e2e-server.sh` 默认注入本地 FS 存储三件套。
 
+### REQ-020 消费方模块：模块迁移纳入 E2E/部署流程
+
+- **修复：模块表缺失导致请假页 500** —— `/api/leave/requests` 报
+  `relation "public.leave_request" does not exist`。平台的 `base migrate up`
+  **不含** `modules/*/migrations`，此前没有任何脚本应用它们。
+- `scripts/e2e-server.sh` 在平台迁移之后追加：① 逐个应用 `modules/*/migrations/*.up.sql`；
+  ② `xtask tenant-policies` 生成模块表的租户策略（缺 RLS = 该表完全无隔离）。
+- **按钮巡检 e2e 扩展为真实提交**（`e2e/buttons-newui.spec.ts`，11 条）：
+  角色 / 通知模板 / OAuth 客户端 / 组织部门 / 请假单都被**真实创建**并回读列表
+  （此前只验证「弹窗能打开」）。
+- 新增 `scripts/clean-e2e-data.sh`：按前缀清理 E2E 夹具（角色 / 模板 / 客户端 / 部门 / 请假 / 导入对象）。
+
 ### REQ-010 配置、品牌与 Feature Flag
 
 - **新建 `crates/platform-config`**（平台 crate）与前端 shell 的品牌接入：

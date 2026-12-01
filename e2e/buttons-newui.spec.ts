@@ -117,3 +117,88 @@ test('角色与权限：新建角色**真实提交**（POST /api/rbac/roles）',
   await expect(page.getByText(name, { exact: false })).toBeVisible();
   await expect(dialog).toHaveCount(0);
 });
+
+test('通知中心：新建模板**真实提交**（POST /api/notify/templates）', async ({ page }) => {
+  await login(page);
+  await gotoView(page, 'notify', '通知中心');
+
+  const code = `e2e.tpl.${Date.now()}`;
+  await page.getByRole('button', { name: '新建模板' }).click();
+  const dialog = page.getByTestId('pb-modal');
+  await dialog.getByLabel('模板编码').fill(code);
+  await dialog.getByLabel('标题模板').fill('E2E {name}');
+  await dialog.getByLabel('正文模板').fill('E2E body {name}');
+
+  const request = page.waitForRequest(
+    (r) => r.method() === 'POST' && new URL(r.url()).pathname.endsWith('/api/notify/templates'),
+  );
+  await dialog.getByRole('button', { name: '保存' }).click();
+  await request;
+
+  await expect(page.getByText('模板已创建')).toBeVisible();
+  await expect(page.getByText(code).first()).toBeVisible();
+});
+
+test('OAuth 客户端：新建客户端**真实提交**（POST /api/oauth/clients）', async ({ page }) => {
+  await login(page);
+  await gotoView(page, 'oauth', 'OAuth 客户端');
+
+  const name = `E2E 客户端 ${Date.now()}`;
+  await page.getByRole('button', { name: '新建客户端' }).click();
+  const dialog = page.getByTestId('pb-modal');
+  await dialog.getByLabel('名称').fill(name);
+  await dialog.getByLabel(/回调地址/).fill('https://e2e.example/callback');
+  await dialog.getByLabel(/授权类型/).fill('authorization_code');
+  await dialog.getByLabel(/Scope/).fill('openid');
+
+  const request = page.waitForRequest(
+    (r) => r.method() === 'POST' && new URL(r.url()).pathname.endsWith('/api/oauth/clients'),
+  );
+  await dialog.getByRole('button', { name: '保存' }).click();
+  await request;
+
+  await expect(page.getByText('客户端已创建').first()).toBeVisible();
+  await expect(page.getByText(name).first()).toBeVisible();
+});
+
+test('组织架构：新增部门**真实提交**（POST /api/org/org-node）', async ({ page }) => {
+  await login(page);
+  await gotoView(page, 'org', '组织架构');
+
+  const stamp = Date.now();
+  await page.locator('button[title="新增部门"]').click();
+  const dialog = page.getByTestId('pb-modal');
+  await dialog.getByLabel('节点编码').fill(`e2e-dept-${stamp}`);
+  await dialog.getByLabel('节点名称').fill(`E2E 部门 ${stamp}`);
+
+  const request = page.waitForRequest(
+    (r) => r.method() === 'POST' && new URL(r.url()).pathname.endsWith('/api/org/org-node'),
+  );
+  await dialog.getByRole('button', { name: '保存' }).click();
+  await request;
+
+  await expect(page.getByText('节点已创建')).toBeVisible();
+  await expect(page.getByText(`E2E 部门 ${stamp}`).first()).toBeVisible();
+});
+
+test('请假审批：申请请假**真实提交**（POST /api/leave/requests）', async ({ page }) => {
+  await login(page);
+  await gotoView(page, 'leave', '请假审批');
+
+  const stamp = Date.now();
+  const reason = `E2E 请假 ${stamp}`;
+  await page.getByTestId('leave-new').click();
+  await expect(page.getByTestId('leave-create')).toBeVisible();
+  await page.getByTestId('leave-starts-on').fill('2026-12-10');
+  await page.getByTestId('leave-ends-on').fill('2026-12-11');
+  await page.getByTestId('leave-reason').fill(reason);
+
+  const request = page.waitForRequest(
+    (r) => r.method() === 'POST' && new URL(r.url()).pathname.endsWith('/api/leave/requests'),
+  );
+  await page.getByTestId('leave-create').click();
+  await request;
+
+  await expect(page.getByText(/已保存为草稿/)).toBeVisible();
+  await expect(page.getByText(reason).first()).toBeVisible();
+});
