@@ -42,6 +42,7 @@
   let deptOpen = $state(false);
   let memberOpen = $state(false);
   let submitting = $state(false);
+  let syncing = $state(false);
   let notice = $state('');
   let deptParent = $state('');
   let deptCode = $state('');
@@ -49,6 +50,24 @@
   let memberUserId = $state('');
   let memberNodeId = $state('');
   let memberPrimary = $state(false);
+
+  /** 全量同步：POST /api/org/scim/full-sync。 */
+  async function runSync(): Promise<void> {
+    if (syncing) {
+      return;
+    }
+    syncing = true;
+    try {
+      // 端点用 Json 提取器（要求 content-type）→ 必须带一个空对象 body。
+      await props.client.request({ path: '/api/org/scim/full-sync', method: 'POST', body: {} });
+      notice = $i18n.t('org.syncStarted');
+      await reload();
+    } catch (error) {
+      failure = error instanceof Error ? error.message : $i18n.t('org.loadFailed');
+    } finally {
+      syncing = false;
+    }
+  }
 
   /** 新建部门：POST /api/org/org-node。 */
   async function submitDept(): Promise<void> {
@@ -178,10 +197,13 @@
   </div>
   <div class="pb-page-actions">
     <Button
-      disabled={true} title={$i18n.t('common.notImplemented')}>
+      disabled={!props.canSync || syncing}
+      title={props.canSync ? '' : $i18n.t('org.needSyncPerm')}
+      onclick={() => void runSync()}
+    >
       <Icon name="refresh" size={16} />
       {$i18n.t('org.scimSync')}
-      </Button>
+    </Button>
     <Button
       variant="primary"
       disabled={!props.canWrite}

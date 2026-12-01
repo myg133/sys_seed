@@ -92,6 +92,27 @@
   }
 
   /** 链校验（`GET /api/audit/verify`）。 */
+  /** 归档：POST /api/audit/archive。 */
+  async function runArchive(): Promise<void> {
+    verifyNotice = null;
+    try {
+      const result = await props.client.request<{ moved?: number }>({
+        path: '/api/audit/archive',
+        method: 'POST',
+      });
+      verifyNotice = {
+        tone: 'ok',
+        text: $i18n.t('audit.archivedCount', { count: result?.moved ?? 0 }),
+      };
+      reset();
+    } catch (error) {
+      verifyNotice = {
+        tone: 'danger',
+        text: error instanceof Error ? error.message : $i18n.t('audit.loadFailed'),
+      };
+    }
+  }
+
   async function verifyChain(): Promise<void> {
     verifyNotice = null;
     try {
@@ -123,10 +144,14 @@
     <p class="pb-page-sub">{$i18n.t('audit.pageDesc')}</p>
   </div>
   <div class="pb-page-actions">
-    <Button disabled={true} title={$i18n.t('common.notImplemented')}>
+    <Button
+      disabled={!props.canArchive}
+      title={props.canArchive ? '' : $i18n.t('audit.needArchivePerm')}
+      onclick={() => void runArchive()}
+    >
       <Icon name="folder" size={16} />
       {$i18n.t('audit.archive')}
-      </Button>
+    </Button>
     <Button
       variant="primary"
       disabled={!props.canVerify}

@@ -79,6 +79,25 @@
     return { code: str(p['code']), name: str(p['name']), kind: str(p['kind']) };
   }
 
+  /** 导出角色 × 权限矩阵（CSV，纯前端生成）。 */
+  function exportMatrix(): void {
+    const rows: string[][] = [['role', 'permission']];
+    for (const role of roles) {
+      for (const code of role.permissions) {
+        rows.push([role.code, code]);
+      }
+    }
+    const csv = rows.map((row) => row.join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'role-matrix.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+    notice = $i18n.t('roles.exported');
+  }
+
   /** 新建角色：POST /api/rbac/roles。 */
   async function submitCreate(): Promise<void> {
     if (submitting) {
@@ -197,10 +216,10 @@
     </p>
   </div>
   <div class="pb-page-actions">
-    <Button disabled={true} title={$i18n.t('common.notImplemented')}>
+    <Button onclick={exportMatrix}>
       <Icon name="download" size={16} />
       {$i18n.t('roles.exportMatrix')}
-      </Button>
+    </Button>
     <Button
       variant="primary"
       disabled={!props.canWrite}
