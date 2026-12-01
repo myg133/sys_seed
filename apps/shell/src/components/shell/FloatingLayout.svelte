@@ -177,7 +177,7 @@
     const rawLeft = alignRight ? ballCx - width : ballCx;
     const left = Math.min(Math.max(rawLeft, margin), Math.max(margin, W - width - margin));
 
-    return { left, top, width, openUp, height };
+    return { left, top, width, openUp, alignRight, height };
   });
 
   /* ── 生命周期 ── */
@@ -425,6 +425,7 @@
   <div
     class="pb-fnav-panel"
     class:pb-is-up={panelLayout.openUp}
+    class:pb-align-right={panelLayout.alignRight}
     role="menu"
     aria-hidden={!open}
     style={`left:${panelLayout.left}px;top:${panelLayout.top}px;width:${panelLayout.width}px;height:${panelLayout.height}px`}
@@ -550,12 +551,17 @@
     flex-direction: column;
     overflow-y: auto;
     overscroll-behavior: contain;
+    /* 球所在的那个角向内挖一个圆弧（球半径 + 余量），让面板「咬」住球。
+       mask 会连 box-shadow 一起裁掉 → 阴影改用 drop-shadow 跟随形状。 */
+    --notch: 34px;
+    -webkit-mask-image: var(--notch-mask);
+    mask-image: var(--notch-mask);
+    filter: drop-shadow(0 10px 24px rgb(0 0 0 / 0.14));
     gap: 2px;
     padding: 8px;
     border: 1px solid var(--ui-line);
     border-radius: 16px;
     background: var(--ui-surface);
-    box-shadow: var(--ui-shadow-2);
     opacity: 0;
     pointer-events: none;
     transform: translateY(8px) scale(0.98);
@@ -563,6 +569,20 @@
     transition:
       opacity 0.16s var(--ui-ease),
       transform 0.18s var(--ui-ease);
+  }
+
+  /* 凹口位置：球盖哪个角，就在哪个角挖 */
+  .pb-fnav-panel.pb-is-up.pb-align-right {
+    --notch-mask: radial-gradient(circle var(--notch) at right bottom, transparent 98.5%, #000 100%);
+  }
+  .pb-fnav-panel.pb-is-up:not(.pb-align-right) {
+    --notch-mask: radial-gradient(circle var(--notch) at left bottom, transparent 98.5%, #000 100%);
+  }
+  .pb-fnav-panel:not(.pb-is-up).pb-align-right {
+    --notch-mask: radial-gradient(circle var(--notch) at right top, transparent 98.5%, #000 100%);
+  }
+  .pb-fnav-panel:not(.pb-is-up):not(.pb-align-right) {
+    --notch-mask: radial-gradient(circle var(--notch) at left top, transparent 98.5%, #000 100%);
   }
 
   /* 向下展开时，锚点在上边 */
