@@ -2319,6 +2319,18 @@ async fn run_migrate(action: MigrateAction) -> Result<(), Failure> {
             } else {
                 println!("迁移：已应用版本 {applied:?}");
             }
+
+            // ⚠️ **模块迁移**（`modules/*/migrations`）—— 平台的 `migrations/` 只含平台表。
+            // 不应用的话 `/api/leave/*` 等模块端点会 500（relation "... " does not exist）。
+            // 与平台迁移同命令、同连接（超管），部署侧的 migrate Job 不需要改。
+            let module_applied =
+                migrate::migrate_up_modules(&pool, std::path::Path::new(&config.manifest_root))
+                    .await?;
+            if module_applied.is_empty() {
+                println!("模块迁移：没有待应用的迁移");
+            } else {
+                println!("模块迁移：已应用 {module_applied:?}");
+            }
         }
         MigrateAction::Down { target } => {
             let reverted = migrate::migrate_down(&pool, &migrator, target).await?;

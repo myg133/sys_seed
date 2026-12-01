@@ -101,23 +101,8 @@ fi
 echo "迁移（管理员连接）…"
 DATABASE_URL="$ADMIN_URL" cargo run -q -p platform-server --bin base -- migrate up
 
-# ---------------------------------------------------------------------------
-# 模块迁移（`modules/*/migrations`）—— 平台的 `migrate up` **不含**模块表
-# ---------------------------------------------------------------------------
-#
-# ⚠️ 不应用的话 `/api/leave/requests` 直接 500：
-#   relation "public.leave_request" does not exist
-# 模块表是「模块自带迁移」的形态（leave / sandbox），部署与 E2E 都要应用。
-echo "模块迁移（modules/*/migrations）…"
-for up in modules/*/migrations/*.up.sql; do
-  [ -e "$up" ] || continue
-  if command -v psql >/dev/null 2>&1; then
-    psql "$ADMIN_URL" -v ON_ERROR_STOP=1 -q -f "$up"
-  else
-    podman exec -i base-postgres psql -v ON_ERROR_STOP=1 -q -U base -d base_test < "$up"
-  fi
-done
-
+# ⚠️ `migrate up` **已经包含**模块迁移（`modules/*/migrations`）——
+# 不需要再手工 `psql < modules/...`（那样会有两套实现，迟早漂移）。
 # 模块表的租户策略（RLS）由 `xtask` 按 manifest 的 `tenantScoped` 生成 ——
 # 缺了它等于「该表完全无隔离」。
 echo "租户策略（模块表）…"

@@ -58,6 +58,18 @@ RUN mkdir -p /app/manifests /app/manifests-crates \
          fi; \
        done
 
+# 模块**迁移**也要进镜像：`base migrate up` 按 `BASE_MANIFEST_ROOT` 扫
+# `<root>/modules/*/migrations/*.up.sql`（平台 `migrations/` 不含模块表）。
+# 收进独立目录，runtime 阶段合并到 `/app/modules/<模块>/migrations/`。
+RUN mkdir -p /app/manifest-migrations \
+    && cd /app/modules \
+    && for dir in */; do \
+         if [ -d "${dir}migrations" ]; then \
+           mkdir -p "/app/manifest-migrations/${dir}migrations"; \
+           cp "${dir}"migrations/*.sql "/app/manifest-migrations/${dir}migrations/" 2>/dev/null || true; \
+         fi; \
+       done
+
 # recipe 只描述依赖图；cook 先把依赖编进缓存层
 RUN cargo chef prepare --recipe-path recipe.json
 RUN cargo chef cook --release --locked --jobs "${CARGO_BUILD_JOBS}" --recipe-path recipe.json
@@ -101,6 +113,8 @@ WORKDIR /app
 COPY --from=builder /app/target/release/base /usr/local/bin/base
 COPY --from=builder /app/migrations/ /app/migrations/
 COPY --from=builder /app/manifests/ /app/modules/
+# 合并进各模块目录（`/app/modules/<模块>/migrations/`）—— COPY 目录会合并内容。
+COPY --from=builder /app/manifest-migrations/ /app/modules/
 COPY --from=builder /app/manifests-crates/ /app/crates/
 COPY --from=frontend /app/apps/shell/dist/ /app/static/
 

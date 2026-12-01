@@ -22,12 +22,20 @@
 | # | 步骤 | 做什么 | 用什么连接 | 漏了会怎样 |
 |---|---|---|---|---|
 | 1 | **应用角色** | 建普通角色（`base_app`）+ 组角色 `base_platform_app` | 超级用户 | 应用**连不上**（角色不存在） |
-| 2 | **迁移** | 建表（`base migrate up`） | 超级用户（要 DDL） | 表不存在 → 策略步骤失败 |
+| 2 | **迁移** | 建表（`base migrate up`，**含** `modules/*/migrations`） | 超级用户（要 DDL） | 表不存在 → 策略步骤失败 |
 | 3 | **策略** | 按 manifest 生成 RLS policy（`base tenant-policies`） | 超级用户（要表属主权限） | 租户作用域表**完全没有隔离** |
 | 4 | **应用** | 起服务 | **普通角色**（`base_app`） | 用超级用户起 → **直接拒绝启动**（退出码 3） |
 
 > 步骤 2 与 3 的顺序是硬约束：策略是对**已建好的表**做的，先建表再建策略。
 > 详见 §3.4「应用角色与 RLS」。
+>
+> **步骤 2 的「迁移」包含哪些**：平台的 `migrations/`（平台表、种子、函数）**加上**
+> 每个模块的 `modules/<模块>/migrations/*.up.sql`。两者都在 `base migrate up`
+> 这一条命令里应用 —— 模块迁移用独立的记账表 `_module_migrations(module, version)`，
+> 与 sqlx 的 `_sqlx_migrations` 分开（多个模块共用一个 Migrator 会互相判为
+> 「多余的迁移」而报错）。镜像里模块目录只带 `manifest.json` + `migrations/*.sql`，
+> **不含模块源码**。部署侧（compose 的 `migrate` 服务 / Helm 的 migrate Job）
+> 不需要改：它们调用的就是同一条 `migrate up`。
 
 ---
 

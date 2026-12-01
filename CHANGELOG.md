@@ -51,8 +51,13 @@
 - **修复：模块表缺失导致请假页 500** —— `/api/leave/requests` 报
   `relation "public.leave_request" does not exist`。平台的 `base migrate up`
   **不含** `modules/*/migrations`，此前没有任何脚本应用它们。
-- `scripts/e2e-server.sh` 在平台迁移之后追加：① 逐个应用 `modules/*/migrations/*.up.sql`；
-  ② `xtask tenant-policies` 生成模块表的租户策略（缺 RLS = 该表完全无隔离）。
+- **`base migrate up` 现在**同时应用模块迁移：扫 `$BASE_MANIFEST_ROOT/modules/*/migrations/*.up.sql`，
+  记账表 `_module_migrations(module, version)`（每个文件在自己的事务里执行 + 落记录）。
+  部署侧（compose `migrate` 服务 / Helm migrate Job）**不用改** —— 同一条命令。
+- **Dockerfile** 把模块 `migrations/*.sql` 收进镜像（`/app/modules/<模块>/migrations/`，
+  模块源码仍不进镜像）；否则运行期 `migrate up` 找不到文件。
+- `scripts/e2e-server.sh` 不再手工 `psql < modules/...`（两套实现迟早漂移），
+  只保留 `xtask tenant-policies` 生成模块表的租户策略（缺 RLS = 该表完全无隔离）。
 - **按钮巡检 e2e 扩展为真实提交**（`e2e/buttons-newui.spec.ts`，11 条）：
   角色 / 通知模板 / OAuth 客户端 / 组织部门 / 请假单都被**真实创建**并回读列表
   （此前只验证「弹窗能打开」）。
