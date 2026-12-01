@@ -11,17 +11,21 @@
 //! `SELECT … FOR UPDATE SKIP LOCKED`（`platform_storage::store::StorageStore::claim_jobs`）→
 //! 多实例天然不重复。本模块只负责「装配 + 循环」，不重复实现认领语义。
 //!
-//! # ⚠️ 对象存储是**本地 FS 真实现**
+//! # 对象存储后端与 web 进程**同源**
 //!
-//! 本命令装配 `LocalFsStore`（D319）。S3 的 `S3Store` 只有 SigV4 签名按官方向量验证，
-//! **没有真实端点证明可用**（TD-059）→ 这里不装配它。
+//! 本命令按 `BASE_STORAGE_BACKEND` 装配 `LocalFsStore` 或 `S3Store`（D319 / TD-059 已关闭）。
+//! ⚠️ **必须与 web 进程用同一组环境变量**：导入任务读的源对象和导出任务写的目标对象
+//! 都落在这个后端上 —— 两边配不一样就会「任务完成但文件找不到」。
 
 use std::sync::Arc;
 
 use anyhow::{Context, Result, bail};
 use platform_core::RequestContext;
 use platform_db::{DbOptions, TenantDb};
-use platform_storage::config::{LocalStorageEnv, StorageConfig, StorageConfigSource};
+use platform_storage::config::{
+    StorageBackendEnv, StorageConfig, StorageConfigSource,
+};
+use platform_storage::object_store::ObjectStore;
 use platform_storage::object_store::local_fs::LocalFsStore;
 use platform_storage::scanner::NoopScanner;
 use platform_storage::service::StorageService;
@@ -121,18 +125,26 @@ pub async fn run_rounds(
 /// 用 [`StorageSettings::default()`](platform_storage::config::StorageSettings) 对应的缺省值。
 /// 生产环境要读库里的配置时，由装配层注入真正的 [`StorageConfigSource`]。
 ///
-/// # ⚠️ 存储后端的三个环境变量**必须齐**
+/// # ⚠️ 存储后端的环境变量**必须齐**
 ///
-/// `BASE_STORAGE_ROOT` / `BASE_STORAGE_PRESIGN_SECRET` / `BASE_STORAGE_PRESIGN_KEY_ID`，
-/// 缺一个 → 直接失败（**不是**静默用默认根目录）。
+/// - `=local`（默认）：`BASE_STORAGE_ROOT` / `BASE_STORAGE_PRESIGN_SECRET` /
+///   `BASE_STORAGE_PRESIGN_KEY_ID`；
+/// - `=s3`：`BASE_STORAGE_S3_ENDPOINT` / `_BUCKET` / `_ACCESS_KEY` / `_SECRET_KEY`
+///   （可选 `_REGION` / `_USE_TLS`）+ 两个预签名变量。
+///
+/// 缺一个 → 直接失败（**不是**静默用默认根目录 / 默认端点）。
 pub async fn build_service(database_url: &str, tenant: &str) -> Result<(StorageService, ())> {
     if tenant.trim().is_empty() {
         bail!("缺少租户 ID：导入导出任务是租户级的（D324），必须用 --tenant 指定");
     }
 
     // ⚠️ 先读环境变量：缺了就**不要**白连一次数据库。
-    let Some(env) = LocalStorageEnv::from_env() else {
-        bail!("缺少 BASE_STORAGE_ROOT / BASE_STORAGE_PRESIGN_SECRET / BASE_STORAGE_PRESIGN_KEY_ID");
+    let Some(backend) = StorageBackendEnv::from_env() else {
+        bail!(
+            "缺少存储后端配置：=local 需要 BASE_STORAGE_ROOT / BASE_STORAGE_PRESIGN_SECRET / \
+             BASE_STORAGE_PRESIGN_KEY_ID；=s3 另需 BASE_STORAGE_S3_ENDPOINT / _BUCKET / \
+             _ACCESS_KEY / _SECRET_KEY"
+        );
     };
 
     let db = TenantDb::connect(database_url, DbOptions::default())
@@ -140,7 +152,26 @@ pub async fn build_service(database_url: &str, tenant: &str) -> Result<(StorageS
         .context("连接数据库失败")?;
     let store = StorageStore::new(db);
 
-    let objects = Arc::new(LocalFsStore::new(env.root));
+    let (objects, presign_secret, presign_key_id): (Arc<dyn ObjectStore>, Vec<u8>, String) =
+        match backend {
+            StorageBackendEnv::Local(env) => (
+                Arc::new(LocalFsStore::new(env.root)),
+                env.presign_secret.into_bytes(),
+                env.presign_key_id,
+            ),
+            StorageBackendEnv::S3(env) => {
+                let store = platform_storage::object_store::s3::S3Store::new(env.config);
+                store
+                    .ensure_bucket()
+                    .await
+                    .context("S3 桶不可用（检查端点 / 凭据 / 网络）")?;
+                (
+                    Arc::new(store) as Arc<dyn ObjectStore>,
+                    env.presign_secret.into_bytes(),
+                    env.presign_key_id,
+                )
+            }
+        };
     let scanner = Arc::new(NoopScanner);
     let config = StorageConfig::new(Arc::new(DefaultConfigSource));
 
@@ -149,8 +180,8 @@ pub async fn build_service(database_url: &str, tenant: &str) -> Result<(StorageS
         config,
         objects,
         scanner,
-        env.presign_secret.into_bytes(),
-        env.presign_key_id,
+        presign_secret,
+        presign_key_id,
     );
     Ok((service, ()))
 }

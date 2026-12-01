@@ -4,6 +4,29 @@
 
 ## Unreleased
 
+### REQ-018 文件存储：S3 传输层接线（TD-059 关闭）
+
+- **`S3Store` 从「只做协议」升级为真传输**（`crates/platform-storage/src/object_store/s3.rs`）：
+  - SigV4 **header 签名**（`host;x-amz-content-sha256;x-amz-date`）+ 原有预签名；
+  - `put` / `get` / `delete` 与分片四件套（Create / UploadPart / ListParts /
+    Complete / Abort），按片号**升序**合并；缺片先报 `PART_MISSING`；
+  - 启动时 `ensure_bucket`（`HEAD` → 404 则 `PUT`；并发创建 409 视为成功）；
+  - 错误映射：404 → `STORAGE_OBJECT_NOT_FOUND`（DELETE 幂等成功）、
+    401/403 → 凭据拒绝、其它 → `INTERNAL_ERROR`；响应体只进 `tracing::warn`（截断 512 B）。
+- **装配层按后端选择**（`config::StorageBackendEnv`）：
+  `BASE_STORAGE_BACKEND=local`（默认，行为不变）| `s3`；
+  S3 另需 `BASE_STORAGE_S3_ENDPOINT` / `_BUCKET` / `_ACCESS_KEY` / `_SECRET_KEY`
+  （可选 `_REGION`（默认 `us-east-1`）/ `_USE_TLS`），预签名两个变量仍必需。
+  `platform-server` 与 `xtask storage worker` **同源装配**。
+- **测试**：`tests/storage_s3.rs` 对真实 MinIO 跑通 8 条（env-gated，
+  无 `BASE_STORAGE_S3_TEST_ENDPOINT` 时明码跳过）：往返、中文 key、
+  乱序分片 + sha256、缺片、abort、错凭据。
+- **测试基建修复**：`tests/common` 增加进程内串行 guard —— 同一二进制的真库用例
+  共享租户且 `setup()` 清表，并行跑会随机 404（「串行全绿、并行随机红」）。
+- **已知限制**：分片会话在进程内存（重启后未完成的分片上传需重新发起）；
+  `complete` 的 sha256 需 complete 后重新 GET 对象；S3 要求除最后一片外每片 ≥ 5 MiB
+  （默认 `storage.partSizeBytes` = 8 MiB，满足）。
+
 ### REQ-010 配置、品牌与 Feature Flag
 
 - **新建 `crates/platform-config`**（平台 crate）与前端 shell 的品牌接入：

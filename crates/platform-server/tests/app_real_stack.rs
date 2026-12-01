@@ -222,6 +222,9 @@ async fn world() -> World {
         )),
         checker: checker.clone()
             as Arc<dyn platform_core::extension::permission::PermissionChecker>,
+        // 这条栈只验证应用注册/配置路径，不需要 manifest 草稿与状态探针。
+        manifest_drafts: None,
+        manifest_status: None,
         refresher: checker as Arc<dyn platform_core::extension::permission::PermissionRefresher>,
     });
     let router = axum::Router::new()

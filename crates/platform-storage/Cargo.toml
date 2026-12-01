@@ -34,11 +34,21 @@ base64.workspace = true
 # 常数时间比较（防时序侧信道，D322 / TD-062）
 subtle.workspace = true
 bytes.workspace = true
+# S3 出站传输（TD-059）：与 platform-notify / platform-oauth 同款栈
+# （hyper + hyper-util + hyper-rustls），**不引 reqwest**。
+# ⚠️ 这些 crate 全在 `Cargo.lock` 里（由 REQ-008/013 引入），不新增条目。
+# `http-body-util` 从 dev-dependency 升为正式依赖（同一版本，不新增）。
+hyper.workspace = true
+hyper-util.workspace = true
+http.workspace = true
+http-body-util.workspace = true
+hyper-rustls.workspace = true
+rustls.workspace = true
+webpki-roots = "1"
 
 [dev-dependencies]
 # 测试要驱动 axum 路由（`ServiceExt::oneshot`），不连网络。
 tower.workspace = true
-http-body-util.workspace = true
 # 真实库集成测试要直连（管理员连接 + 应用角色连接）。
 sqlx.workspace = true
 # C-5 契约扫描入口（`check_c5_for` / `scan_auth_calls`）。

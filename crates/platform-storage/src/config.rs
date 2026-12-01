@@ -225,6 +225,158 @@ fn non_empty(value: Option<String>) -> Option<String> {
     value.filter(|v| !v.trim().is_empty())
 }
 
+// ---------------------------------------------------------------------------
+// 对象存储后端选择（环境变量 `BASE_STORAGE_BACKEND`）
+// ---------------------------------------------------------------------------
+
+/// 后端选择的键：`local`（默认）| `s3`。
+pub const STORAGE_BACKEND_ENV: &str = "BASE_STORAGE_BACKEND";
+/// S3 端点（**不含协议**，如 `127.0.0.1:9000`）。
+pub const S3_ENDPOINT_ENV: &str = "BASE_STORAGE_S3_ENDPOINT";
+/// S3 区域（默认 `us-east-1`；MinIO 忽略该值，但 SigV4 必须带）。
+pub const S3_REGION_ENV: &str = "BASE_STORAGE_S3_REGION";
+/// S3 桶名（启动时不存在会自动创建）。
+pub const S3_BUCKET_ENV: &str = "BASE_STORAGE_S3_BUCKET";
+/// S3 access key id。
+pub const S3_ACCESS_KEY_ENV: &str = "BASE_STORAGE_S3_ACCESS_KEY";
+/// S3 secret access key（**敏感，永不进日志**）。
+pub const S3_SECRET_KEY_ENV: &str = "BASE_STORAGE_S3_SECRET_KEY";
+/// 是否用 https（`true` / `false`；默认 `false` —— 本地 MinIO 是明文）。
+pub const S3_USE_TLS_ENV: &str = "BASE_STORAGE_S3_USE_TLS";
+
+/// S3 后端的装配配置。
+///
+/// ⚠️ 预签名密钥（`BASE_STORAGE_PRESIGN_*`）在 S3 后端下**仍然必需**：
+/// 平台的下载链接走自己的 `/api/storage/objects/...?token=` 中转，
+/// 不把 S3 端点直接暴露给浏览器。
+#[derive(Clone, PartialEq, Eq)]
+pub struct S3StorageEnv {
+    /// S3 连接配置。
+    pub config: crate::object_store::s3::S3Config,
+    /// 预签名密钥（**敏感**）。
+    pub presign_secret: String,
+    /// 密钥标识。
+    pub presign_key_id: String,
+}
+
+impl S3StorageEnv {
+    /// 从「查环境变量」的函数构造；缺必填项 → `None`（装配层 warn 后跳过存储路由）。
+    pub fn from_lookup(lookup: impl Fn(&str) -> Option<String>) -> Option<Self> {
+        let endpoint = non_empty(lookup(S3_ENDPOINT_ENV))?;
+        let bucket = non_empty(lookup(S3_BUCKET_ENV))?;
+        let access_key = non_empty(lookup(S3_ACCESS_KEY_ENV))?;
+        let secret_key = non_empty(lookup(S3_SECRET_KEY_ENV))?;
+        let presign_secret = non_empty(lookup(PRESIGN_SECRET_ENV))?;
+        let presign_key_id = non_empty(lookup(PRESIGN_KEY_ID_ENV))?;
+        if !is_valid_bucket_name(&bucket) {
+            // 桶名非法 → 装配视为「未配置」（`main.rs` 的 warn 会带出这条提示）。
+            tracing::warn!(bucket = %bucket, "the s3 bucket name is not valid");
+            return None;
+        }
+        let region = non_empty(lookup(S3_REGION_ENV)).unwrap_or_else(|| "us-east-1".to_string());
+        let use_tls = match non_empty(lookup(S3_USE_TLS_ENV)) {
+            None => false,
+            Some(value) => match value.trim().to_ascii_lowercase().as_str() {
+                "true" | "1" | "yes" => true,
+                "false" | "0" | "no" => false,
+                other => {
+                    tracing::warn!(value = %other, "the s3 use-tls flag is not a boolean");
+                    return None;
+                }
+            },
+        };
+        let endpoint = endpoint
+            .trim_start_matches("https://")
+            .trim_start_matches("http://")
+            .trim_end_matches('/')
+            .to_string();
+        Some(Self {
+            config: crate::object_store::s3::S3Config::new(
+                region, endpoint, bucket, access_key, secret_key, use_tls,
+            ),
+            presign_secret,
+            presign_key_id,
+        })
+    }
+
+    /// 从真实环境变量构造。
+    pub fn from_env() -> Option<Self> {
+        Self::from_lookup(|key| std::env::var(key).ok())
+    }
+}
+
+impl std::fmt::Debug for S3StorageEnv {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // 密钥打码交给 `S3Config` 的 Debug（它已经把 secret 固定成 `***`）。
+        f.debug_struct("S3StorageEnv")
+            .field("config", &self.config)
+            .field("presign_secret", &"***")
+            .field("presign_key_id", &self.presign_key_id)
+            .finish()
+    }
+}
+
+/// 存储后端（装配层据此选 `LocalFsStore` 或 `S3Store`）。
+pub enum StorageBackendEnv {
+    /// 本地文件系统。
+    Local(LocalStorageEnv),
+    /// S3 兼容端点（MinIO / AWS / 其它）。
+    S3(S3StorageEnv),
+}
+
+impl StorageBackendEnv {
+    /// 从「查环境变量」的函数构造。
+    ///
+    /// - `BASE_STORAGE_BACKEND` 缺省或 `local` → 本地 FS；
+    /// - `s3` → S3（缺必填项返回 `None`）；
+    /// - 其它值 / 必填项缺失 → `None`（装配层 warn 后**不挂** `/api/storage/*`）。
+    pub fn from_lookup(lookup: impl Fn(&str) -> Option<String>) -> Option<Self> {
+        match non_empty(lookup(STORAGE_BACKEND_ENV))
+            .map(|value| value.trim().to_ascii_lowercase())
+            .as_deref()
+        {
+            None | Some("local") => LocalStorageEnv::from_lookup(lookup).map(Self::Local),
+            Some("s3") => S3StorageEnv::from_lookup(lookup).map(Self::S3),
+            Some(other) => {
+                tracing::warn!(value = %other, "unknown storage backend (expected local or s3)");
+                None
+            }
+        }
+    }
+
+    /// 从真实环境变量构造。
+    pub fn from_env() -> Option<Self> {
+        Self::from_lookup(|key| std::env::var(key).ok())
+    }
+}
+
+impl std::fmt::Debug for StorageBackendEnv {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Local(env) => f.debug_tuple("Local").field(env).finish(),
+            Self::S3(env) => f.debug_tuple("S3").field(env).finish(),
+        }
+    }
+}
+
+/// S3 桶名规则（AWS S3 / MinIO 共同接受的最小子集）。
+///
+/// 3–63 字符，小写字母 / 数字 / `-` / `.`，首尾必须是字母或数字。
+fn is_valid_bucket_name(bucket: &str) -> bool {
+    let len = bucket.len();
+    if !(3..=63).contains(&len) {
+        return false;
+    }
+    let bytes = bucket.as_bytes();
+    let is_alnum = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit();
+    if !is_alnum(bytes[0]) || !is_alnum(bytes[len - 1]) {
+        return false;
+    }
+    bucket
+        .bytes()
+        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'.')
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -366,5 +518,136 @@ mod tests {
         let config = StorageConfig::new(Arc::new(Empty));
         let settings = config.settings(&RequestContext::new()).await;
         assert_eq!(settings, StorageSettings::default());
+    }
+    // -- 对象存储后端选择 -------------------------------------------------
+
+    fn lookup_from<'a>(map: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> Option<String> + 'a {
+        move |key| {
+            map.iter()
+                .find(|(k, _)| *k == key)
+                .map(|(_, v)| (*v).to_string())
+        }
+    }
+
+    fn local_env() -> Vec<(&'static str, &'static str)> {
+        vec![
+            (STORAGE_ROOT_ENV, "/tmp/storage"),
+            (PRESIGN_SECRET_ENV, "secret"),
+            (PRESIGN_KEY_ID_ENV, "k1"),
+        ]
+    }
+
+    fn s3_env() -> Vec<(&'static str, &'static str)> {
+        vec![
+            (STORAGE_BACKEND_ENV, "s3"),
+            (S3_ENDPOINT_ENV, "127.0.0.1:9000"),
+            (S3_BUCKET_ENV, "base-storage"),
+            (S3_ACCESS_KEY_ENV, "AKID"),
+            (S3_SECRET_KEY_ENV, "SECRET"),
+            (PRESIGN_SECRET_ENV, "presign"),
+            (PRESIGN_KEY_ID_ENV, "k1"),
+        ]
+    }
+
+    /// 缺省后端 → 本地 FS（兼容既有部署）。
+    #[test]
+    fn the_default_backend_is_local() {
+        let env = StorageBackendEnv::from_lookup(lookup_from(&local_env())).expect("应装配");
+        assert!(matches!(env, StorageBackendEnv::Local(_)), "{env:?}");
+    }
+
+    /// `s3` 完整配置 → S3，字段逐个对。
+    #[test]
+    fn a_complete_s3_environment_is_parsed() {
+        let env = StorageBackendEnv::from_lookup(lookup_from(&s3_env())).expect("应装配");
+        let StorageBackendEnv::S3(s3) = env else {
+            panic!("必须是 S3");
+        };
+        let config = &s3.config;
+        assert_eq!(config.endpoint, "127.0.0.1:9000");
+        assert_eq!(config.bucket, "base-storage");
+        assert_eq!(config.access_key, "AKID");
+        assert_eq!(config.region, "us-east-1", "区域默认值");
+        assert!(!config.use_tls, "默认明文");
+        assert_eq!(s3.presign_secret, "presign");
+        assert_eq!(s3.presign_key_id, "k1");
+        // 密钥不进 Debug。
+        let debug = format!("{s3:?}");
+        assert!(!debug.contains("SECRET"), "Debug 不得含 secret：{debug}");
+        assert!(debug.contains("***"), "{debug}");
+    }
+
+    /// 端点可以带协议前缀（宽松解析）；`use_tls` 显式覆盖。
+    #[test]
+    fn the_s3_endpoint_accepts_a_scheme_prefix_and_tls_flag() {
+        let mut map = s3_env();
+        map.retain(|(k, _)| *k != S3_ENDPOINT_ENV);
+        map.push((S3_ENDPOINT_ENV, "https://s3.example.com/"));
+        map.push((S3_USE_TLS_ENV, "true"));
+        let env = StorageBackendEnv::from_lookup(lookup_from(&map)).expect("应装配");
+        let StorageBackendEnv::S3(s3) = env else {
+            panic!("必须是 S3");
+        };
+        assert_eq!(s3.config.endpoint, "s3.example.com");
+        assert!(s3.config.use_tls);
+    }
+
+    /// 缺必填项（secret / presign）→ `None`（装配层跳过存储路由）。
+    #[test]
+    fn a_s3_environment_missing_required_values_is_rejected() {
+        for missing in [
+            S3_SECRET_KEY_ENV,
+            S3_ACCESS_KEY_ENV,
+            S3_BUCKET_ENV,
+            S3_ENDPOINT_ENV,
+            PRESIGN_SECRET_ENV,
+        ] {
+            let map: Vec<(&str, &str)> = s3_env()
+                .into_iter()
+                .filter(|(k, _)| *k != missing)
+                .collect();
+            assert!(
+                StorageBackendEnv::from_lookup(lookup_from(&map)).is_none(),
+                "缺 {missing} 时必须拒绝"
+            );
+        }
+    }
+
+    /// 未知后端 / 非法桶名 / 非法布尔 → `None`。
+    #[test]
+    fn invalid_backends_are_rejected() {
+        let mut map = s3_env();
+        map.retain(|(k, _)| *k != STORAGE_BACKEND_ENV);
+        map.push((STORAGE_BACKEND_ENV, "gcs"));
+        assert!(
+            StorageBackendEnv::from_lookup(lookup_from(&map)).is_none(),
+            "未知后端"
+        );
+
+        let mut map = s3_env();
+        map.retain(|(k, _)| *k != S3_BUCKET_ENV);
+        map.push((S3_BUCKET_ENV, "Bad_Bucket"));
+        assert!(
+            StorageBackendEnv::from_lookup(lookup_from(&map)).is_none(),
+            "非法桶名"
+        );
+
+        let mut map = s3_env();
+        map.push((S3_USE_TLS_ENV, "maybe"));
+        assert!(
+            StorageBackendEnv::from_lookup(lookup_from(&map)).is_none(),
+            "非法布尔"
+        );
+    }
+
+    /// 桶名校验的边界（3/63 合法，2/64 非法，首尾字符有约束）。
+    #[test]
+    fn the_bucket_name_rules_are_enforced() {
+        for good in ["abc", "base-storage", "a1.b2", &"a".repeat(63)] {
+            assert!(is_valid_bucket_name(good), "应接受：{good}");
+        }
+        for bad in ["", "ab", &"a".repeat(64), "-abc", "abc-", "Abc", "a_b"] {
+            assert!(!is_valid_bucket_name(bad), "应拒绝：{bad:?}");
+        }
     }
 }

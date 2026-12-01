@@ -13,6 +13,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let db = platform_db::TenantDb::connect(&url, platform_db::DbOptions::default()).await?;
     let drafts = platform_server::external::ExternalManifestDrafts::new(
         platform_external::PgManifestStore::new(db),
+        None,
     );
 
     let first = drafts.ensure_draft("smoke-draft", "Smoke Draft").await?;

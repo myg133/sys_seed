@@ -1348,7 +1348,7 @@ impl platform_notify::config::NotifyConfigSource for PlatformNotifyConfigSource 
 /// |------|------|------|
 /// | `StorageStore` | `platform-db` 的租户作用域入口 | 对象 / 上传会话 / 导入导出任务 |
 /// | `StorageConfigSource` | [`PlatformStorageConfigSource`] | 运行期配置（**每请求读**） |
-/// | `ObjectStore` | `LocalFsStore` | 本地 FS 真实现（D319） |
+/// | `ObjectStore` | `LocalFsStore` / `S3Store` | 按 `BASE_STORAGE_BACKEND` 选择（D319） |
 /// | `VirusScanner` | `NoopScanner` | 本轮**不做**病毒扫描（显式 `Skipped`） |
 /// | `TokenVerifier` | [`StorageIamTokenVerifier`] | 验登录令牌 → 租户 + 用户 |
 ///
@@ -1365,12 +1365,50 @@ async fn build_storage_state(
     // ⚠️ 与 IAM / RBAC 同款 —— 各模块只认 core 的 `AuditSink` trait（D150 不成环）。
     audit_sink: Arc<dyn platform_core::extension::audit::AuditSink>,
 ) -> Result<Arc<platform_storage::http::StorageState>, Failure> {
-    let env = platform_storage::config::LocalStorageEnv::from_env().ok_or_else(|| {
+    // ⚠️ 两个后端（D319）：`BASE_STORAGE_BACKEND=local`（默认）走本地 FS，
+    //    `=s3` 走 S3 兼容端点（MinIO / AWS）。S3 后端在装配时**确保桶存在**
+    //    —— 桶建不出来就让这组路由不挂（不是运行时才发现每个上传都 500）。
+    let backend = platform_storage::config::StorageBackendEnv::from_env().ok_or_else(|| {
         Failure::Runtime(
-            "缺少 BASE_STORAGE_ROOT / BASE_STORAGE_PRESIGN_SECRET / BASE_STORAGE_PRESIGN_KEY_ID"
+            "缺少存储后端配置：=local 需要 BASE_STORAGE_ROOT / \
+             BASE_STORAGE_PRESIGN_SECRET / BASE_STORAGE_PRESIGN_KEY_ID；=s3 另需 \
+             BASE_STORAGE_S3_ENDPOINT / _BUCKET / _ACCESS_KEY / _SECRET_KEY"
                 .to_string(),
         )
     })?;
+
+    let (objects, presign_secret, presign_key_id): (
+        Arc<dyn platform_storage::object_store::ObjectStore>,
+        Vec<u8>,
+        String,
+    ) = match backend {
+        platform_storage::config::StorageBackendEnv::Local(env) => {
+            tracing::info!(root = %env.root, "文件存储后端：本地文件系统");
+            (
+                Arc::new(platform_storage::object_store::local_fs::LocalFsStore::new(
+                    env.root,
+                )),
+                env.presign_secret.into_bytes(),
+                env.presign_key_id,
+            )
+        }
+        platform_storage::config::StorageBackendEnv::S3(env) => {
+            let store = platform_storage::object_store::s3::S3Store::new(env.config);
+            store.ensure_bucket().await.map_err(|err| {
+                Failure::Runtime(format!("S3 桶不可用（{err:?}）：检查端点/凭据/网络"))
+            })?;
+            tracing::info!(
+                endpoint = %store.config().endpoint,
+                bucket = %store.config().bucket,
+                "文件存储后端：S3 兼容端点"
+            );
+            (
+                Arc::new(store) as Arc<dyn platform_storage::object_store::ObjectStore>,
+                env.presign_secret.into_bytes(),
+                env.presign_key_id,
+            )
+        }
+    };
 
     // 数据访问走 `platform-db` 的租户作用域入口（**不得**直连池）。
     let tenant_db =
@@ -1383,12 +1421,10 @@ async fn build_storage_state(
         platform_storage::config::StorageConfig::new(Arc::new(PlatformStorageConfigSource::new(
             config_service,
         ))),
-        Arc::new(platform_storage::object_store::local_fs::LocalFsStore::new(
-            env.root,
-        )),
+        objects,
         Arc::new(platform_storage::scanner::NoopScanner),
-        env.presign_secret.into_bytes(),
-        env.presign_key_id,
+        presign_secret,
+        presign_key_id,
     ));
 
     // ⚠️ **必须装配审计 sink**（D334）：不装的话上传/删除/导入/导出

@@ -2117,12 +2117,17 @@ dependencies = [
  "base64 0.22.1",
  "bytes",
  "hmac",
+ "http",
  "http-body-util",
+ "hyper",
+ "hyper-rustls",
+ "hyper-util",
  "platform-audit",
  "platform-config",
  "platform-contracts",
  "platform-core",
  "platform-db",
+ "rustls",
  "serde",
  "serde_json",
  "sha2",
@@ -2135,6 +2140,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "uuid",
+ "webpki-roots",
 ]
 
 [[package]]

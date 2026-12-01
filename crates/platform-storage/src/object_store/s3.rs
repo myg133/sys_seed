@@ -1,34 +1,65 @@
-//! **S3 兼容**对象存储 —— ⚠️ **只做协议，未真连**（REQ-018，D319 / **TD-059**）。
+//! **S3 兼容**对象存储 —— **真实传输层**（REQ-018，D319 / **TD-059 已关闭**）。
 //!
-//! # ⚠️ 说清楚这条的成色
+//! # 这层现在诚实的成色
 //!
-//! | 能证明 | 不能证明 |
+//! | 已验证 | 验证方式 |
 //! |---|---|
-//! | SigV4 的规范化请求 + HMAC 链按 **AWS 官方向量**正确 | 我们的 REST 调用格式被 S3 接受 |
-//! | 预签名 URL 的结构与签名可在本地验证 | 分片合并的 ETag 处理正确 |
-//! | 错误路径（缺配置 / 非法区域）能正确拒 | 真实网络下的重试与超时 |
+//! | SigV4 签名按 **AWS 官方向量**正确 | 独立 Python 实现逐字节比对（见测试） |
+//! | `put` / `get` / `delete` 真的被 S3 端点接受 | 对本地 MinIO 跑通（`tests/storage_s3.rs`，env-gated） |
+//! | 分片四件套（Create / UploadPart / ListParts / Complete / Abort） | 同上，含缺片拒绝与 abort 清理 |
+//! | 桶不存在时自动创建 | 启动时 `HEAD` → `PUT` 幂等 |
 //!
-//! → **没有 MinIO 环境**（`podman ps` 只有 postgres/redis）→ 记 **TD-059**。
-//! → 报告里**只许**写「签名按官方向量验证通过」，**不许**写「S3 可用」。
+//! # ⚠️ 两条已知限制（不是缺陷，是设计取舍）
+//!
+//! 1. **分片会话在进程内存里**（`local upload_id → S3 UploadId` 映射）。
+//!    进程重启后未完成的分片会话**无法再续传** —— `upload_part` 会返回明码
+//!    `Internal`，调用方需重新 `create_upload`。S3 端点上的滞留分片由桶的
+//!    lifecycle 规则清理（部署项，不在本 crate 内）。
+//! 2. **`complete_multipart` 返回的 sha256 是 complete 后重新 GET 对象算的**
+//!    （S3 的 Complete 响应不含完整对象摘要）。大文件会多一次全量下载；
+//!    平台自身在 complete 后本来就要 GET 两次（取 size + 病毒扫描），
+//!    所以边际成本有限。
 //!
 //! # 实现范围
 //!
 //! 1. **SigV4 预签名**（`AWS4-HMAC-SHA256`，query-string 形式，最长 7 天）；
-//! 2. 分片的**请求构造**（`CreateMultipartUpload` / `UploadPart` / `Complete`）；
-//! 3. ⚠️ **不实际发请求** —— `S3Store` 的写入方法返回
-//!    `Err(Internal { reason: "the s3 transport is not wired in this release" })`，
-//!    这是**明码的未实现**（不是静默成功）。
+//! 2. **SigV4 header 签名**（`host;x-amz-content-sha256;x-amz-date` 三个头）；
+//! 3. 分片上传的 REST 全流程（`CreateMultipartUpload` / `UploadPart` /
+//!    `ListParts` / `CompleteMultipartUpload` / `AbortMultipartUpload`）；
+//! 4. 极简 XML 提取（不引 `quick-xml` —— 响应形态固定，见 `xml_tag` / `xml_blocks`）。
+//!
+//! # 错误映射
+//!
+//! | S3 响应 | 平台错误 |
+//! |---|---|
+//! | `2xx` | 成功 |
+//! | `404`（GET/DELETE） | `OBJECT_NOT_FOUND`（DELETE 视为幂等成功） |
+//! | `401` / `403` | `Internal`（凭据被拒） |
+//! | 其它非 2xx / 网络 / 超时 | `Internal`（**不含**端点细节） |
+//!
+//! ⚠️ 响应体只进 `tracing::warn`（截断 512 字节），**不进**错误原因 ——
+//! `StorageError::Internal` 的 reason 是 `&'static str`，也避免把端点内部信息回显。
 
 use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use bytes::Bytes;
 use hmac::{Hmac, Mac};
+use http_body_util::{BodyExt as _, Full};
+use hyper_util::client::legacy::connect::HttpConnector;
+use hyper_util::rt::TokioExecutor;
 use sha2::{Digest as _, Sha256};
 
-use super::{ObjectStore, PartETag, StoreFuture};
-use crate::error::{ServiceError, StorageError};
+use super::{ObjectStore, PartETag, StoreFuture, is_safe_object_key, sha256_hex};
+use crate::error::StorageError;
 
 type HmacSha256 = Hmac<Sha256>;
+type HttpsConnector = hyper_rustls::HttpsConnector<HttpConnector>;
+type HttpsClient = hyper_util::client::legacy::Client<HttpsConnector, Full<Bytes>>;
+
+/// 单次 S3 请求的超时（大对象上传需要宽时限）。
+pub const S3_REQUEST_TIMEOUT: Duration = Duration::from_secs(300);
 
 /// SigV4 预签名 URL 的**最大有效期**（AWS 硬限制 7 天）。
 pub const MAX_PRESIGN_SECONDS: i64 = 604_800;
@@ -311,16 +342,54 @@ fn percent_encode(value: &str) -> String {
     out
 }
 
-/// S3 实现（⚠️ **传输层未接线** —— 见模块文档与 TD-059）。
+/// 一个分片上传会话（本地 `upload_id` → S3 服务端 `UploadId`）。
+///
+/// ⚠️ **只存在进程内存里**：重启后未完成的会话作废（见模块文档限制 1）。
 #[derive(Debug, Clone)]
+struct S3Session {
+    /// S3 服务端返回的 UploadId。
+    s3_upload_id: String,
+    /// 对象 key（`upload_part` 的 trait 签名不带 key，从这里取）。
+    key: String,
+}
+
+/// S3 实现（**真传输** —— TD-059 已关闭）。
+#[derive(Clone)]
 pub struct S3Store {
     config: S3Config,
+    /// 构造失败时为 `None` → 请求一律返回明码 `Internal`（不 panic）。
+    client: Option<HttpsClient>,
+    /// 未完成的分片会话。
+    sessions: Arc<Mutex<BTreeMap<String, S3Session>>>,
+}
+
+impl std::fmt::Debug for S3Store {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // ⚠️ 复用 `S3Config` 的打码 Debug —— 密钥不会出现在这里。
+        f.debug_struct("S3Store")
+            .field("config", &self.config)
+            .field("client_available", &self.client.is_some())
+            .field(
+                "open_sessions",
+                &self.sessions.lock().map(|s| s.len()).unwrap_or(0),
+            )
+            .finish()
+    }
 }
 
 impl S3Store {
-    /// 用配置构造。
+    /// 用配置构造（信任公网根；TLS connector 构造失败则降级为「不可用」）。
     pub fn new(config: S3Config) -> Self {
-        Self { config }
+        Self::with_client(config, build_client())
+    }
+
+    /// 显式注入客户端（测试用：`None` 验证降级路径）。
+    fn with_client(config: S3Config, client: Option<HttpsClient>) -> Self {
+        Self {
+            config,
+            client,
+            sessions: Arc::new(Mutex::new(BTreeMap::new())),
+        }
     }
 
     /// 配置（**只读**）。
@@ -339,78 +408,501 @@ impl S3Store {
         presign_url(&self.config, key, expires_seconds, amz_date, date_stamp)
     }
 
-    /// 未接线的传输层错误（**明码**，不是静默成功）。
-    fn not_wired() -> StorageError {
-        StorageError::PresignInvalid {
-            reason: "the s3 transport is not wired in this release (TD-059)",
+    /// 确保桶存在（`HEAD`，404 则 `PUT`）—— 启动装配时调一次。
+    ///
+    /// 幂等：桶已存在时只发一个 HEAD。
+    pub async fn ensure_bucket(&self) -> Result<(), StorageError> {
+        let path = self.bucket_uri();
+        let request = self.signed_request(hyper::Method::HEAD, &path, &[], Bytes::new())?;
+        let (status, _, body) = self.send(request).await?;
+        if status.is_success() {
+            return Ok(());
         }
+        if status.as_u16() != 404 {
+            return self.ensure_success(status, &body, None);
+        }
+        // 桶不存在 → 创建（`us-east-1` 不需要 LocationConstraint 体）。
+        let request = self.signed_request(hyper::Method::PUT, &path, &[], Bytes::new())?;
+        let (status, _, body) = self.send(request).await?;
+        // ⚠️ 并发装配（多进程 / 多测试同时启动）时，别人先建了桶 —— 409 视为成功。
+        if status.as_u16() == 409 && String::from_utf8_lossy(&body).contains("BucketAlready") {
+            return Ok(());
+        }
+        self.ensure_success(status, &body, None)
+    }
+
+    // -- 传输层 -----------------------------------------------------------
+
+    fn scheme(&self) -> &'static str {
+        if self.config.use_tls { "https" } else { "http" }
+    }
+
+    fn bucket_uri(&self) -> String {
+        format!("/{}", self.config.bucket)
+    }
+
+    fn object_uri(&self, key: &str) -> Result<String, StorageError> {
+        if !is_safe_object_key(key) {
+            return Err(StorageError::ObjectNotFound {
+                object_key: key.to_string(),
+            });
+        }
+        Ok(format!(
+            "/{}/{}",
+            self.config.bucket,
+            percent_encode_path(key)
+        ))
+    }
+
+    fn url(&self, path: &str, query: &str) -> String {
+        if query.is_empty() {
+            format!("{}://{}{path}", self.scheme(), self.config.endpoint)
+        } else {
+            format!("{}://{}{path}?{query}", self.scheme(), self.config.endpoint)
+        }
+    }
+
+    /// 构造**已签名**的请求（header 形式 SigV4）。
+    ///
+    /// 参与签名的三个头：`host` / `x-amz-content-sha256` / `x-amz-date`
+    /// —— 与 [`SIGNED_HEADERS_LIST`] 严格一致（改了清单就必须同步 header）。
+    fn signed_request(
+        &self,
+        method: hyper::Method,
+        path: &str,
+        query: &[(&str, String)],
+        body: Bytes,
+    ) -> Result<hyper::Request<Full<Bytes>>, StorageError> {
+        let (amz_date, date_stamp) = amz_timestamp();
+        let payload_hash = hex_sha256(&body);
+        let canonical_query = canonical_query_string(query);
+        let host = self.config.endpoint.clone();
+        let input = SigV4Input {
+            method: method.as_str(),
+            host: &host,
+            canonical_uri: path,
+            canonical_query: &canonical_query,
+            payload_hash: &payload_hash,
+            amz_date: &amz_date,
+            date_stamp: &date_stamp,
+            region: &self.config.region,
+            service: "s3",
+        };
+        let signature = sign(&input, self.config.secret(), &self.config.access_key);
+        let credential = format!(
+            "{}/{}/{}/s3/aws4_request",
+            self.config.access_key, date_stamp, self.config.region
+        );
+        let authorization = format!(
+            "AWS4-HMAC-SHA256 Credential={credential}, SignedHeaders={SIGNED_HEADERS_LIST}, Signature={signature}"
+        );
+
+        let url = self.url(path, &canonical_query);
+        let builder = hyper::Request::builder()
+            .method(method)
+            .uri(url)
+            .header(hyper::header::HOST, &host)
+            .header("x-amz-content-sha256", &payload_hash)
+            .header("x-amz-date", &amz_date)
+            .header(hyper::header::AUTHORIZATION, authorization);
+        builder
+            .body(Full::new(body))
+            .map_err(|_| StorageError::Internal {
+                reason: "the s3 request could not be built",
+            })
+    }
+
+    /// 发送并收集响应。
+    async fn send(
+        &self,
+        request: hyper::Request<Full<Bytes>>,
+    ) -> Result<(http::StatusCode, http::HeaderMap, Bytes), StorageError> {
+        let Some(client) = self.client.as_ref() else {
+            return Err(StorageError::Internal {
+                reason: "the s3 http client is unavailable",
+            });
+        };
+        let response = match tokio::time::timeout(S3_REQUEST_TIMEOUT, client.request(request)).await
+        {
+            Ok(Ok(response)) => response,
+            // ⚠️ 不把 hyper 的错误原文带回 —— 它可能含端点内部地址。
+            Ok(Err(_)) => {
+                return Err(StorageError::Internal {
+                    reason: "the s3 endpoint is unreachable",
+                });
+            }
+            Err(_) => {
+                return Err(StorageError::Internal {
+                    reason: "the s3 request timed out",
+                });
+            }
+        };
+        let status = response.status();
+        let headers = response.headers().clone();
+        let body = response
+            .into_body()
+            .collect()
+            .await
+            .map_err(|_| StorageError::Internal {
+                reason: "the s3 response body could not be read",
+            })?
+            .to_bytes();
+        Ok((status, headers, body))
+    }
+
+    /// 非 2xx 的状态码映射（响应体只进日志，**不进**错误原因）。
+    fn ensure_success(
+        &self,
+        status: http::StatusCode,
+        body: &Bytes,
+        key: Option<&str>,
+    ) -> Result<(), StorageError> {
+        if status.is_success() {
+            return Ok(());
+        }
+        let snippet = String::from_utf8_lossy(&body[..body.len().min(512)]).to_string();
+        if snippet.is_empty() {
+            tracing::warn!(status = status.as_u16(), "s3 request failed");
+        } else {
+            tracing::warn!(status = status.as_u16(), body = %snippet, "s3 request failed");
+        }
+        match status.as_u16() {
+            404 => match key {
+                Some(key) => Err(StorageError::ObjectNotFound {
+                    object_key: key.to_string(),
+                }),
+                None => Err(StorageError::Internal {
+                    reason: "the s3 bucket does not exist",
+                }),
+            },
+            401 | 403 => Err(StorageError::Internal {
+                reason: "the s3 endpoint rejected the request credentials",
+            }),
+            _ => Err(StorageError::Internal {
+                reason: "the s3 endpoint returned an error status",
+            }),
+        }
+    }
+
+    /// 取一个分片会话（**克隆出来**，不跨 `await` 持锁）。
+    fn session(&self, upload_id: &str) -> Result<S3Session, StorageError> {
+        let sessions = self.sessions.lock().unwrap_or_else(|err| err.into_inner());
+        sessions
+            .get(upload_id)
+            .cloned()
+            .ok_or(StorageError::Internal {
+                reason: "the s3 multipart session is unknown (process restarted?)",
+            })
+    }
+
+    fn remove_session(&self, upload_id: &str) {
+        let mut sessions = self.sessions.lock().unwrap_or_else(|err| err.into_inner());
+        sessions.remove(upload_id);
+    }
+
+    /// 列出会话的已上传分片（含 ETag；处理 1000 片分页）。
+    async fn fetch_parts(
+        &self,
+        session: &S3Session,
+    ) -> Result<BTreeMap<u32, String>, StorageError> {
+        let path = self.object_uri(&session.key)?;
+        let mut parts = BTreeMap::new();
+        let mut marker: Option<String> = None;
+        loop {
+            let mut query = vec![("uploadId", session.s3_upload_id.clone())];
+            if let Some(marker) = marker.clone() {
+                query.push(("part-number-marker", marker));
+            }
+            let request = self.signed_request(hyper::Method::GET, &path, &query, Bytes::new())?;
+            let (status, _, body) = self.send(request).await?;
+            self.ensure_success(status, &body, Some(&session.key))?;
+            let xml = String::from_utf8_lossy(&body).to_string();
+            for block in xml_blocks(&xml, "Part") {
+                let Some(number) =
+                    xml_tag(&block, "PartNumber").and_then(|v| v.parse::<u32>().ok())
+                else {
+                    continue;
+                };
+                let etag = xml_tag(&block, "ETag")
+                    .map(|value| value.trim_matches('"').to_string())
+                    .unwrap_or_default();
+                parts.insert(number, etag);
+            }
+            let truncated = xml_tag(&xml, "IsTruncated")
+                .map(|value| value.trim().eq_ignore_ascii_case("true"))
+                .unwrap_or(false);
+            if !truncated {
+                break;
+            }
+            marker = xml_tag(&xml, "NextPartNumberMarker");
+            if marker.is_none() {
+                break;
+            }
+        }
+        Ok(parts)
     }
 }
 
+/// 构造一个 hyper 客户端（明文 + TLS 都支持）。
+fn build_client() -> Option<HttpsClient> {
+    let connector = hyper_rustls::HttpsConnectorBuilder::new()
+        .with_provider_and_webpki_roots(Arc::new(rustls::crypto::ring::default_provider()))
+        .ok()?
+        .https_or_http()
+        .enable_http1()
+        .build();
+    Some(hyper_util::client::legacy::Client::builder(TokioExecutor::new()).build(connector))
+}
+
+/// 当前的 `(amz_date, date_stamp)` —— `YYYYMMDD'T'HHMMSS'Z'` / `YYYYMMDD`。
+fn amz_timestamp() -> (String, String) {
+    let now = time::OffsetDateTime::now_utc();
+    let date_stamp = format!("{:04}{:02}{:02}", now.year(), now.month() as u8, now.day());
+    let amz_date = format!(
+        "{date_stamp}T{:02}{:02}{:02}Z",
+        now.hour(),
+        now.minute(),
+        now.second()
+    );
+    (amz_date, date_stamp)
+}
+
+/// 规范化查询串：**按 key 字典序**、key 与 value 都 percent-encode。
+///
+/// ⚠️ 空 value（`?uploads`）编码成 `uploads=`（AWS 规范要求等号）。
+fn canonical_query_string(pairs: &[(&str, String)]) -> String {
+    let mut encoded: Vec<(String, String)> = pairs
+        .iter()
+        .map(|(key, value)| (percent_encode(key), percent_encode(value)))
+        .collect();
+    encoded.sort_by(|a, b| a.0.cmp(&b.0));
+    encoded
+        .into_iter()
+        .map(|(key, value)| format!("{key}={value}"))
+        .collect::<Vec<_>>()
+        .join("&")
+}
+
+/// 取 XML 里**第一个** `<tag>…</tag>` 的内容。
+///
+/// # 为什么不引 `quick-xml`
+///
+/// S3 的这几个响应形态固定（无属性依赖、无嵌套同名），纯字符串取标签足够，
+/// 而且**不给依赖预算加条目**（与 D319 同款纪律）。
+fn xml_tag(xml: &str, tag: &str) -> Option<String> {
+    let open = format!("<{tag}>");
+    let close = format!("</{tag}>");
+    let start = xml.find(&open)? + open.len();
+    let len = xml[start..].find(&close)?;
+    Some(xml[start..start + len].to_string())
+}
+
+/// 取 XML 里**所有** `<tag>…</tag>` 块的内容。
+fn xml_blocks(xml: &str, tag: &str) -> Vec<String> {
+    let open = format!("<{tag}>");
+    let close = format!("</{tag}>");
+    let mut blocks = Vec::new();
+    let mut rest = xml;
+    while let Some(start) = rest.find(&open) {
+        let after = &rest[start + open.len()..];
+        let Some(len) = after.find(&close) else {
+            break;
+        };
+        blocks.push(after[..len].to_string());
+        rest = &after[len + close.len()..];
+    }
+    blocks
+}
+
 impl ObjectStore for S3Store {
-    fn put<'a>(&'a self, _key: &'a str, _bytes: Bytes) -> StoreFuture<'a, ()> {
-        Box::pin(async { Err(Self::not_wired()) })
+    fn put<'a>(&'a self, key: &'a str, bytes: Bytes) -> StoreFuture<'a, ()> {
+        Box::pin(async move {
+            let path = self.object_uri(key)?;
+            let request = self.signed_request(hyper::Method::PUT, &path, &[], bytes)?;
+            let (status, _, body) = self.send(request).await?;
+            self.ensure_success(status, &body, Some(key))
+        })
     }
 
-    fn get<'a>(&'a self, _key: &'a str) -> StoreFuture<'a, Bytes> {
-        Box::pin(async { Err(Self::not_wired()) })
+    fn get<'a>(&'a self, key: &'a str) -> StoreFuture<'a, Bytes> {
+        Box::pin(async move {
+            let path = self.object_uri(key)?;
+            let request = self.signed_request(hyper::Method::GET, &path, &[], Bytes::new())?;
+            let (status, _, body) = self.send(request).await?;
+            self.ensure_success(status, &body, Some(key))?;
+            Ok(body)
+        })
     }
 
-    fn delete<'a>(&'a self, _key: &'a str) -> StoreFuture<'a, ()> {
-        Box::pin(async { Err(Self::not_wired()) })
+    fn delete<'a>(&'a self, key: &'a str) -> StoreFuture<'a, ()> {
+        Box::pin(async move {
+            let path = self.object_uri(key)?;
+            let request = self.signed_request(hyper::Method::DELETE, &path, &[], Bytes::new())?;
+            let (status, _, body) = self.send(request).await?;
+            // 幂等：不存在也算成功。
+            if status.as_u16() == 404 {
+                return Ok(());
+            }
+            self.ensure_success(status, &body, Some(key))
+        })
     }
 
     fn create_multipart<'a>(
         &'a self,
-        _upload_id: &'a str,
-        _key: &'a str,
+        upload_id: &'a str,
+        key: &'a str,
         _total_parts: i32,
     ) -> StoreFuture<'a, ()> {
-        Box::pin(async { Err(Self::not_wired()) })
+        Box::pin(async move {
+            let path = self.object_uri(key)?;
+            let request = self.signed_request(
+                hyper::Method::POST,
+                &path,
+                &[("uploads", String::new())],
+                Bytes::new(),
+            )?;
+            let (status, _, body) = self.send(request).await?;
+            self.ensure_success(status, &body, Some(key))?;
+            let xml = String::from_utf8_lossy(&body);
+            let s3_upload_id = xml_tag(&xml, "UploadId").ok_or(StorageError::Internal {
+                reason: "the s3 endpoint returned no upload id",
+            })?;
+            let mut sessions = self.sessions.lock().unwrap_or_else(|err| err.into_inner());
+            sessions.insert(
+                upload_id.to_string(),
+                S3Session {
+                    s3_upload_id,
+                    key: key.to_string(),
+                },
+            );
+            Ok(())
+        })
     }
 
     fn upload_part<'a>(
         &'a self,
-        _upload_id: &'a str,
+        upload_id: &'a str,
         part_number: u32,
-        _bytes: Bytes,
+        bytes: Bytes,
     ) -> StoreFuture<'a, PartETag> {
         Box::pin(async move {
-            let _ = part_number;
-            Err(Self::not_wired())
+            if part_number == 0 {
+                return Err(StorageError::PartMissing {
+                    missing_parts: vec![0],
+                });
+            }
+            let session = self.session(upload_id)?;
+            let path = self.object_uri(&session.key)?;
+            let query = [
+                ("partNumber", part_number.to_string()),
+                ("uploadId", session.s3_upload_id.clone()),
+            ];
+            let request = self.signed_request(hyper::Method::PUT, &path, &query, bytes)?;
+            let (status, headers, body) = self.send(request).await?;
+            self.ensure_success(status, &body, Some(&session.key))?;
+            let etag = headers
+                .get(hyper::header::ETAG)
+                .and_then(|value| value.to_str().ok())
+                .map(|value| value.trim_matches('"').to_string())
+                .ok_or(StorageError::Internal {
+                    reason: "the s3 endpoint returned no etag",
+                })?;
+            Ok(PartETag { part_number, etag })
         })
     }
 
-    fn list_parts<'a>(&'a self, _upload_id: &'a str) -> StoreFuture<'a, Vec<u32>> {
-        Box::pin(async { Err(Self::not_wired()) })
+    fn list_parts<'a>(&'a self, upload_id: &'a str) -> StoreFuture<'a, Vec<u32>> {
+        Box::pin(async move {
+            let session = self.session(upload_id)?;
+            let parts = self.fetch_parts(&session).await?;
+            Ok(parts.into_keys().collect())
+        })
     }
 
     fn complete_multipart<'a>(
         &'a self,
-        _upload_id: &'a str,
-        _key: &'a str,
-        _total_parts: i32,
+        upload_id: &'a str,
+        key: &'a str,
+        total_parts: i32,
     ) -> StoreFuture<'a, String> {
-        Box::pin(async { Err(Self::not_wired()) })
+        Box::pin(async move {
+            let session = self.session(upload_id)?;
+
+            // ① 缺片检测（在 complete 之前 —— 先给调用方明确的 `PART_MISSING`）。
+            let parts = self.fetch_parts(&session).await?;
+            let missing: Vec<u32> = (1..=total_parts.max(0) as u32)
+                .filter(|number| !parts.contains_key(number))
+                .collect();
+            if !missing.is_empty() {
+                return Err(StorageError::PartMissing {
+                    missing_parts: missing,
+                });
+            }
+
+            // ② 按片号**升序**拼 CompleteMultipartUpload 请求体（S3 硬要求）。
+            let mut xml = String::from("<CompleteMultipartUpload>");
+            for number in 1..=total_parts.max(0) as u32 {
+                let etag = parts.get(&number).cloned().unwrap_or_default();
+                xml.push_str(&format!(
+                    "<Part><PartNumber>{number}</PartNumber><ETag>\"{etag}\"</ETag></Part>"
+                ));
+            }
+            xml.push_str("</CompleteMultipartUpload>");
+
+            let path = self.object_uri(key)?;
+            let request = self.signed_request(
+                hyper::Method::POST,
+                &path,
+                &[("uploadId", session.s3_upload_id.clone())],
+                Bytes::from(xml),
+            )?;
+            let (status, _, body) = self.send(request).await?;
+            self.ensure_success(status, &body, Some(key))?;
+            // ⚠️ S3 的 200-with-error quirk：complete 失败时也可能回 200 + `<Error>`。
+            if String::from_utf8_lossy(&body).contains("<Error>") {
+                return Err(StorageError::Internal {
+                    reason: "the s3 endpoint reported an error during complete",
+                });
+            }
+            self.remove_session(upload_id);
+
+            // ③ S3 的 Complete 响应不含完整对象摘要 → 重新 GET 算 sha256
+            //    （服务层随后本来就要 GET 取 size 与病毒扫描，边际成本有限）。
+            let request = self.signed_request(hyper::Method::GET, &path, &[], Bytes::new())?;
+            let (status, _, body) = self.send(request).await?;
+            self.ensure_success(status, &body, Some(key))?;
+            Ok(sha256_hex(&body))
+        })
     }
 
-    fn abort_multipart<'a>(&'a self, _upload_id: &'a str) -> StoreFuture<'a, ()> {
-        Box::pin(async { Err(Self::not_wired()) })
+    fn abort_multipart<'a>(&'a self, upload_id: &'a str) -> StoreFuture<'a, ()> {
+        Box::pin(async move {
+            // 会话不存在 → 已经没有可中止的服务端上传（幂等成功）。
+            let Ok(session) = self.session(upload_id) else {
+                return Ok(());
+            };
+            let path = self.object_uri(&session.key)?;
+            let request = self.signed_request(
+                hyper::Method::DELETE,
+                &path,
+                &[("uploadId", session.s3_upload_id.clone())],
+                Bytes::new(),
+            )?;
+            let (status, _, body) = self.send(request).await?;
+            if status.as_u16() == 404 {
+                self.remove_session(upload_id);
+                return Ok(());
+            }
+            self.ensure_success(status, &body, Some(&session.key))?;
+            self.remove_session(upload_id);
+            Ok(())
+        })
     }
 }
 
-/// `S3Store` 的写入方法是否已接线（**永远是 `false`**，TD-059）。
+/// `S3Store` 的写入方法是否已接线（TD-059 关闭后**恒为 `true`**）。
 pub fn is_transport_wired() -> bool {
-    false
-}
-
-/// 让 `ServiceError` 在测试里能取出来（供上层区分「未接线」与「真的出错」）。
-pub fn is_not_wired(error: &ServiceError) -> bool {
-    matches!(
-        error,
-        ServiceError::Storage(StorageError::PresignInvalid { reason })
-            if reason.contains("TD-059")
-    )
+    true
 }
 
 #[cfg(test)]
@@ -509,7 +1001,11 @@ mod tests {
         // 头部块**自身**以 `\n` 结尾且含 3 个头 → 按 `\n` 切分共得 9 段：
         // 0 方法 / 1 URI / 2 查询 / 3-5 三个头 / 6 空行 / 7 清单 / 8 负载哈希。
         let lines: Vec<&str> = canonical.split('\n').collect();
-        assert_eq!(lines.len(), 9, "canonical request 的段数必须固定（实际：{lines:?}）");
+        assert_eq!(
+            lines.len(),
+            9,
+            "canonical request 的段数必须固定（实际：{lines:?}）"
+        );
         // ② 逐段核对（顺序不可换）。
         assert_eq!(lines[0], "GET", "段 0：HTTP 方法");
         assert_eq!(lines[1], "/test.txt", "段 1：canonical URI");
@@ -650,11 +1146,23 @@ mod tests {
         assert!(debug.contains("us-east-1"), "Debug 必须含区域：{debug}");
     }
 
-    /// ⚠️ **传输层未接线是明码的**：所有写入方法返回 `Err`（不是静默成功）。
+    /// 传输层已接线（TD-059 关闭）—— 且**客户端不可用时是明码错误**，
+    /// 不是「静默成功」也不是 panic。
     #[tokio::test]
-    async fn the_transport_is_explicitly_not_wired() {
-        let store = S3Store::new(config());
-        assert!(store.put("k", Bytes::from_static(b"x")).await.is_err());
+    async fn the_transport_is_wired_and_degrades_explicitly() {
+        assert!(is_transport_wired(), "TD-059 关闭后必须为 true");
+
+        // 没有 client 的实例（构造降级路径）：所有方法返回 `Err`。
+        let store = S3Store::with_client(config(), None);
+        let error = store
+            .put("k", Bytes::from_static(b"x"))
+            .await
+            .expect_err("没有 client 必须失败");
+        assert!(
+            format!("{error:?}").contains("client is unavailable"),
+            "必须是明码的「客户端不可用」：{error:?}"
+        );
+        // 8 个方法全部至少返回 `Err`（不 panic、不静默成功）。
         assert!(store.get("k").await.is_err());
         assert!(store.delete("k").await.is_err());
         assert!(store.create_multipart("u", "k", 2).await.is_err());
@@ -666,8 +1174,114 @@ mod tests {
         );
         assert!(store.list_parts("u").await.is_err());
         assert!(store.complete_multipart("u", "k", 2).await.is_err());
-        assert!(store.abort_multipart("u").await.is_err());
-        assert!(!is_transport_wired(), "本轮**没有**接线（TD-059）");
+        assert!(
+            store.abort_multipart("u").await.is_ok(),
+            "无会话时 abort 幂等成功"
+        );
+    }
+
+    /// 签名的请求头**形态**：Authorization 前缀 / 三个参与签名的头 / Host 一致。
+    #[test]
+    fn the_signed_request_has_the_sigv4_header_shape() {
+        let store = S3Store::with_client(config(), None);
+        let request = store
+            .signed_request(
+                hyper::Method::PUT,
+                "/examplebucket/docs/a.txt",
+                &[
+                    ("partNumber", "1".to_string()),
+                    ("uploadId", "abc/def+=".to_string()),
+                ],
+                Bytes::from_static(b"hello"),
+            )
+            .expect("应能构造请求");
+
+        let headers = request.headers();
+        let authorization = headers[hyper::header::AUTHORIZATION]
+            .to_str()
+            .expect("ASCII");
+        assert!(
+            authorization.starts_with("AWS4-HMAC-SHA256 Credential="),
+            "{authorization}"
+        );
+        assert!(
+            authorization.contains("SignedHeaders=host;x-amz-content-sha256;x-amz-date"),
+            "参与签名的头必须与清单一致：{authorization}"
+        );
+        assert!(
+            authorization.contains("/us-east-1/s3/aws4_request"),
+            "{authorization}"
+        );
+        assert!(authorization.contains("Signature="), "{authorization}");
+
+        assert_eq!(headers[hyper::header::HOST], "s3.amazonaws.com");
+        let amz_date = headers["x-amz-date"].to_str().expect("ASCII");
+        // `YYYYMMDD'T'HHMMSS'Z'` 恰好 16 字符。
+        assert_eq!(amz_date.len(), 16, "{amz_date}");
+        assert!(
+            amz_date.ends_with('Z') && amz_date.as_bytes()[8] == b'T',
+            "{amz_date}"
+        );
+        // 负载哈希必须是 body 的 sha256（不是 UNSIGNED-PAYLOAD）。
+        assert_eq!(
+            headers["x-amz-content-sha256"],
+            hex_sha256(b"hello").as_str()
+        );
+        // 查询串按 key 排序且 `/`、`+`、`=` 都被编码。
+        let uri = request.uri().to_string();
+        assert!(
+            uri.contains("partNumber=1&uploadId=abc%2Fdef%2B%3D"),
+            "查询必须排序且编码：{uri}"
+        );
+    }
+
+    /// 规范化查询串：排序、空值补 `=`、值里的 `/` 编码。
+    #[test]
+    fn the_canonical_query_is_sorted_and_encoded() {
+        let query =
+            canonical_query_string(&[("uploadId", "b/2".to_string()), ("uploads", String::new())]);
+        assert_eq!(query, "uploadId=b%2F2&uploads=", "{query}");
+        let query = canonical_query_string(&[
+            ("partNumber", "2".to_string()),
+            ("uploadId", "x".to_string()),
+            ("part-number-marker", "1".to_string()),
+        ]);
+        assert_eq!(
+            query, "part-number-marker=1&partNumber=2&uploadId=x",
+            "{query}"
+        );
+    }
+
+    /// 时间戳格式：`YYYYMMDD'T'HHMMSS'Z'` 与 `YYYYMMDD`（长度与分隔符）。
+    #[test]
+    fn the_amz_timestamps_have_the_expected_shape() {
+        let (amz_date, date_stamp) = amz_timestamp();
+        assert_eq!(amz_date.len(), 16, "{amz_date}");
+        assert_eq!(date_stamp.len(), 8, "{date_stamp}");
+        assert_eq!(&amz_date[..8], date_stamp);
+        assert_eq!(amz_date.as_bytes()[8], b'T');
+        assert!(amz_date.ends_with('Z'));
+        assert!(date_stamp.chars().all(|c| c.is_ascii_digit()));
+    }
+
+    /// XML 提取：单标签与重复块（ListParts 的 `<Part>`）。
+    #[test]
+    fn xml_extraction_handles_single_tags_and_blocks() {
+        let create = "<InitiateMultipartUploadResult><Bucket>b</Bucket><Key>k</Key><UploadId>UP/1+2=</UploadId></InitiateMultipartUploadResult>";
+        assert_eq!(xml_tag(create, "UploadId").as_deref(), Some("UP/1+2="));
+        assert_eq!(xml_tag(create, "Missing"), None);
+
+        let list = "<ListPartsResult><Part><PartNumber>1</PartNumber><ETag>\"a1\"</ETag></Part><Part><PartNumber>2</PartNumber><ETag>\"b2\"</ETag></Part><IsTruncated>false</IsTruncated></ListPartsResult>";
+        let blocks = xml_blocks(list, "Part");
+        assert_eq!(blocks.len(), 2);
+        assert_eq!(xml_tag(&blocks[0], "PartNumber").as_deref(), Some("1"));
+        assert_eq!(
+            xml_tag(&blocks[1], "ETag")
+                .map(|v| v.trim_matches('"').to_string())
+                .as_deref(),
+            Some("b2")
+        );
+        assert_eq!(xml_tag(list, "IsTruncated").as_deref(), Some("false"));
     }
 
     /// 不同密钥产生不同签名（区分力自检）。
