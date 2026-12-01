@@ -524,6 +524,25 @@ async fn an_export_download_is_served_as_text_csv() {
     );
     let bytes = response.into_body().collect().await.expect("读体").to_bytes();
     assert_eq!(&bytes[..3], &[0xEF, 0xBB, 0xBF], "必须带 BOM（Excel 兼容）");
+
+    // ⚠️ **列表接口也要带 `downloadUrl`**：文件页的「下载」按钮必须在用户手势的
+    // 同步窗口里 `window.open`（`await` 之后的 `window.open` 会被弹窗拦截器吃掉）。
+    let (status, _, body) = send(app(&fixture), "GET", "/jobs", None, None).await;
+    assert_eq!(status, StatusCode::OK);
+    let list: serde_json::Value = serde_json::from_slice(&body).expect("JSON");
+    let listed = list
+        .as_array()
+        .expect("列表是数组")
+        .iter()
+        .find(|row| row.get("jobId").and_then(|v| v.as_str()) == Some(job.id.as_str()))
+        .expect("列表里应有刚建的导出任务");
+    assert!(
+        listed
+            .get("downloadUrl")
+            .and_then(|v| v.as_str())
+            .is_some_and(|url| !url.is_empty()),
+        "列表里的已完成导出任务必须带 downloadUrl：{listed}"
+    );
 }
 
 // ---------------------------------------------------------------------------

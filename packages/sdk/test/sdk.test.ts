@@ -734,3 +734,52 @@ describe('@base/sdk 的错误参数（AC-S-089b / D109）', () => {
     expect(error.message).toBe('API request failed (code=INSUFFICIENT_PERMISSION)');
   });
 });
+
+describe('@base/sdk 的原始二进制请求体（rawBody）', () => {
+  it('rawBody 不做 JSON 序列化，content-type 取 rawContentType', async () => {
+    const { fetch: fake, calls } = fakeFetch(() => jsonResponse({ ok: true }, 200));
+    const client = createApiClient({ baseUrl: '', fetch: fake });
+
+    await client.request({
+      method: 'PUT',
+      path: '/api/storage/objects/a.csv',
+      rawBody: 'a,b\n1,2',
+      rawContentType: 'text/csv',
+    });
+
+    const request = calls[0];
+    expect(request?.headers.get('content-type')).toBe('text/csv');
+    expect(await request?.text()).toBe('a,b\n1,2');
+  });
+
+  it('未给 rawContentType → application/octet-stream', async () => {
+    const { fetch: fake, calls } = fakeFetch(() => jsonResponse({ ok: true }, 200));
+    const client = createApiClient({ baseUrl: '', fetch: fake });
+
+    await client.request({ method: 'PUT', path: '/api/storage/objects/a.bin', rawBody: 'x' });
+    expect(calls[0]?.headers.get('content-type')).toBe('application/octet-stream');
+  });
+
+  it('body 与 rawBody 同时设置时 rawBody 优先（body 不被序列化进去）', async () => {
+    const { fetch: fake, calls } = fakeFetch(() => jsonResponse({ ok: true }, 200));
+    const client = createApiClient({ baseUrl: '', fetch: fake });
+
+    await client.request({
+      method: 'PUT',
+      path: '/api/storage/objects/a.csv',
+      body: { ignored: true },
+      rawBody: 'raw-bytes',
+      rawContentType: 'text/csv',
+    });
+    expect(await calls[0]?.text()).toBe('raw-bytes');
+  });
+
+  it('普通 JSON body 行为不变（content-type = application/json）', async () => {
+    const { fetch: fake, calls } = fakeFetch(() => jsonResponse({ ok: true }, 200));
+    const client = createApiClient({ baseUrl: '', fetch: fake });
+
+    await client.post('/api/storage/imports', { entity: 'probe_row' });
+    expect(calls[0]?.headers.get('content-type')).toBe('application/json');
+    expect(await calls[0]?.text()).toBe('{"entity":"probe_row"}');
+  });
+});

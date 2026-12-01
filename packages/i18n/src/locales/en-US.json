@@ -853,5 +853,15 @@
   "admin.profileTitle": "App preferences",
   "admin.profileDesc": "Adjust your personal app settings; tenant-wide settings stay with administrators.",
   "admin.profileEmpty": "No configurable apps",
-  "admin.profileEmptyHint": "Connected apps do not declare personal preferences yet."
+  "admin.profileEmptyHint": "Connected apps do not declare personal preferences yet.",
+  "files.colColumn": "Column",
+  "files.colReason": "Reason",
+  "files.colRowNumber": "Row",
+  "files.download": "Download",
+  "files.errorsTitle": "Row errors",
+  "files.noErrors": "No row-level errors",
+  "files.pickCsv": "Choose a CSV file",
+  "files.selectedFile": "Selected file",
+  "files.uploading": "Uploading…",
+  "files.uploadFailed": "Upload failed"
 }

@@ -279,6 +279,7 @@ export function parsePresign(payload: unknown): PresignView | null {
  * 该任务是否可下载结果：**只有** `export` + `completed` + 有 `downloadUrl`。
  *
  * `import` 任务即便完成也没有可下载产物 —— 返回 `false`。
+ * 列表与单条接口都会带上 `downloadUrl`（列表侧每行签一次，见后端 `job_artifact`）。
  */
 export function isJobDownloadable(job: StorageJobView): boolean {
   return (
@@ -336,13 +337,19 @@ export class StorageApi {
   /**
    * 直接上传对象（`PUT`）。
    *
-   * ⚠️ `put()` 只接受 JSON body；这里要传 `BodyInit`，故走 `request` 显式指定方法。
+   * ⚠️ `request` 的 `body` 会被 `JSON.stringify` —— 文件字节要传 `rawBody`
+   * （`rawBody` 不做序列化，content-type 由 `rawContentType` 指定）。
    */
-  async uploadObject(key: string, body: BodyInit): Promise<unknown> {
+  async uploadObject(
+    key: string,
+    body: BodyInit,
+    contentType = 'application/octet-stream',
+  ): Promise<unknown> {
     return this.client.request({
       method: 'PUT',
       path: storageObjectPath(key),
-      body,
+      rawBody: body,
+      rawContentType: contentType,
     });
   }
 
@@ -362,12 +369,13 @@ export class StorageApi {
     return this.client.post(STORAGE_UPLOADS_PATH, body);
   }
 
-  /** 上传单个分片（`PUT`；`BodyInit` 走 `request`）。 */
+  /** 上传单个分片（`PUT`；字节走 `rawBody`，不做 JSON 序列化）。 */
   async uploadPart(uploadId: string, n: number, body: BodyInit): Promise<unknown> {
     return this.client.request({
       method: 'PUT',
       path: storageUploadPartPath(uploadId, n),
-      body,
+      rawBody: body,
+      rawContentType: 'application/octet-stream',
     });
   }
 

@@ -27,6 +27,25 @@
   `complete` 的 sha256 需 complete 后重新 GET 对象；S3 要求除最后一片外每片 ≥ 5 MiB
   （默认 `storage.partSizeBytes` = 8 MiB，满足）。
 
+### REQ-018 文件页：导入导出接到页面（真实 UI 闭环）
+
+- **导入可以选文件上传**：文件页「新建导入」弹窗新增文件选择 —— 先 `PUT /api/storage/objects/imports%2F<文件名>`
+  上传到对象存储，再建导入任务（此前只能从已有对象下拉里选，页面上没有上传入口）。
+- **行级错误回执**：任务表里「失败行」数字可点击 → 弹窗展示 `行号 / 列 / 原因`
+  （`GET /api/storage/jobs/{id}/errors`）。
+- **导出可下载**：任务表新增「操作」列，已完成的导出任务有「下载」按钮。
+- **`GET /api/storage/jobs` 列表也带 `downloadUrl`**（与单条接口一致）：
+  下载按钮必须在用户手势的同步窗口里 `window.open`，否则 `await` 一次单条查询后
+  再开页面会被弹窗拦截器吃掉。列表侧每行一次 HMAC 签名 + 一次元数据查询。
+- **SDK 支持原始二进制请求体**：`RequestOptions.rawBody` / `rawContentType` ——
+  `body` 会被 `JSON.stringify`（`File` → `{}`），文件字节必须走 `rawBody`。
+  `storage-api` 的 `uploadObject` / `uploadPart` 已切过去。
+- **修复：悬浮菜单收起后拦截页面点击**（`FloatingLayout.svelte`）：
+  面板 `opacity:0` 时仍在布局里，`.pb-fnav-row` 无条件 `pointer-events:auto`
+  会盖住页面按钮 —— 症状是「导航到某页后按钮点不动」。
+- **E2E**：`e2e/files-io-newui.spec.ts`（选文件上传 → 任务出现；失败行 → 错误弹窗；
+  导出有下载按钮）；`scripts/e2e-server.sh` 默认注入本地 FS 存储三件套。
+
 ### REQ-010 配置、品牌与 Feature Flag
 
 - **新建 `crates/platform-config`**（平台 crate）与前端 shell 的品牌接入：

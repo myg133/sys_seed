@@ -89,6 +89,20 @@ export interface RequestOptions {
   readonly path: string;
   /** 请求体（会被 JSON 序列化；`undefined` 表示不带体）。 */
   readonly body?: unknown;
+  /**
+   * **原始**请求体（`File` / `Blob` / `ArrayBuffer` / 字符串）：设置时**不做** JSON 序列化。
+   *
+   * # 为什么需要它
+   *
+   * 文件上传（`PUT /api/storage/objects/{key}`）的 body 是字节流，不是 JSON。
+   * 走 `body` 会被 `JSON.stringify(file)` 变成 `{}` —— 上传静默坏掉。
+   *
+   * ⚠️ 与 `body` **互斥**（同时设置时 `rawBody` 优先）。
+   * `File` / `Blob` 可重复读，因此 401 刷新后的重放是安全的。
+   */
+  readonly rawBody?: BodyInit;
+  /** `rawBody` 的 content-type（默认 `application/octet-stream`；仅 `rawBody` 生效）。 */
+  readonly rawContentType?: string;
   /** 查询参数；值为 `undefined` 的键**不拼进** query string。 */
   readonly query?: Record<string, string | number | boolean | undefined>;
   /** 额外请求头。 */
@@ -302,11 +316,17 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     bodyText: string | undefined,
     attempt: number,
     scopedToRefresh: boolean,
+    rawBody?: BodyInit,
   ): Promise<T> {
     const headers = new Headers();
     headers.set('accept', 'application/json');
     if (bodyText !== undefined) {
       headers.set('content-type', 'application/json');
+    } else if (rawBody !== undefined) {
+      headers.set(
+        'content-type',
+        requestOptions.rawContentType ?? 'application/octet-stream',
+      );
     }
 
     const token = options.getAccessToken?.();
@@ -333,8 +353,12 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     }
 
     const init: RequestInit = { method, headers };
-    if (bodyText !== undefined && !READ_METHODS.has(method)) {
-      init.body = bodyText;
+    if (!READ_METHODS.has(method)) {
+      if (bodyText !== undefined) {
+        init.body = bodyText;
+      } else if (rawBody !== undefined) {
+        init.body = rawBody;
+      }
     }
 
     let response: Response;
@@ -369,7 +393,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
         options.onUnauthorized?.();
         throw error;
       }
-      return send<T>(requestOptions, method, bodyText, 1, false);
+      return send<T>(requestOptions, method, bodyText, 1, false, rawBody);
     }
 
     if (!response.ok) {
@@ -414,9 +438,13 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
   async function request<T>(requestOptions: RequestOptions): Promise<T> {
     const method = requestOptions.method ?? 'GET';
     // 请求体先缓冲成字符串 —— 流式 body 不可复用，重放会发空 body。
+    // ⚠️ `rawBody`（文件上传）不做 JSON 序列化；两者同时设置时 `rawBody` 优先。
+    const rawBody = requestOptions.rawBody;
     const bodyText =
-      requestOptions.body === undefined ? undefined : JSON.stringify(requestOptions.body);
-    return send<T>(requestOptions, method, bodyText, 0, refreshScopeArmed);
+      rawBody !== undefined || requestOptions.body === undefined
+        ? undefined
+        : JSON.stringify(requestOptions.body);
+    return send<T>(requestOptions, method, bodyText, 0, refreshScopeArmed, rawBody);
   }
 
   return {

@@ -14,10 +14,13 @@
   import type { ApiClient } from '@base/sdk';
   import Modal from '../../components/Modal.svelte';
   import {
+    isJobDownloadable,
     jobProgressPercent,
     isJobActive,
+    parseJobErrors,
     parseJobs,
     parseObjects,
+    type StorageJobErrorView,
     type StorageJobView,
     type StorageObjectView,
   } from '../../lib/storage-api';
@@ -41,6 +44,13 @@
   let submitting = $state(false);
   let entity = $state('');
   let sourceKey = $state('');
+  /** 页面上选中的待导入 CSV（选择后先上传，再建任务）。 */
+  let importFile = $state<File | null>(null);
+  /** 行级错误回执弹窗。 */
+  let errorsOpen = $state(false);
+  let errorsLoading = $state(false);
+  let errorsJobId = $state('');
+  let jobErrors = $state<readonly StorageJobErrorView[]>([]);
 
   /** 建导出 / 导入任务（202，异步跑，列表自动刷新）。 */
   async function createJob(kind: 'exports' | 'imports'): Promise<void> {
@@ -51,23 +61,36 @@
       notice = { tone: 'danger', text: $i18n.t('files.formRequired') };
       return;
     }
-    if (kind === 'imports' && sourceKey === '') {
+    // 导入源：优先页面上选的文件（先上传再建任务），否则用下拉里已有的对象。
+    const uploadFile = kind === 'imports' ? importFile : null;
+    const objectKey = uploadFile !== null ? `imports/${uploadFile.name}` : sourceKey;
+    if (kind === 'imports' && objectKey === '') {
       notice = { tone: 'danger', text: $i18n.t('files.sourceRequired') };
       return;
     }
     submitting = true;
     try {
+      if (uploadFile !== null) {
+        // ⚠️ 文件字节走 `rawBody`（`body` 会被 JSON.stringify 成 `{}`）。
+        await props.client.request({
+          method: 'PUT',
+          path: `/api/storage/objects/${encodeURIComponent(objectKey)}`,
+          rawBody: uploadFile,
+          rawContentType: uploadFile.type === '' ? 'text/csv' : uploadFile.type,
+        });
+      }
       await props.client.request({
         path: `/api/storage/${kind}`,
         method: 'POST',
         body: {
           entity: entity.trim(),
-          ...(kind === 'imports' ? { objectKey: sourceKey } : {}),
+          ...(kind === 'imports' ? { objectKey } : {}),
         },
       });
       exportOpen = false;
       importOpen = false;
       entity = '';
+      importFile = null;
       notice = { tone: 'ok', text: $i18n.t('files.jobCreated') };
       await reload();
     } catch (error) {
@@ -77,6 +100,27 @@
       };
     } finally {
       submitting = false;
+    }
+  }
+
+  /** 打开某个任务的**行级错误回执**（失败行为 0 时不显示入口）。 */
+  async function openErrors(job: StorageJobView): Promise<void> {
+    errorsJobId = job.jobId;
+    errorsOpen = true;
+    errorsLoading = true;
+    jobErrors = [];
+    try {
+      jobErrors = parseJobErrors(
+        await props.client.get(`/api/storage/jobs/${encodeURIComponent(job.jobId)}/errors`),
+      );
+    } catch (error) {
+      errorsOpen = false;
+      notice = {
+        tone: 'danger',
+        text: error instanceof Error ? error.message : $i18n.t('files.loadFailed'),
+      };
+    } finally {
+      errorsLoading = false;
     }
   }
 
@@ -154,6 +198,23 @@
     <input class="pb-input" type="text" bind:value={entity} placeholder="probe_row" />
   </label>
   <label class="pb-field">
+    <span>{$i18n.t('files.pickCsv')}</span>
+    <input
+      class="pb-input"
+      type="file"
+      accept=".csv,text/csv"
+      onchange={(event: Event) => {
+        const input = event.target as HTMLInputElement;
+        importFile = input.files?.[0] ?? null;
+      }}
+    />
+  </label>
+  {#if importFile !== null}
+    <p class="pb-hint pb-mono" style="font-size:12px">
+      {$i18n.t('files.selectedFile')}: {importFile.name} ({humanSize(importFile.size)})
+    </p>
+  {/if}
+  <label class="pb-field">
     <span>{$i18n.t('files.sourceObject')}</span>
     <select class="pb-select" bind:value={sourceKey}>
       <option value="">—</option>
@@ -167,6 +228,40 @@
     <Button variant="primary" disabled={submitting} onclick={() => void createJob('imports')}>
       {$i18n.t('common.save')}
     </Button>
+  {/snippet}
+</Modal>
+
+<Modal
+  open={errorsOpen}
+  title={$i18n.t('files.errorsTitle')}
+  width="600px"
+  onClose={() => (errorsOpen = false)}
+>
+  {#if errorsLoading}
+    <div class="pb-empty">{$i18n.t('common.loading')}</div>
+  {:else if jobErrors.length === 0}
+    <Empty title={$i18n.t('files.noErrors')} icon="check" />
+  {:else}
+    <p class="pb-hint pb-mono" style="font-size:11px">{errorsJobId}</p>
+    <Table testid="storage-job-errors">
+      {#snippet head()}
+        <tr>
+          <th>{$i18n.t('files.colRowNumber')}</th>
+          <th>{$i18n.t('files.colColumn')}</th>
+          <th>{$i18n.t('files.colReason')}</th>
+        </tr>
+      {/snippet}
+      {#each jobErrors as row (`${row.rowNumber}:${row.column}`)}
+        <tr>
+          <td class="pb-num">{row.rowNumber}</td>
+          <td class="pb-mono">{row.column}</td>
+          <td class="pb-mono" style="font-size:12px">{row.reason}</td>
+        </tr>
+      {/each}
+    </Table>
+  {/if}
+  {#snippet footer()}
+    <Button onclick={() => (errorsOpen = false)}>{$i18n.t('common.close')}</Button>
   {/snippet}
 </Modal>
 
@@ -257,6 +352,7 @@
             <th>{$i18n.t('files.colProgress')}</th>
             <th>{$i18n.t('files.colFailed')}</th>
             <th>{$i18n.t('common.colCreated')}</th>
+            <th>{$i18n.t('common.colActions')}</th>
           </tr>
         {/snippet}
         {#each jobs as job (job.jobId)}
@@ -278,13 +374,29 @@
             </td>
             <td class="pb-num">
               {#if job.failedRows > 0}
-                <span style="color:var(--ui-danger)">{job.failedRows}</span>
+                <Button size="sm" variant="ghost" onclick={() => void openErrors(job)}>
+                  <span style="color:var(--ui-danger);font-weight:600">{job.failedRows}</span>
+                </Button>
               {:else}
                 0
               {/if}
             </td>
             <td class="pb-mono pb-hint" style="font-size:11px">
               {job.createdAt.slice(0, 19).replace('T', ' ')}
+            </td>
+            <td>
+              <div style="display:flex;gap:6px;align-items:center">
+                {#if isJobDownloadable(job)}
+                  <Button size="sm" onclick={() => window.open(job.downloadUrl ?? '', '_blank')}>
+                    <Icon name="download" size={14} />
+                    {$i18n.t('files.download')}
+                  </Button>
+                {:else if job.failedRows > 0}
+                  <Button size="sm" variant="ghost" onclick={() => void openErrors(job)}>
+                    {$i18n.t('files.errorsTitle')}
+                  </Button>
+                {/if}
+              </div>
             </td>
           </tr>
         {/each}

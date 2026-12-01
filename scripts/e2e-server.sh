@@ -41,6 +41,12 @@ export BASE_STATIC_DIR="${BASE_STATIC_DIR:-apps/shell/dist}"
 export BASE_MANIFEST_ROOT="${BASE_MANIFEST_ROOT:-.}"
 export BASE_LOG_LEVEL="${BASE_LOG_LEVEL:-warn}"
 
+# 文件存储（REQ-018）：E2E 用**本地 FS** 后端（临时目录，跑完不清理也无所谓）。
+# 不配这三个变量时 `/api/storage/*` 不挂载 → `e2e/files-io-newui.spec.ts` 会跳过。
+export BASE_STORAGE_ROOT="${BASE_STORAGE_ROOT:-$(mktemp -d)}"
+export BASE_STORAGE_PRESIGN_SECRET="${BASE_STORAGE_PRESIGN_SECRET:-e2e-presign-secret}"
+export BASE_STORAGE_PRESIGN_KEY_ID="${BASE_STORAGE_PRESIGN_KEY_ID:-k-e2e}"
+
 # ---------------------------------------------------------------------------
 # 认证密钥（**必须注入，否则服务起不来** —— 见下方说明）
 # ---------------------------------------------------------------------------

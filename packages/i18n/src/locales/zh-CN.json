@@ -853,5 +853,15 @@
   "admin.profileTitle": "应用偏好",
   "admin.profileDesc": "在这里调整你个人的应用设置；管理员配置仍由租户管理员维护。",
   "admin.profileEmpty": "没有可配置的应用",
-  "admin.profileEmptyHint": "接入的应用还没有声明个人配置项。"
+  "admin.profileEmptyHint": "接入的应用还没有声明个人配置项。",
+  "files.colColumn": "列",
+  "files.colReason": "原因",
+  "files.colRowNumber": "行号",
+  "files.download": "下载",
+  "files.errorsTitle": "行级错误",
+  "files.noErrors": "没有行级错误",
+  "files.pickCsv": "选择 CSV 文件",
+  "files.selectedFile": "已选文件",
+  "files.uploading": "上传中…",
+  "files.uploadFailed": "上传失败"
 }

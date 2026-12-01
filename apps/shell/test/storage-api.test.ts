@@ -57,6 +57,8 @@ interface RecordedCall {
   method: string;
   path: string;
   body?: unknown;
+  rawBody?: unknown;
+  rawContentType?: string;
 }
 
 /**
@@ -81,6 +83,8 @@ function fakeClient(respond: (call: RecordedCall) => unknown): {
         method: options.method ?? 'GET',
         path: options.path,
         body: options.body,
+        rawBody: options.rawBody,
+        rawContentType: options.rawContentType,
       }) as T,
     get: async <T>(path: string) => answer({ method: 'GET', path }) as T,
     post: async <T>(path: string, body?: unknown) => answer({ method: 'POST', path, body }) as T,
@@ -272,13 +276,26 @@ describe('StorageApi 走对路径与方法', () => {
     expect(calls).toEqual([{ method: 'GET', path: '/api/storage/objects', body: undefined }]);
   });
 
-  it('uploadObject → PUT（走 request，因为 put() 只收 JSON body）', async () => {
+  it('uploadObject → PUT，文件字节走 rawBody（不做 JSON 序列化）', async () => {
     const { client, calls } = fakeClient(() => ({ ok: true }));
     const blob = 'raw-bytes';
-    await new StorageApi(client).uploadObject('a.csv', blob);
+    await new StorageApi(client).uploadObject('a.csv', blob, 'text/csv');
     expect(calls).toEqual([
-      { method: 'PUT', path: '/api/storage/objects/a.csv', body: blob },
+      {
+        method: 'PUT',
+        path: '/api/storage/objects/a.csv',
+        body: undefined,
+        rawBody: blob,
+        rawContentType: 'text/csv',
+      },
     ]);
+  });
+
+  it('uploadObject 不带 content-type 时默认 octet-stream', async () => {
+    const { client, calls } = fakeClient(() => ({ ok: true }));
+    await new StorageApi(client).uploadObject('a.bin', 'x');
+    expect(calls[0]?.rawBody).toBe('x');
+    expect(calls[0]?.rawContentType).toBe('application/octet-stream');
   });
 
   it('presignObject → POST .../presign，带 ttlSeconds', async () => {
@@ -311,11 +328,17 @@ describe('StorageApi 走对路径与方法', () => {
     expect(calls).toEqual([{ method: 'POST', path: '/api/storage/uploads', body }]);
   });
 
-  it('uploadPart → PUT .../parts/{n}（走 request）', async () => {
+  it('uploadPart → PUT .../parts/{n}，分片字节走 rawBody', async () => {
     const { client, calls } = fakeClient(() => ({ ok: true }));
     await new StorageApi(client).uploadPart('u-1', 2, 'chunk');
     expect(calls).toEqual([
-      { method: 'PUT', path: '/api/storage/uploads/u-1/parts/2', body: 'chunk' },
+      {
+        method: 'PUT',
+        path: '/api/storage/uploads/u-1/parts/2',
+        body: undefined,
+        rawBody: 'chunk',
+        rawContentType: 'application/octet-stream',
+      },
     ]);
   });
 

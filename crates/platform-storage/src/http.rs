@@ -48,8 +48,8 @@ use serde::de::DeserializeOwned;
 use crate::authz;
 use crate::error::ServiceError;
 use crate::model::{
-    CompleteUploadBody, CreateJobBody, CreateUploadBody, PresignBody, PresignView, view_of_job,
-    view_of_job_error, view_of_object,
+    CompleteUploadBody, CreateJobBody, CreateUploadBody, JobRow, PresignBody, PresignView,
+    view_of_job, view_of_job_error, view_of_object,
 };
 use crate::service::StorageService;
 
@@ -604,12 +604,18 @@ async fn create_export(
 /// 列任务。
 async fn list_jobs(State(state): State<Arc<StorageState>>, Ctx { ctx, instance }: Ctx) -> Response {
     match state.service.list_jobs(&ctx).await {
-        Ok(rows) => Json(
-            rows.iter()
-                .map(|row| view_of_job(row, None, None))
-                .collect::<Vec<_>>(),
-        )
-        .into_response(),
+        Ok(rows) => {
+            // ⚠️ 列表里的**已完成任务**也带 `downloadUrl`：前端要点「下载」时
+            // 已经在用户手势的同步窗口里打开页签，不能再 `await` 一次单条查询
+            // （`await` 之后的 `window.open` 会被弹窗拦截器吃掉）。
+            // 成本：每行一次 HMAC 签名 + 一次对象元数据查询 —— 任务列表量级很小。
+            let mut views = Vec::with_capacity(rows.len());
+            for row in &rows {
+                let (download_url, size) = job_artifact(&state, &ctx, row).await;
+                views.push(view_of_job(row, download_url, size));
+            }
+            Json(views).into_response()
+        }
         Err(error) => service_problem_response(&error, &ctx, instance.as_str()),
     }
 }
@@ -624,12 +630,24 @@ async fn get_job(
         Ok(row) => row,
         Err(error) => return service_problem_response(&error, &ctx, instance.as_str()),
     };
+    let (download_url, size) = job_artifact(&state, &ctx, &row).await;
+    Json(view_of_job(&row, download_url, size)).into_response()
+}
+
+/// 给「已完成且有产物」的任务签 `downloadUrl` 并取产物大小。
+///
+/// 单条与列表**共用**（列表也带 URL —— 见 `list_jobs` 的说明）。
+async fn job_artifact(
+    state: &Arc<StorageState>,
+    ctx: &RequestContext,
+    row: &JobRow,
+) -> (Option<String>, Option<i64>) {
     // 完成的导出任务 → 签一个下载 URL，并带上产物大小（AC-S-182 步骤 3 要求 `downloadUrl` + `size`）。
-    let (download_url, size) = match (&row.object_key, row.status.as_str()) {
+    match (&row.object_key, row.status.as_str()) {
         (Some(key), "completed") => {
             let url = state
                 .service
-                .presign_object(&ctx, key, None)
+                .presign_object(ctx, key, None)
                 .await
                 .ok()
                 .map(|(u, _)| u);
@@ -638,7 +656,7 @@ async fn get_job(
             let size = state
                 .service
                 .store()
-                .find_object(&ctx, key)
+                .find_object(ctx, key)
                 .await
                 .ok()
                 .flatten()
@@ -646,8 +664,7 @@ async fn get_job(
             (url, size)
         }
         _ => (None, None),
-    };
-    Json(view_of_job(&row, download_url, size)).into_response()
+    }
 }
 
 /// 列某任务的错误回执。
