@@ -40,6 +40,12 @@ DELETE FROM org_node
 
 DELETE FROM leave_request WHERE reason LIKE 'E2E 请假 %';
 
+DELETE FROM platform_user_role WHERE tenant_id LIKE 'e2e-t%';
+DELETE FROM platform_iam_user WHERE tenant_id LIKE 'e2e-t%';
+DELETE FROM platform_role WHERE tenant_id LIKE 'e2e-t%';
+DELETE FROM platform_permission_epoch WHERE tenant_id LIKE 'e2e-t%';
+DELETE FROM platform_tenant WHERE tenant_id LIKE 'e2e-t%';
+
 DELETE FROM platform_storage_job WHERE object_key LIKE 'imports/ui-import-%';
 DELETE FROM platform_storage_object WHERE object_key LIKE 'imports/ui-import-%';
 COMMIT;

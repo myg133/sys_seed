@@ -27,6 +27,28 @@
   `complete` 的 sha256 需 complete 后重新 GET 对象；S3 要求除最后一片外每片 ≥ 5 MiB
   （默认 `storage.partSizeBytes` = 8 MiB，满足）。
 
+### REQ-023 租户管理：super admin 在系统里建租户（不再用脚本）
+
+- **三层角色组织**：平台运维（保留租户 `platform-ops` 的 super admin）→ 租户管理员
+  （每个租户的内置 `platform-admin`）→ 普通用户（`platform-user`）。
+  ⚠️ 保留租户叫 `platform-ops` 而不是 `platform`：后者是 D72 的配置作用域伪租户，
+  真实租户取它会让配置读取直接 403。
+- **迁移初始化**（`20261201000100_platform_tenant`）：
+  - 新建 `platform_tenant` 主表（平台级、无 RLS），回填库内已有租户；
+  - 初始化 `platform-ops` 租户 + super admin（`superadmin` / `SuperAdmin!2026`，
+    首次登录后应改密）+ 内置角色 + 权限 epoch；
+  - 注册权限点 `platform:tenant:read` / `platform:tenant:write`
+    （`crates/platform-iam/manifest.json` 与库双向对账）。
+- **后端** `GET/POST /api/platform/tenants`、`GET/PATCH /api/platform/tenants/{id}`：
+  - 鉴权：令牌租户必须是 `platform-ops` 且拥有对应权限点；其它租户 **404**；
+  - 创建 = **单事务**（租户行 + 内置角色 + 管理员账号 + 角色绑定 + epoch），
+    以**新租户**为上下文写入（RLS 的 `WITH CHECK` 合法，不需要超级用户）；
+  - `platform-db` 新增 `PlatformDb` / `PlatformQuery`（平台表通道，无租户上下文；
+    用错通道对租户表是 fail closed）。
+- **前端**：导航新增「租户管理」（仅 `platform:tenant:read` 可见），
+  列表 + 新建弹窗（ID / 名称 / 管理员邮箱 / 初始密码）+ 停用/启用。
+- **E2E**：`e2e/tenants-newui.spec.ts`（super admin 登录 → 建租户 → 停用）。
+
 ### REQ-018 文件页：导入导出接到页面（真实 UI 闭环）
 
 - **导入可以选文件上传**：文件页「新建导入」弹窗新增文件选择 —— 先 `PUT /api/storage/objects/imports%2F<文件名>`

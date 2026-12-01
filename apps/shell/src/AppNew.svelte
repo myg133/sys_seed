@@ -36,6 +36,7 @@
   import AppSettings from './pages/AppSettings.svelte';
   import ProfileApps from './pages/ProfileApps.svelte';
   import FilesView from './pages/native/FilesView.svelte';
+  import TenantsView from './pages/native/TenantsView.svelte';
   import OAuthView from './pages/native/OAuthView.svelte';
   import ConfigView from './pages/native/ConfigView.svelte';
   import AccountView from './pages/native/AccountView.svelte';
@@ -64,6 +65,7 @@
     | 'audit'
     | 'notify'
     | 'files'
+    | 'tenants'
     | 'oauth'
     | 'config'
     | 'account'
@@ -169,6 +171,7 @@
     audit: 'audit:events:read',
     notify: 'notify:template:read',
     files: 'storage:file:read',
+    tenants: 'platform:tenant:read',
     oauth: 'oauth:client:read',
     config: 'config:platform:read',
     account: null,
@@ -226,6 +229,7 @@
         { id: 'audit', labelKey: 'nav.audit', icon: 'receipt', permission: 'audit:events:read' },
         { id: 'notify', labelKey: 'nav.notify', icon: 'bell', permission: 'notify:template:read' },
         { id: 'files', labelKey: 'nav.files', icon: 'folder', permission: 'storage:file:read' },
+        { id: 'tenants', labelKey: 'nav.tenants', icon: 'shield', permission: 'platform:tenant:read' },
       ],
     },
     {
@@ -491,6 +495,8 @@
       <SandboxView {client} permissions={session.permissions} />
     {:else if route === 'files'}
       <FilesView {client} canWrite={has('storage:file:write')} />
+    {:else if route === 'tenants'}
+      <TenantsView {client} canWrite={has('platform:tenant:write')} />
     {:else if route === 'oauth'}
       <OAuthView {client} canWrite={has('oauth:client:write')} />
     {:else if route === 'config'}
