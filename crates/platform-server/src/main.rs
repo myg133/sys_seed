@@ -848,6 +848,31 @@ async fn serve() -> Result<(), Failure> {
         app
     };
 
+    // 平台租户管理（REQ-023）：super admin（`platform-ops` 租户）建 / 停用租户。
+    //
+    // 鉴权由 `tenancy::router` 自己的中间件完成：令牌租户必须是 `platform-ops`
+    // 且有 `platform:tenant:read|write`（内置 `platform-admin` 拥有注册表全集）。
+    let app = if let Some((iam, checker)) = app_iam.clone() {
+        match build_tenancy_state(&config, iam, checker).await {
+            Ok(state) => {
+                tracing::info!(
+                    "租户管理已启用：/api/platform/tenants（仅 platform-ops 的 super admin）"
+                );
+                app.merge(platform_server::tenancy::router(state))
+            }
+            Err(Failure::Runtime(reason)) => {
+                tracing::warn!("租户管理装配失败，平台不提供 /api/platform/*：{reason}");
+                app
+            }
+            Err(_) => {
+                tracing::warn!("租户管理装配失败，平台不提供 /api/platform/*");
+                app
+            }
+        }
+    } else {
+        app
+    };
+
     // SSO 入站（REQ-013）：把「配置源」等后设槽接到 IAM 服务上。
     //
     // 配置源用 `ConfigService::read_entries` 实现 —— 与 `GET /api/config/entries`
@@ -1338,6 +1363,39 @@ impl platform_notify::config::NotifyConfigSource for PlatformNotifyConfigSource 
         // TODO(TD-057)：租户级 locale 偏好还没有存储位；本轮固定基准语言。
         Box::pin(async { "zh-CN".to_string() })
     }
+}
+
+/// 装配平台租户管理（REQ-023）。
+///
+/// 两套数据入口：
+/// - [`platform_db::PlatformDb`]：列 / 读 / 改 `platform_tenant`（平台表，无租户上下文）；
+/// - [`platform_db::TenantDb`]：建租户事务（以**新租户**为上下文写角色 / 账号 / 绑定 / epoch）。
+async fn build_tenancy_state(
+    config: &DeployConfig,
+    iam: Arc<platform_iam::service::IamService>,
+    checker: Arc<platform_rbac::RbacChecker>,
+) -> Result<Arc<platform_server::tenancy::TenancyState>, Failure> {
+    let platform = platform_db::PlatformDb::connect(
+        &config.database_url,
+        platform_db::DbOptions::default(),
+    )
+    .await
+    .map_err(|err| Failure::Runtime(format!("平台表连接失败：{err}")))?;
+    let tenant =
+        platform_db::TenantDb::connect(&config.database_url, platform_db::DbOptions::default())
+            .await
+            .map_err(|err| Failure::Runtime(format!("租户库连接失败：{err}")))?;
+
+    let refresher: Arc<dyn platform_core::extension::permission::PermissionRefresher> =
+        checker.clone();
+    Ok(Arc::new(platform_server::tenancy::TenancyState {
+        service: Arc::new(platform_server::tenancy::TenantAdminService::new(
+            platform, tenant,
+        )),
+        tokens: Arc::new(platform_server::audit::IamTokenVerifier::new(iam)),
+        checker: checker as Arc<dyn platform_core::extension::permission::PermissionChecker>,
+        refresher,
+    }))
 }
 
 /// 装配文件存储系统（REQ-018）。

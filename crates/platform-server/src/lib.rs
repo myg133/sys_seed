@@ -20,3 +20,4 @@ pub mod policies;
 pub mod probe;
 pub mod sso_source;
 pub mod static_files;
+pub mod tenancy;

@@ -84,6 +84,30 @@
       "description": "主题 token 覆盖一层（未覆盖的项沿用默认值）。",
       "kind": "function",
       "name": "mergeTheme"
+    },
+    {
+      "declaration": "export function applyThemeDefinition(",
+      "description": "应用主题（按模式取亮色或暗色的那一组）。",
+      "kind": "function",
+      "name": "applyThemeDefinition"
+    },
+    {
+      "declaration": "export function currentThemeName(options?: { readonly target?: ThemeTargetLike }): string {",
+      "description": "读当前主题名（按根元素的 `data-theme-name`；没有则默认主题）。",
+      "kind": "function",
+      "name": "currentThemeName"
+    },
+    {
+      "declaration": "export function themeTokensByName(",
+      "description": "取某主题某模式的令牌表（未知主题 → 默认主题）。",
+      "kind": "function",
+      "name": "themeTokensByName"
+    },
+    {
+      "declaration": "export function activeMode(options?: { readonly target?: ThemeTargetLike }): ThemeMode {",
+      "description": "读写当前模式（`data-theme`，与原型的选择器一致）。",
+      "kind": "function",
+      "name": "activeMode"
     }
   ],
   "generated_by": "cargo xtask capabilities",

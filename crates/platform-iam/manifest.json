@@ -1,0 +1,20 @@
+{
+  "id": "iam",
+  "name": "认证与账号",
+  "version": "0.1.0",
+  "enabled": true,
+  "permissions": [
+    {
+      "code": "platform:tenant:read",
+      "name": "查看租户",
+      "type": "menu"
+    },
+    {
+      "code": "platform:tenant:write",
+      "name": "创建与停用租户",
+      "type": "button"
+    }
+  ],
+  "menus": [],
+  "dependencies": []
+}

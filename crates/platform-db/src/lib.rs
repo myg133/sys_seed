@@ -54,6 +54,7 @@
 //! 宁可多一次事务往返。
 
 pub mod error;
+pub mod platform;
 pub mod fx;
 mod query;
 mod quota;
@@ -63,6 +64,7 @@ mod tenant;
 
 pub use error::{DbError, DbResult};
 pub use fx::{FX_RATE_TABLE, FxRateRow, FxRateStore, NewFxRate};
+pub use platform::{PlatformDb, PlatformQuery, PlatformTx};
 pub use query::{BindValue, TENANT_TOKEN, TenantQuery};
 pub use quota::{QUOTA_TABLE, QuotaUsage};
 pub use rls::{

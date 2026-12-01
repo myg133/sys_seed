@@ -128,6 +128,22 @@
       ]
     },
     {
+      "manifest": "crates/platform-iam/manifest.json",
+      "module": "iam",
+      "permissions": [
+        {
+          "code": "platform:tenant:read",
+          "name": "查看租户",
+          "type": "menu"
+        },
+        {
+          "code": "platform:tenant:write",
+          "name": "创建与停用租户",
+          "type": "button"
+        }
+      ]
+    },
+    {
       "manifest": "crates/platform-notify/manifest.json",
       "module": "notify",
       "permissions": [
@@ -288,5 +304,5 @@
       ]
     }
   ],
-  "total": 44
+  "total": 46
 }

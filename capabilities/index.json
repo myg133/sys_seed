@@ -36,7 +36,7 @@
       "traits": 5
     },
     "permissions.json": {
-      "total": 44
+      "total": 46
     },
     "schema/entity.schema.json": {},
     "schema/manifest.schema.json": {},
@@ -57,7 +57,7 @@
       "exports": 10
     },
     "sdk/theme.json": {
-      "exports": 14
+      "exports": 18
     },
     "sdk/ui.json": {
       "exports": 32
@@ -85,5 +85,5 @@
     ],
     "version": "0.1.0"
   },
-  "source_fingerprint": "fnv1a64:7670cc7d61fd0863"
+  "source_fingerprint": "fnv1a64:3e1dd5189209d0a1"
 }

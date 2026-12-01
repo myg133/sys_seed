@@ -318,7 +318,7 @@ fn qualified_table(schema: &str, name: &str) -> String {
 /// 给行查询绑定一个参数值。
 ///
 /// 不同类型的值要分别调 `bind`（`sqlx` 的绑定是强类型的），所以这里按类型分派。
-fn bind_row<'q, T>(
+pub(crate) fn bind_row<'q, T>(
     query: QueryAs<'q, Postgres, T, PgArguments>,
     value: BindValue,
 ) -> QueryAs<'q, Postgres, T, PgArguments> {
@@ -337,7 +337,7 @@ fn bind_row<'q, T>(
 }
 
 /// 给非行查询绑定一个参数值。
-fn bind_statement<'q>(
+pub(crate) fn bind_statement<'q>(
     query: Query<'q, Postgres, PgArguments>,
     value: BindValue,
 ) -> Query<'q, Postgres, PgArguments> {
