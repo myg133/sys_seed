@@ -212,11 +212,11 @@
   </div>
   <label class="pb-field">
     <span>{$i18n.t('notify.titleTemplate')}</span>
-    <input class="pb-input" type="text" bind:value={newTitle} placeholder="欢迎 {name}" />
+    <input class="pb-input" type="text" bind:value={newTitle} placeholder="Welcome {name}" />
   </label>
   <label class="pb-field">
     <span>{$i18n.t('notify.bodyTemplate')}</span>
-    <textarea class="pb-input" rows="4" bind:value={newBody} placeholder="你好 {name}，……"></textarea>
+    <textarea class="pb-input" rows="4" bind:value={newBody} placeholder="Hello {name}, ..."></textarea>
   </label>
   {#snippet footer()}
     <Button disabled={submitting} onclick={() => (createOpen = false)}>
