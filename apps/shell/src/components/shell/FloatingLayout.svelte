@@ -70,7 +70,6 @@
 
   const BALL_SIZE = 56;
   const TOPBAR = 60;
-  const RING_MAX = 7;
 
   /* ── 位置 ── */
 
@@ -121,7 +120,7 @@
         all.push(item);
       }
     }
-    return all.slice(0, RING_MAX);
+    return all;
   });
 
   /** 「全部导航」面板里的过滤结果。 */
@@ -151,7 +150,7 @@
     const W = globalThis.innerWidth;
     const H = globalThis.innerHeight;
     const margin = 10;
-    const rowHeight = 44;
+    const rowHeight = 40;
     const rowGap = 2;
     const pad = 8;
     // 列表给球让出的留白：球半径 + 一点余量（球心落在面板边上，一半在外）。
@@ -602,7 +601,7 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    height: 44px;
+    height: 40px;
     padding: 0 12px;
     border: 0;
     border-radius: 10px;
