@@ -97,7 +97,9 @@ fn every_route_group_has_a_permission_layer() {
         if !body.contains("route_layer(require_permission(") {
             // 计一下有几条 .route(，便于定位。
             let routes = body.matches(".route(").count();
-            unguarded.push(format!("  - 组 `{name}`：{routes} 条 .route，但没有 route_layer(require_permission(...))"));
+            unguarded.push(format!(
+                "  - 组 `{name}`：{routes} 条 .route，但没有 route_layer(require_permission(...))"
+            ));
         }
     }
 

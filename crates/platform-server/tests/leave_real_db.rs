@@ -49,12 +49,12 @@ mod support;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use axum::Router;
 use axum::body::Body;
 use axum::extract::{Request, State};
-use axum::http::{header, HeaderMap, StatusCode};
+use axum::http::{HeaderMap, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::Response;
-use axum::Router;
 use platform_core::RequestContext;
 use platform_core::extension::permission::{PermissionChecker, PermissionRefresher};
 use platform_db::{DbOptions, TenantDb};
@@ -72,7 +72,7 @@ use platform_notify::service::NotifyService;
 use platform_notify::store::{NewTemplate, NotifyStore};
 use platform_rbac::entity::Role;
 use platform_rbac::{RbacChecker, RbacService, RbacStore, ScopePolicy};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use sqlx::postgres::PgPoolOptions;
 use tower::ServiceExt;
 
@@ -352,9 +352,7 @@ async fn world() -> World {
     for scope in platform_db::collect_scopes(&root).expect("租户作用域声明应能收集") {
         platform_db::apply_policies(&admin_db, &scope.spec)
             .await
-            .unwrap_or_else(|error| {
-                panic!("模块 `{}` 的 RLS 策略应用失败：{error}", scope.module)
-            });
+            .unwrap_or_else(|error| panic!("模块 `{}` 的 RLS 策略应用失败：{error}", scope.module));
     }
     let mut conn = admin.acquire().await.expect("应当能取到连接");
     sqlx::query("SELECT pg_advisory_unlock($1)")
@@ -409,14 +407,7 @@ async fn world() -> World {
         &["leave:request:read", "leave:request:write"],
     )
     .await;
-    grant_role(
-        &rbac,
-        &ctx_a,
-        &tenant_a,
-        &reader_a,
-        &["leave:request:read"],
-    )
-    .await;
+    grant_role(&rbac, &ctx_a, &tenant_a, &reader_a, &["leave:request:read"]).await;
     grant_role(
         &rbac,
         &ctx_a,
@@ -452,7 +443,9 @@ async fn world() -> World {
     let leave_state = leave::connect(&app_url)
         .await
         .expect("请假模块装配应当成功")
-        .with_audit(Arc::new(platform_audit::PgAuditSink::new(tenant_db.clone())))
+        .with_audit(Arc::new(platform_audit::PgAuditSink::new(
+            tenant_db.clone(),
+        )))
         .with_notifier(platform_notify::db_sender::DbNotificationSender::new(
             notify_service,
             leave::service::NOTIFICATION_TEMPLATE,
@@ -617,14 +610,13 @@ fn create_body() -> Value {
 
 /// 独立查询：某租户下这张单是否存在、状态是什么。
 async fn stored_status(world: &World, tenant: &str, id: &str) -> Option<String> {
-    let row: Option<(String,)> = sqlx::query_as(
-        "SELECT status FROM leave_request WHERE tenant_id = $1 AND id = $2",
-    )
-    .bind(tenant)
-    .bind(id)
-    .fetch_optional(&world.admin)
-    .await
-    .expect("独立查询应当能执行");
+    let row: Option<(String,)> =
+        sqlx::query_as("SELECT status FROM leave_request WHERE tenant_id = $1 AND id = $2")
+            .bind(tenant)
+            .bind(id)
+            .fetch_optional(&world.admin)
+            .await
+            .expect("独立查询应当能执行");
     row.map(|(status,)| status)
 }
 
@@ -643,7 +635,12 @@ async fn a_created_request_is_persisted_and_listed() {
     let token = world.token(&world.writer_a, &world.tenant_a);
 
     let (status, body) = world
-        .call("POST", "/api/leave/requests", Some(&token), Some(create_body()))
+        .call(
+            "POST",
+            "/api/leave/requests",
+            Some(&token),
+            Some(create_body()),
+        )
         .await;
     assert_eq!(status, StatusCode::CREATED, "建单必须 201：{body}");
     let id = body["id"].as_str().expect("响应必须带 id").to_string();
@@ -707,7 +704,12 @@ async fn a_user_without_the_write_permission_is_forbidden() {
     let token = world.token(&world.reader_a, &world.tenant_a);
 
     let (status, body) = world
-        .call("POST", "/api/leave/requests", Some(&token), Some(create_body()))
+        .call(
+            "POST",
+            "/api/leave/requests",
+            Some(&token),
+            Some(create_body()),
+        )
         .await;
     assert_eq!(status, StatusCode::FORBIDDEN, "缺权限点必须 403：{body}");
     assert_eq!(body["code"], "INSUFFICIENT_PERMISSION");
@@ -743,7 +745,12 @@ async fn another_tenant_cannot_see_the_request() {
     let token_a = world.token(&world.writer_a, &world.tenant_a);
 
     let (status, created) = world
-        .call("POST", "/api/leave/requests", Some(&token_a), Some(create_body()))
+        .call(
+            "POST",
+            "/api/leave/requests",
+            Some(&token_a),
+            Some(create_body()),
+        )
         .await;
     assert_eq!(status, StatusCode::CREATED, "A 建单应当 201：{created}");
     let id = created["id"].as_str().expect("id").to_string();
@@ -756,10 +763,7 @@ async fn another_tenant_cannot_see_the_request() {
         .await;
     assert_eq!(status, StatusCode::OK, "B 的列表应当 200：{listed}");
     let items = listed.as_array().expect("列表是数组");
-    assert!(
-        items.is_empty(),
-        "租户 B 不得看到租户 A 的单：{listed}"
-    );
+    assert!(items.is_empty(), "租户 B 不得看到租户 A 的单：{listed}");
     assert!(
         !items.iter().any(|item| item["id"] == id),
         "按 id 也不得泄露"
@@ -792,7 +796,12 @@ async fn an_illegal_transition_reports_a_registered_title() {
     let token = world.token(&world.writer_a, &world.tenant_a);
 
     let (status, created) = world
-        .call("POST", "/api/leave/requests", Some(&token), Some(create_body()))
+        .call(
+            "POST",
+            "/api/leave/requests",
+            Some(&token),
+            Some(create_body()),
+        )
         .await;
     assert_eq!(status, StatusCode::CREATED);
     let id = created["id"].as_str().expect("id").to_string();
@@ -871,7 +880,12 @@ async fn deliveries_of(world: &World, tenant: &str, id: &str) -> Vec<(String, St
 /// 建单，返回主键。
 async fn create_request(world: &World, token: &str) -> String {
     let (status, body) = world
-        .call("POST", "/api/leave/requests", Some(token), Some(create_body()))
+        .call(
+            "POST",
+            "/api/leave/requests",
+            Some(token),
+            Some(create_body()),
+        )
         .await;
     assert_eq!(status, StatusCode::CREATED, "建单应当 201：{body}");
     body["id"].as_str().expect("响应必须带 id").to_string()
@@ -902,7 +916,10 @@ async fn decide_request(world: &World, token: &str, id: &str, decision: &str, ex
         )
         .await;
     assert_eq!(status, StatusCode::OK, "{decision} 应当 200：{body}");
-    assert_eq!(body["status"], expected, "{decision} 后状态必须是 {expected}：{body}");
+    assert_eq!(
+        body["status"], expected,
+        "{decision} 后状态必须是 {expected}：{body}"
+    );
 }
 
 /// **AC-S-189 的计数表**（`acceptance.md:187-193`，逐行断言）。
@@ -1010,7 +1027,11 @@ async fn the_audit_and_notification_counts_match_the_table() {
     let audit_before = audit_actions(&world, &world.tenant_a, &approved_id).await;
     let deliveries_before = deliveries_of(&world, &world.tenant_a, &approved_id).await;
     assert_eq!(audit_before.len(), 3, "前置：approved 的单应有 3 条审计");
-    assert_eq!(deliveries_before.len(), 1, "前置：approved 的单应有 1 条投递");
+    assert_eq!(
+        deliveries_before.len(),
+        1,
+        "前置：approved 的单应有 1 条投递"
+    );
 
     let (status, body) = world
         .call(
@@ -1020,7 +1041,11 @@ async fn the_audit_and_notification_counts_match_the_table() {
             None,
         )
         .await;
-    assert_eq!(status, StatusCode::CONFLICT, "已 approved 再 submit 必须 409：{body}");
+    assert_eq!(
+        status,
+        StatusCode::CONFLICT,
+        "已 approved 再 submit 必须 409：{body}"
+    );
     assert_eq!(body["code"], "LEAVE_INVALID_TRANSITION");
 
     let (status, body) = world
@@ -1031,7 +1056,11 @@ async fn the_audit_and_notification_counts_match_the_table() {
             Some(json!({ "decision": "reject" })),
         )
         .await;
-    assert_eq!(status, StatusCode::CONFLICT, "已 approved 再 decide 必须 409：{body}");
+    assert_eq!(
+        status,
+        StatusCode::CONFLICT,
+        "已 approved 再 decide 必须 409：{body}"
+    );
     assert_eq!(body["code"], "LEAVE_INVALID_TRANSITION");
 
     assert_eq!(

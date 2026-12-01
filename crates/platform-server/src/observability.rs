@@ -6,4 +6,4 @@
 //!
 //! 本模块只做**装配**（把 crate 的 router 挂到 server 上）。
 
-pub use platform_observability::http::{router, StatusState};
+pub use platform_observability::http::{StatusState, router};

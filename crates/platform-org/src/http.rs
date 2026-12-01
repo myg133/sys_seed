@@ -41,13 +41,17 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use axum::extract::Request;
 use axum::extract::{FromRequestParts, Path, Query, State};
 use axum::http::StatusCode;
+use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use platform_core::RequestContext;
-use platform_core::extension::permission::require_permission;
+use platform_core::extension::permission::{
+    PermissionChecker, PermissionRefresher, require_permission,
+};
 use serde::{Deserialize, Serialize};
 
 use crate::entity::{ConflictStatus, NodeType};
@@ -61,6 +65,10 @@ pub struct OrgState {
     pub service: OrgService,
     /// 令牌校验（复用 REQ-007 的 access token）。
     pub tokens: Arc<dyn TokenVerifier>,
+    /// 权限判定（`require_permission` 从请求扩展里取它）。
+    pub checker: Arc<dyn PermissionChecker>,
+    /// 权限缓存刷新（`has` 只查缓存，不刷新第一次必然 403）。
+    pub refresher: Arc<dyn PermissionRefresher>,
 }
 
 impl std::fmt::Debug for OrgState {
@@ -295,8 +303,7 @@ pub fn router<S2>(state: Arc<OrgState>) -> Router<S2> {
         .route("/org-node", get(list_org_nodes))
         .route("/org-node/{id}", get(get_org_node))
         .route("/org-node/{id}/subtree", get(get_subtree))
-        .route_layer(require_permission("org:org-node:read",
-        ));
+        .route_layer(require_permission("org:org-node:read"));
 
     // ---- 写组织节点（建 / 删 / 移动 / 改名）----
     let node_write = Router::new()
@@ -304,14 +311,12 @@ pub fn router<S2>(state: Arc<OrgState>) -> Router<S2> {
         .route("/org-node/{id}", delete(delete_org_node))
         .route("/org-node/{id}/move", post(move_org_node))
         .route("/org-node/{id}/rename", post(rename_org_node))
-        .route_layer(require_permission("org:org-node:write",
-        ));
+        .route_layer(require_permission("org:org-node:write"));
 
     // ---- 读用户归属 ----
     let user_org_read = Router::new()
         .route("/user-org", get(list_user_org))
-        .route_layer(require_permission("org:user-org:read",
-        ));
+        .route_layer(require_permission("org:user-org:read"));
 
     // ---- 写用户归属（增 / 删 / 设主管）----
     //
@@ -321,38 +326,32 @@ pub fn router<S2>(state: Arc<OrgState>) -> Router<S2> {
         .route("/user-org", post(add_user_org))
         .route("/user-org/{id}", delete(remove_user_org))
         .route("/user/{id}/manager", post(set_manager))
-        .route_layer(require_permission("org:user-org:write",
-        ));
+        .route_layer(require_permission("org:user-org:write"));
 
     // ---- 读岗位 ----
     let position_read = Router::new()
         .route("/user-position", get(list_user_position))
-        .route_layer(require_permission("org:user-position:read",
-        ));
+        .route_layer(require_permission("org:user-position:read"));
 
     // ---- 写岗位 ----
     let position_write = Router::new()
         .route("/user-position", post(add_user_position))
-        .route_layer(require_permission("org:user-position:write",
-        ));
+        .route_layer(require_permission("org:user-position:write"));
 
     // ---- 读同步冲突 ----
     let conflict_read = Router::new()
         .route("/sync-conflict", get(list_sync_conflict))
-        .route_layer(require_permission("org:sync-conflict:read",
-        ));
+        .route_layer(require_permission("org:sync-conflict:read"));
 
     // ---- 解决同步冲突 ----
     let conflict_resolve = Router::new()
         .route("/sync-conflict/{id}/resolve", post(resolve_sync_conflict))
-        .route_layer(require_permission("org:sync-conflict:resolve",
-        ));
+        .route_layer(require_permission("org:sync-conflict:resolve"));
 
     // ---- 触发全量 SCIM 同步 ----
     let scim_sync = Router::new()
         .route("/scim/full-sync", post(full_scim_sync))
-        .route_layer(require_permission("org:scim-sync:run",
-        ));
+        .route_layer(require_permission("org:scim-sync:run"));
 
     // ---- 读同步状态 ----
     //
@@ -360,8 +359,7 @@ pub fn router<S2>(state: Arc<OrgState>) -> Router<S2> {
     // 而「同步状态」与「同步冲突」是同一个运维视图的两半 —— 能看冲突就该能看状态。
     let sync_state = Router::new()
         .route("/sync-state", get(get_sync_state))
-        .route_layer(require_permission("org:sync-conflict:read",
-        ));
+        .route_layer(require_permission("org:sync-conflict:read"));
 
     Router::new()
         .merge(node_read)
@@ -374,7 +372,72 @@ pub fn router<S2>(state: Arc<OrgState>) -> Router<S2> {
         .merge(conflict_resolve)
         .merge(scim_sync)
         .merge(sync_state)
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            authenticate,
+        ))
         .with_state(state)
+}
+
+/// 认证中间件：验令牌 → 注入 `RequestContext` 与 `PermissionChecker`。
+///
+/// # 为什么必须有
+///
+/// `require_permission` 从**请求扩展**里取上下文与判定器；两者都缺失时它
+/// fail closed → 401。之前 `/api/org/*` 只在自己的 handler 里验令牌、
+/// 从没把上下文放进扩展，于是**所有带权限点的路由都是 401**（TD-095）。
+pub async fn authenticate(
+    State(state): State<Arc<OrgState>>,
+    mut request: Request,
+    next: Next,
+) -> Response {
+    let instance = request.uri().path().to_string();
+    let mut ctx = request
+        .extensions()
+        .get::<RequestContext>()
+        .cloned()
+        .unwrap_or_else(RequestContext::new);
+
+    let Some(token) = bearer_token(request.headers()) else {
+        return problem_response(&OrgError::Unauthenticated, &ctx, &instance);
+    };
+    let verified = match state.tokens.verify(&token) {
+        Ok(verified) => verified,
+        Err(error) => return problem_response(&error, &ctx, &instance),
+    };
+
+    // 租户：请求头优先，缺失则由令牌推断；不一致按 404 处理（不泄露存在性）。
+    if let Some(tenant) = request
+        .headers()
+        .get("x-tenant-id")
+        .and_then(|value| value.to_str().ok())
+    {
+        ctx = ctx.with_tenant(tenant);
+    }
+    if let Some(tenant) = ctx.tenant_id() {
+        if tenant != verified.tenant_id {
+            return problem_response(
+                &OrgError::NotFound {
+                    resource: "resource",
+                },
+                &ctx,
+                &instance,
+            );
+        }
+    } else {
+        ctx = ctx.with_tenant(verified.tenant_id.clone());
+    }
+    ctx = ctx.with_user(verified.user_id.clone());
+
+    if let Err(reason) = state.refresher.ensure_fresh(&ctx).await {
+        return problem_response(&OrgError::Internal { reason }, &ctx, &instance);
+    }
+
+    request.extensions_mut().insert(ctx);
+    request
+        .extensions_mut()
+        .insert(state.checker.clone() as Arc<dyn PermissionChecker>);
+    next.run(request).await
 }
 
 // ---------------------------------------------------------------------------

@@ -45,6 +45,12 @@
   let failure = $state('');
   let selectedId = $state('');
   let roleQuery = $state('');
+  let createOpen = $state(false);
+  let submitting = $state(false);
+  let notice = $state('');
+  let newCode = $state('');
+  let newName = $state('');
+  let newScope = $state('SELF');
 
   function str(v: unknown): string {
     return typeof v === 'string' ? v : '';
@@ -70,6 +76,39 @@
   function toPerm(raw: unknown): PermRow {
     const p = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
     return { code: str(p['code']), name: str(p['name']), kind: str(p['kind']) };
+  }
+
+  /** 新建角色：POST /api/rbac/roles。 */
+  async function submitCreate(): Promise<void> {
+    if (submitting) {
+      return;
+    }
+    if (newCode.trim() === '' || newName.trim() === '') {
+      failure = $i18n.t('roles.loadFailed');
+      return;
+    }
+    submitting = true;
+    try {
+      await props.client.request({
+        path: '/api/rbac/roles',
+        method: 'POST',
+        body: {
+          code: newCode.trim(),
+          name: newName.trim(),
+          dataScope: newScope,
+        },
+      });
+      createOpen = false;
+      newCode = '';
+      newName = '';
+      newScope = 'SELF';
+      notice = $i18n.t('roles.created');
+      await reload();
+    } catch (error) {
+      failure = error instanceof Error ? error.message : $i18n.t('roles.loadFailed');
+    } finally {
+      submitting = false;
+    }
   }
 
   async function reload(): Promise<void> {
@@ -161,15 +200,55 @@
       <Icon name="download" size={16} />
       {$i18n.t('roles.exportMatrix')}
       </Button>
-    <Button variant="primary" disabled={true} title={$i18n.t('common.notImplemented')}>
+    <Button
+      variant="primary"
+      disabled={!props.canWrite}
+      title={props.canWrite ? '' : $i18n.t('roles.needWritePerm')}
+      onclick={() => (createOpen = true)}
+    >
       <Icon name="plus" size={16} />
       {$i18n.t('roles.create')}
-      </Button>
+    </Button>
   </div>
 </div>
 
+{#if notice !== ''}
+  <Notice tone="ok" ondismiss={() => (notice = '')}>{notice}</Notice>
+{/if}
 {#if failure !== ''}
   <Notice tone="danger">{failure}</Notice>
+{/if}
+
+{#if createOpen}
+  <Card>
+    <div class="pb-form-grid">
+      <label class="pb-field">
+        <span>{$i18n.t('roles.code')}</span>
+        <input type="text" bind:value={newCode} placeholder="finance-admin" />
+      </label>
+      <label class="pb-field">
+        <span>{$i18n.t('roles.name')}</span>
+        <input type="text" bind:value={newName} placeholder="Finance admin" />
+      </label>
+      <label class="pb-field">
+        <span>{$i18n.t('roles.dataScopeLabel')}</span>
+        <select bind:value={newScope}>
+          <option value="ALL">ALL</option>
+          <option value="OWN_ORG">OWN_ORG</option>
+          <option value="OWN_ORG_AND_BELOW">OWN_ORG_AND_BELOW</option>
+          <option value="SELF">SELF</option>
+        </select>
+      </label>
+    </div>
+    <div class="pb-row" style="gap:8px;margin-top:12px">
+      <Button variant="primary" disabled={submitting} onclick={() => void submitCreate()}>
+        {$i18n.t('common.save')}
+      </Button>
+      <Button disabled={submitting} onclick={() => (createOpen = false)}>
+        {$i18n.t('common.cancel')}
+      </Button>
+    </div>
+  </Card>
 {/if}
 
 <div class="pb-grid pb-grid--roles">

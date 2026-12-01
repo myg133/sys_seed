@@ -38,6 +38,73 @@
   let failure = $state('');
   let selected = $state<string>('');
   let keyword = $state('');
+  let deptOpen = $state(false);
+  let memberOpen = $state(false);
+  let submitting = $state(false);
+  let notice = $state('');
+  let deptParent = $state('');
+  let deptCode = $state('');
+  let deptName = $state('');
+  let memberUserId = $state('');
+  let memberNodeId = $state('');
+  let memberPrimary = $state(false);
+
+  /** 新建部门：POST /api/org/org-node。 */
+  async function submitDept(): Promise<void> {
+    if (submitting || deptCode.trim() === '' || deptName.trim() === '') {
+      return;
+    }
+    submitting = true;
+    try {
+      await props.client.request({
+        path: '/api/org/org-node',
+        method: 'POST',
+        body: {
+          parentId: deptParent === '' ? null : deptParent,
+          nodeType: 'dept',
+          code: deptCode.trim(),
+          name: deptName.trim(),
+        },
+      });
+      deptOpen = false;
+      deptCode = '';
+      deptName = '';
+      notice = $i18n.t('org.nodeCreated');
+      await reload();
+    } catch (error) {
+      failure = error instanceof Error ? error.message : $i18n.t('org.loadFailed');
+    } finally {
+      submitting = false;
+    }
+  }
+
+  /** 新建成员：POST /api/org/user-org。 */
+  async function submitMember(): Promise<void> {
+    if (submitting || memberUserId.trim() === '' || memberNodeId === '') {
+      return;
+    }
+    submitting = true;
+    try {
+      await props.client.request({
+        path: '/api/org/user-org',
+        method: 'POST',
+        body: {
+          userId: memberUserId.trim(),
+          orgNodeId: memberNodeId,
+          isPrimary: memberPrimary,
+        },
+      });
+      memberOpen = false;
+      memberUserId = '';
+      memberPrimary = false;
+      notice = $i18n.t('org.memberAdded');
+      await reload();
+    } catch (error) {
+      failure = error instanceof Error ? error.message : $i18n.t('org.loadFailed');
+    } finally {
+      submitting = false;
+    }
+  }
 
   function str(v: unknown): string {
     return typeof v === 'string' ? v : '';
@@ -116,12 +183,86 @@
       </Button>
     <Button
       variant="primary"
-      disabled={true} title={$i18n.t('common.notImplemented')}>
+      disabled={!props.canWrite}
+      title={props.canWrite ? '' : $i18n.t('org.needWriteNodePerm')}
+      onclick={() => {
+        memberNodeId = selected;
+        memberOpen = true;
+      }}
+    >
       <Icon name="plus" size={16} />
       {$i18n.t('org.addMember')}
-      </Button>
+    </Button>
   </div>
 </div>
+
+{#if notice !== ''}
+  <Notice tone="ok" ondismiss={() => (notice = '')}>{notice}</Notice>
+{/if}
+
+{#if deptOpen}
+  <Card>
+    <div class="pb-form-grid">
+      <label class="pb-field">
+        <span>{$i18n.t('org.selectNode')}</span>
+        <select bind:value={deptParent}>
+          <option value="">{$i18n.t('org.nodeFallback')}</option>
+          {#each nodes as node (node.id)}
+            <option value={node.id}>{node.name}</option>
+          {/each}
+        </select>
+      </label>
+      <label class="pb-field">
+        <span>{$i18n.t('org.nodeCode')}</span>
+        <input type="text" bind:value={deptCode} placeholder="rd-team" />
+      </label>
+      <label class="pb-field">
+        <span>{$i18n.t('org.nodeName')}</span>
+        <input type="text" bind:value={deptName} placeholder="R&D team" />
+      </label>
+    </div>
+    <div class="pb-row" style="gap:8px;margin-top:12px">
+      <Button variant="primary" disabled={submitting} onclick={() => void submitDept()}>
+        {$i18n.t('common.save')}
+      </Button>
+      <Button disabled={submitting} onclick={() => (deptOpen = false)}>
+        {$i18n.t('common.cancel')}
+      </Button>
+    </div>
+  </Card>
+{/if}
+
+{#if memberOpen}
+  <Card>
+    <div class="pb-form-grid">
+      <label class="pb-field">
+        <span>{$i18n.t('org.userId')}</span>
+        <input type="text" bind:value={memberUserId} placeholder="u_123" />
+      </label>
+      <label class="pb-field">
+        <span>{$i18n.t('org.selectNode')}</span>
+        <select bind:value={memberNodeId}>
+          <option value="">—</option>
+          {#each nodes as node (node.id)}
+            <option value={node.id}>{node.name}</option>
+          {/each}
+        </select>
+      </label>
+      <label class="pb-field">
+        <span>{$i18n.t('org.primary')}</span>
+        <input type="checkbox" bind:checked={memberPrimary} />
+      </label>
+    </div>
+    <div class="pb-row" style="gap:8px;margin-top:12px">
+      <Button variant="primary" disabled={submitting} onclick={() => void submitMember()}>
+        {$i18n.t('common.save')}
+      </Button>
+      <Button disabled={submitting} onclick={() => (memberOpen = false)}>
+        {$i18n.t('common.cancel')}
+      </Button>
+    </div>
+  </Card>
+{/if}
 
 {#if failure !== ''}
   <Notice tone="warn">
@@ -135,7 +276,16 @@
   <!-- 左：部门树 -->
   <Card title={$i18n.t('org.dept')}>
     {#snippet actions()}
-      <button class="pb-icon-btn" type="button" disabled={!props.canWrite} title={$i18n.t('org.addDept')}>
+      <button
+        class="pb-icon-btn"
+        type="button"
+        disabled={!props.canWrite}
+        title={$i18n.t('org.addDept')}
+        onclick={() => {
+          deptParent = selected;
+          deptOpen = true;
+        }}
+      >
         <Icon name="plus" size={16} />
       </button>
     {/snippet}

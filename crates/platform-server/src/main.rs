@@ -424,15 +424,6 @@ async fn serve() -> Result<(), Failure> {
             tracing::warn!("审计 sink 已经注入过：保留先装好的实现");
         }
 
-        // 用户与组织架构（REQ-008）：`/api/org/*`。
-        //
-        // **依赖 IAM**：组织数据是租户数据，接口必须验令牌（否则改个请求头就能读别人的组织树）。
-        // 所以 IAM 没配 → 不提供 /api/org/*。
-        let org_state =
-            build_org_state(&config, iam_state.service.clone(), audit_sink.clone()).await?;
-        app = app.nest("/api/org", platform_org::http::router(org_state));
-        tracing::info!("用户与组织架构已启用：/api/org/*");
-
         // 角色与权限（REQ-009）：`/api/rbac/*`。
         //
         // **启动时先对账**：manifest 与库里的权限点不一致 → **进程起不来**
@@ -441,6 +432,23 @@ async fn serve() -> Result<(), Failure> {
         reconcile_permissions(&config, &rbac_state).await?;
         app = app.nest("/api/rbac", platform_rbac::http::router(rbac_state.clone()));
         tracing::info!("角色与权限已启用：/api/rbac/*");
+
+        // 用户与组织架构（REQ-008）：`/api/org/*`。
+        //
+        // **依赖 IAM**：组织数据是租户数据，接口必须验令牌（否则改个请求头就能读别人的组织树）。
+        // 所以 IAM 没配 → 不提供 /api/org/*。
+        let org_state = build_org_state(
+            &config,
+            iam_state.service.clone(),
+            audit_sink.clone(),
+            rbac_state.checker.clone()
+                as Arc<dyn platform_core::extension::permission::PermissionChecker>,
+            rbac_state.checker.clone()
+                as Arc<dyn platform_core::extension::permission::PermissionRefresher>,
+        )
+        .await?;
+        app = app.nest("/api/org", platform_org::http::router(org_state));
+        tracing::info!("用户与组织架构已启用：/api/org/*");
 
         // 🔑 审计 sink 注入 RBAC（REQ-014 D150）：角色 / 授权变更靠它。
         if !rbac_state.service.with_audit_sink(audit_sink.clone()) {
@@ -1030,6 +1038,8 @@ async fn build_org_state(
     config: &DeployConfig,
     iam: Arc<platform_iam::service::IamService>,
     audit_sink: Arc<dyn platform_core::extension::audit::AuditSink>,
+    checker: Arc<dyn platform_core::extension::permission::PermissionChecker>,
+    refresher: Arc<dyn platform_core::extension::permission::PermissionRefresher>,
 ) -> Result<Arc<platform_org::http::OrgState>, Failure> {
     // 数据访问走 `platform-db` 的租户作用域入口（**不得**直连池）。
     let tenant_db =
@@ -1051,6 +1061,8 @@ async fn build_org_state(
     Ok(Arc::new(platform_org::http::OrgState {
         service,
         tokens: std::sync::Arc::new(platform_org::http::IamTokenVerifier::new(iam)),
+        checker,
+        refresher,
     }))
 }
 
