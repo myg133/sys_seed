@@ -141,9 +141,11 @@
   /**
    * 开始菜单式面板的位置。
    *
-   * 面板**把球包在里面**：向上展开时面板底边落在球底，向下展开时顶边落在球顶；
-   * 球本身 z-index 更高，浮在面板之上 —— 两个组件重叠，球嵌在面板的留白区里。
-   * 留白尺寸由 `.pb-fnav-list` 的 margin 提供，列表不会压到球。
+   * 球心对准面板的**一个角**：球盖住那个圆角，两个组件的边界融在一起。
+   * - 上下：向上展开时面板底边 = 球心 y；向下展开时顶边 = 球心 y
+   * - 左右：球在右半屏 → 面板右缘 = 球心 x（盖右下/右上角）；反之盖左角
+   *
+   * 球 z-index 高于面板，所以重叠处只看得到球。
    */
   const panelLayout = $derived.by(() => {
     const W = globalThis.innerWidth;
@@ -152,31 +154,28 @@
     const rowHeight = 44;
     const rowGap = 2;
     const pad = 8;
-    const ballPad = BALL_SIZE + 8;
+    // 列表给球让出的留白：球半径 + 一点余量（球心落在面板边上，一半在外）。
+    const ballPad = BALL_SIZE / 2 + 10;
 
     const width = Math.min(240, Math.max(160, W - margin * 2));
     const listHeight =
       ringItems.length * rowHeight + Math.max(0, ringItems.length - 1) * rowGap;
 
     const ballCx = pos.x + BALL_SIZE / 2;
-    const ballTop = pos.y;
-    const ballBottom = pos.y + BALL_SIZE;
+    const ballCy = pos.y + BALL_SIZE / 2;
 
-    // 可用空间：面板可以一直延伸到球所在的那一侧边界。
-    const spaceAbove = ballBottom - margin;
-    const spaceBelow = H - ballTop - margin;
+    const spaceAbove = ballCy - margin;
+    const spaceBelow = H - ballCy - margin;
     const openUp = spaceAbove >= spaceBelow;
 
-    // 面板整体高度 = 列表 + 球留白 + 内边距；放不下时压缩并内部滚动。
     const wanted = listHeight + ballPad + pad * 2;
     const maxHeight = Math.max(120, openUp ? spaceAbove : spaceBelow);
     const height = Math.min(wanted, maxHeight);
-    const top = openUp ? ballBottom - height : ballTop;
+    const top = openUp ? ballCy - height : ballCy;
 
-    const left = Math.min(
-      Math.max(ballCx - width / 2, margin),
-      Math.max(margin, W - width - margin),
-    );
+    const alignRight = ballCx > W / 2;
+    const rawLeft = alignRight ? ballCx - width : ballCx;
+    const left = Math.min(Math.max(rawLeft, margin), Math.max(margin, W - width - margin));
 
     return { left, top, width, openUp, height };
   });
@@ -587,11 +586,11 @@
 
   /* 向上展开：球在面板底部留白；向下展开：球在顶部。 */
   .pb-fnav-panel.pb-is-up .pb-fnav-list {
-    margin-bottom: 64px;
+    margin-bottom: 38px;
   }
 
   .pb-fnav-panel:not(.pb-is-up) .pb-fnav-list {
-    margin-top: 64px;
+    margin-top: 38px;
   }
 
   .pb-fnav-row {
