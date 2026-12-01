@@ -68,13 +68,13 @@ test('外壳 B：无侧栏，球可展开导航，菜单项点得通', async ({ 
   await ball.click();
   await expect(ball).toHaveAttribute('aria-expanded', 'true');
 
-  // 弧形菜单展开：至少有一项可点（`.pb-fnav-item`）
-  const ringItems = page.locator('.pb-fnav-item');
+  // 面板展开：至少有一项可点（`.pb-fnav-row`）
+  const ringItems = page.locator('.pb-fnav-row');
   expect(await ringItems.count()).toBeGreaterThanOrEqual(2);
 
   // ---- 3. 点一个菜单项，真的换了页面 ----
   // 点「请假审批」（弧形菜单里排得比较前，稳定存在）。
-  const leaveItem = page.locator('.pb-fnav-item[data-view="leave"]');
+  const leaveItem = page.locator('.pb-fnav-row[data-view="leave"]');
   await expect(leaveItem).toBeVisible();
   await leaveItem.click();
 
@@ -84,21 +84,6 @@ test('外壳 B：无侧栏，球可展开导航，菜单项点得通', async ({ 
 
   // 点完之后菜单收起
   await expect(ball).toHaveAttribute('aria-expanded', 'false');
-
-  // ---- 4. 全部导航面板列出全部 14 项 ----
-  await page.locator('[data-testid="fnav-all"]').click();
-  const panel = page.locator('.pb-navpanel.pb-is-open');
-  await expect(panel).toBeVisible();
-
-  const panelItems = panel.locator('.pb-np-item');
-  await expect(panelItems).toHaveCount(14);
-
-  // 面板里点另一个页面（沙箱）
-  await panel.locator('.pb-np-item[data-view="sandbox"]').click();
-  await expect(
-    page.locator('.pb-main').getByRole('heading', { level: 1, name: '沙箱示例' }),
-  ).toBeVisible({ timeout: 20_000 });
-  await expect(panel).not.toBeVisible();
 
   // ---- 零 JS 异常 ----
   expect(jsErrors).toEqual([]);

@@ -317,21 +317,6 @@
 
 <div class="pb-app pb-app--float">
   <header class="pb-topbar">
-    <!--
-      顶栏的「全部导航」按钮是**可发现性兜底**：
-      球可能被拖到角落、也可能被内容遮挡，这里始终能进任何页面。
-    -->
-    <button
-      class="pb-icon-btn"
-      type="button"
-      onclick={() => (panelOpen = true)}
-      title={$i18n.t('common.allNavigation')}
-      aria-label={$i18n.t('common.allNavigation')}
-      data-testid="fnav-all"
-    >
-      <Icon name="menu" size={20} />
-    </button>
-
     <a
       class="pb-brand"
       href="#workbench"
