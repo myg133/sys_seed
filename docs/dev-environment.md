@@ -217,23 +217,71 @@ bun run db:up        # podman-compose -f compose.yaml up -d
 bun run db:down      # podman-compose -f compose.yaml down
 ```
 
-**镜像必须写显式前缀**：`registry-1.docker.io` 直连超时，`~/.config/containers/registries.conf`
-里的 `location` 替换实测不生效，只有 compose 里写全地址才稳定。
+**镜像地址保持标准上游**：`compose.yaml` 用 `docker.io/library/...`，
+**不要**把镜像地址写死成某个国内镜像站（镜像站会失效、会改策略，
+仓库配置不该绑死在第三方的域名上）。
 
-```yaml
-image: docker.m.daocloud.io/library/postgres:17-alpine
-image: docker.m.daocloud.io/library/redis:7-alpine
+国内网络（`registry-1.docker.io` 的 DNS 被污染时）有两种正确做法：
+
+```bash
+# ① 走本地代理（推荐；xray / clash 的 socks5 入站）
+export HTTPS_PROXY=socks5://127.0.0.1:10808
+podman pull docker.io/library/postgres:17-alpine
+
+# ② 临时用镜像站覆盖 compose 的镜像地址（只影响这一次，不改仓库默认值）
+POSTGRES_IMAGE=docker.1panel.live/library/postgres:17-alpine bun run db:up
 ```
 
-实测可达性：
+⚠️ **不要**把 `~/.config/containers/registries.conf` 的 `location` 改成镜像站
+（实测「替换 location」在部分 podman 版本下不生效，且会让所有仓库地址都被静默改写）。
 
-| 源 | 连通性 |
-|---|---|
-| registry-1.docker.io | ❌ 超时 |
-| docker.m.daocloud.io | ✅ 0.12s |
-| docker.1ms.run | ✅ 0.33s |
+CI 在境外，直接用官方地址 `postgres:17-alpine`。
 
-CI 在境外，直接用官方地址 `postgres:17-alpine`，不需要国内镜像。
+### 3.0 对象存储后端（REQ-018）
+
+平台支持两种后端，装配层按 `BASE_STORAGE_BACKEND` 选择（web 与 `xtask storage worker` 必须同源）：
+
+```bash
+# 本地 FS（默认；三个变量必须齐）
+BASE_STORAGE_ROOT=./.storage \
+BASE_STORAGE_PRESIGN_SECRET=<32B base64> \
+BASE_STORAGE_PRESIGN_KEY_ID=k-local
+
+# S3 兼容（MinIO / AWS / 其它）
+BASE_STORAGE_BACKEND=s3
+BASE_STORAGE_S3_ENDPOINT=127.0.0.1:9000
+BASE_STORAGE_S3_BUCKET=base-storage
+BASE_STORAGE_S3_ACCESS_KEY=baseminio
+BASE_STORAGE_S3_SECRET_KEY=baseminio12345
+BASE_STORAGE_S3_REGION=us-east-1      # 可选
+BASE_STORAGE_S3_USE_TLS=false         # 可选（默认 false）
+# 预签名两个变量在 s3 后端下**仍然必需**（下载走平台自己的 /api/storage/download/<token>）
+```
+
+本地起 MinIO：
+
+```bash
+podman run -d --name base-minio -p 127.0.0.1:9000:9000 -p 127.0.0.1:9001:9001 \
+  -e MINIO_ROOT_USER=baseminio -e MINIO_ROOT_PASSWORD=baseminio12345 \
+  -v base-minio-data:/bitnami/minio/data:Z \
+  docker.io/bitnamilegacy/minio:latest
+```
+
+> MinIO 官方镜像 2025 年起不再匿名公开（`docker.io/minio/minio` 403、
+> `quay.io/minio/minio` 401），用 Bitnami 的归档镜像 `bitnamilegacy/minio`。
+
+**S3 协议约束**：除最后一片外每片必须 ≥ 5 MiB（默认 `storage.partSizeBytes` 是 8 MiB，
+满足）；分片会话在服务进程内存里，**进程重启后未完成的分片上传需重新发起**。
+
+集成测试（env-gated，没有端点时明码跳过）：
+
+```bash
+BASE_STORAGE_S3_TEST_ENDPOINT=127.0.0.1:9000 \
+BASE_STORAGE_S3_TEST_ACCESS_KEY=baseminio \
+BASE_STORAGE_S3_TEST_SECRET_KEY=baseminio12345 \
+BASE_STORAGE_S3_TEST_BUCKET=base-storage-test \
+cargo test -p platform-storage --test storage_s3
+```
 
 ### 3.1 内存上限
 

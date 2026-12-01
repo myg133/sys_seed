@@ -6,7 +6,8 @@ name: base-platform
 
 services:
   postgres:
-    image: docker.m.daocloud.io/library/postgres:17-alpine
+    # 标准上游地址；国内网络拉不动时用 POSTGRES_IMAGE 覆盖（不要改默认值）。
+    image: ${POSTGRES_IMAGE:-docker.io/library/postgres:17-alpine}
     container_name: base-postgres
     restart: unless-stopped
     environment:
@@ -50,7 +51,7 @@ services:
       retries: 12
 
   redis:
-    image: docker.m.daocloud.io/library/redis:7-alpine
+    image: ${REDIS_IMAGE:-docker.io/library/redis:7-alpine}
     container_name: base-redis
     restart: unless-stopped
     # 关闭持久化：本地开发不需要 RDB/AOF，省磁盘与内存
