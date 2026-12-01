@@ -11,6 +11,7 @@
   import { Button, Badge, Card, Table, Notice, Empty, Stat, Icon } from '@base/ui';
   import type { BadgeTone } from '@base/ui';
   import type { ApiClient } from '@base/sdk';
+  import Modal from '../../components/Modal.svelte';
   import { i18nRuntime } from '../../lib/i18n';
   import {
     createLeaveRequest,
@@ -230,15 +231,13 @@
 </div>
 
 <!-- 新建表单（内联） -->
-{#if formOpen}
-  <div class="pb-card" style="margin-bottom:16px">
-    <div class="pb-card-head">
-      <h3>{$i18n.t('leave.apply')}</h3>
-      <Button size="sm" variant="ghost" onclick={() => (formOpen = false)}>
-        {$i18n.t('common.collapse')}
-      </Button>
-    </div>
-    <div class="pb-card-body">
+<Modal
+  open={formOpen}
+  title={$i18n.t('leave.apply')}
+  width="580px"
+  onClose={() => (formOpen = false)}
+>
+
       <p class="pb-hint" style="margin-bottom:12px">{$i18n.t('leave.formNote')}</p>
       <div class="pb-grid pb-grid--2">
         <div class="pb-field">
@@ -279,23 +278,22 @@
       {#if formError !== ''}
         <div class="pb-ferr" style="margin-top:8px">{formError}</div>
       {/if}
-    </div>
-    <div class="pb-card-foot">
-      <span class="pb-hint">
-        {#if daysBetween(draftStartsOn, draftEndsOn) !== null}
-          {$i18n.t('leave.daysHint')} {daysBetween(draftStartsOn, draftEndsOn)} {$i18n.t('leave.daysUnit')}
-        {:else}
-          {$i18n.t('leave.daysPlaceholder')}
-        {/if}
-      </span>
-      <span class="pb-grow"></span>
-      <Button onclick={() => (formOpen = false)}>{$i18n.t('common.cancel')}</Button>
-      <Button variant="primary" testid="leave-create" onclick={() => void onCreate()}>
-        {$i18n.t('leave.saveDraft')}
-      </Button>
-    </div>
-  </div>
-{/if}
+    
+  {#snippet footer()}
+    <span class="pb-hint">
+      {#if daysBetween(draftStartsOn, draftEndsOn) !== null}
+        {$i18n.t('leave.daysHint')} {daysBetween(draftStartsOn, draftEndsOn)} {$i18n.t('leave.daysUnit')}
+      {:else}
+        {$i18n.t('leave.daysPlaceholder')}
+      {/if}
+    </span>
+    <span class="pb-grow"></span>
+    <Button onclick={() => (formOpen = false)}>{$i18n.t('common.cancel')}</Button>
+    <Button variant="primary" testid="leave-create" onclick={() => void onCreate()}>
+      {$i18n.t('leave.saveDraft')}
+    </Button>
+  {/snippet}
+</Modal>
 
 <Card>
   <div class="pb-toolbar">

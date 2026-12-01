@@ -10,6 +10,7 @@
   import { i18nRuntime } from '../../lib/i18n';
   import { Button, Card, Table, Notice, Empty, Icon } from '@base/ui';
   import type { ApiClient } from '@base/sdk';
+  import Modal from '../../components/Modal.svelte';
   import { NotifyApi, type DeliveryView, type PreferenceView, type TemplateView } from '../../lib/notify-api';
 
   interface Props {
@@ -32,6 +33,54 @@
   let loading = $state(true);
   let failure = $state('');
   let notice = $state<{ tone: 'ok' | 'danger'; text: string } | null>(null);
+  let createOpen = $state(false);
+  let submitting = $state(false);
+  let newCode = $state('');
+  let newChannel = $state('email');
+  let newLocale = $state('zh-CN');
+  let newCategory = $state('');
+  let newTitle = $state('');
+  let newBody = $state('');
+
+  /** 建模板：POST /api/notify/templates。 */
+  async function submitCreate(): Promise<void> {
+    if (submitting) {
+      return;
+    }
+    if (newCode.trim() === '' || newTitle.trim() === '' || newBody.trim() === '') {
+      notice = { tone: 'danger', text: $i18n.t('notify.formRequired') };
+      return;
+    }
+    submitting = true;
+    try {
+      await props.client.request({
+        path: '/api/notify/templates',
+        method: 'POST',
+        body: {
+          templateCode: newCode.trim(),
+          channel: newChannel,
+          locale: newLocale.trim(),
+          category: newCategory.trim(),
+          titleTemplate: newTitle,
+          bodyTemplate: newBody,
+        },
+      });
+      createOpen = false;
+      newCode = '';
+      newCategory = '';
+      newTitle = '';
+      newBody = '';
+      notice = { tone: 'ok', text: $i18n.t('notify.created') };
+      await reload();
+    } catch (error) {
+      notice = {
+        tone: 'danger',
+        text: error instanceof Error ? error.message : $i18n.t('notify.loadFailed'),
+      };
+    } finally {
+      submitting = false;
+    }
+  }
   let channel = $state('all');
   let keyword = $state('');
   let busyId = $state('');
@@ -122,12 +171,62 @@
   <div class="pb-page-actions">
     <Button
       variant="primary"
-      disabled={true} title={$i18n.t('common.notImplemented')}>
+      disabled={!props.canWriteTemplate}
+      title={props.canWriteTemplate ? '' : $i18n.t('notify.needWritePerm')}
+      onclick={() => (createOpen = true)}
+    >
       <Icon name="plus" size={16} />
       {$i18n.t('notify.newTemplate')}
-      </Button>
+    </Button>
   </div>
 </div>
+
+<Modal
+  open={createOpen}
+  title={$i18n.t('notify.newTemplate')}
+  width="600px"
+  onClose={() => (createOpen = false)}
+>
+  <div class="pb-form-grid">
+    <label class="pb-field">
+      <span>{$i18n.t('notify.templateCode')}</span>
+      <input class="pb-input" type="text" bind:value={newCode} placeholder="user.welcome" />
+    </label>
+    <label class="pb-field">
+      <span>{$i18n.t('notify.colChannel')}</span>
+      <select class="pb-select" bind:value={newChannel}>
+        <option value="email">email</option>
+        <option value="in_app">in_app</option>
+        <option value="webhook">webhook</option>
+        <option value="sms">sms</option>
+      </select>
+    </label>
+    <label class="pb-field">
+      <span>{$i18n.t('notify.colLocale')}</span>
+      <input class="pb-input" type="text" bind:value={newLocale} placeholder="zh-CN" />
+    </label>
+    <label class="pb-field">
+      <span>{$i18n.t('notify.colCategory')}</span>
+      <input class="pb-input" type="text" bind:value={newCategory} placeholder="system" />
+    </label>
+  </div>
+  <label class="pb-field">
+    <span>{$i18n.t('notify.titleTemplate')}</span>
+    <input class="pb-input" type="text" bind:value={newTitle} placeholder="欢迎 {name}" />
+  </label>
+  <label class="pb-field">
+    <span>{$i18n.t('notify.bodyTemplate')}</span>
+    <textarea class="pb-input" rows="4" bind:value={newBody} placeholder="你好 {name}，……"></textarea>
+  </label>
+  {#snippet footer()}
+    <Button disabled={submitting} onclick={() => (createOpen = false)}>
+      {$i18n.t('common.cancel')}
+    </Button>
+    <Button variant="primary" disabled={submitting} onclick={() => void submitCreate()}>
+      {$i18n.t('common.save')}
+    </Button>
+  {/snippet}
+</Modal>
 
 {#if notice}
   <Notice tone={notice.tone} ondismiss={() => (notice = null)}>{notice.text}</Notice>
