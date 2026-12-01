@@ -141,47 +141,44 @@
   /**
    * 开始菜单式面板的位置。
    *
-   * 球在下半屏 → 面板以球的**上顶点**为底向上展开；在上半屏 → 以下顶点为顶向下。
-   * 面板是圆角矩形，内部竖排列表；整体夹进视口，不会越界。
+   * 面板**把球包在里面**：向上展开时面板底边落在球底，向下展开时顶边落在球顶；
+   * 球本身 z-index 更高，浮在面板之上 —— 两个组件重叠，球嵌在面板的留白区里。
+   * 留白尺寸由 `.pb-fnav-list` 的 margin 提供，列表不会压到球。
    */
   const panelLayout = $derived.by(() => {
     const W = globalThis.innerWidth;
     const H = globalThis.innerHeight;
     const margin = 10;
-    const gap = 10;
     const rowHeight = 44;
-    const pad = 8;
-    const width = Math.min(240, Math.max(160, W - margin * 2));
-    // 行间距 gap:2px 也要算进去，否则面板会压住球（实测差 12px）。
     const rowGap = 2;
-    const height =
-      ringItems.length * rowHeight + Math.max(0, ringItems.length - 1) * rowGap + pad * 2;
+    const pad = 8;
+    const ballPad = BALL_SIZE + 8;
+
+    const width = Math.min(240, Math.max(160, W - margin * 2));
+    const listHeight =
+      ringItems.length * rowHeight + Math.max(0, ringItems.length - 1) * rowGap;
 
     const ballCx = pos.x + BALL_SIZE / 2;
     const ballTop = pos.y;
     const ballBottom = pos.y + BALL_SIZE;
 
-    const spaceAbove = ballTop - margin - gap;
-    const spaceBelow = H - ballBottom - margin - gap;
-    const openUp = spaceAbove >= height || spaceAbove >= spaceBelow;
+    // 可用空间：面板可以一直延伸到球所在的那一侧边界。
+    const spaceAbove = ballBottom - margin;
+    const spaceBelow = H - ballTop - margin;
+    const openUp = spaceAbove >= spaceBelow;
 
-    // ⚠️ 面板高度必须被「球到屏幕边」的距离限制住。
-    // 只 clamp top 是不够的：向上展开但放不下时，top 被顶到 margin，
-    // 面板底边就会压过球顶 —— 看起来像球被包进了菜单里。
-    const maxHeight = Math.max(80, openUp ? spaceAbove : spaceBelow);
-    const panelHeight = Math.min(height, maxHeight);
-    const top = openUp ? ballTop - gap - panelHeight : ballBottom + gap;
+    // 面板整体高度 = 列表 + 球留白 + 内边距；放不下时压缩并内部滚动。
+    const wanted = listHeight + ballPad + pad * 2;
+    const maxHeight = Math.max(120, openUp ? spaceAbove : spaceBelow);
+    const height = Math.min(wanted, maxHeight);
+    const top = openUp ? ballBottom - height : ballTop;
 
-    // 球必须**完全在面板外**：水平方向也不与面板重叠。
-    // 球在右半屏 → 面板放在球左侧（面板右缘 = 球左缘 - gap）；反之亦然。
-    // 这样球是面板角外的一个独立圆钮，而不是「挂在面板里」。
-    const ballLeft = pos.x;
-    const ballRight = pos.x + BALL_SIZE;
-    const alignRight = ballCx > W / 2;
-    const rawLeft = alignRight ? ballLeft - gap - width : ballRight + gap;
-    const left = Math.min(Math.max(rawLeft, margin), Math.max(margin, W - width - margin));
+    const left = Math.min(
+      Math.max(ballCx - width / 2, margin),
+      Math.max(margin, W - width - margin),
+    );
 
-    return { left, top, width, openUp, maxHeight: panelHeight };
+    return { left, top, width, openUp, height };
   });
 
   /* ── 生命周期 ── */
@@ -431,9 +428,10 @@
     class:pb-is-up={panelLayout.openUp}
     role="menu"
     aria-hidden={!open}
-    style={`left:${panelLayout.left}px;top:${panelLayout.top}px;width:${panelLayout.width}px;max-height:${panelLayout.maxHeight}px`}
+    style={`left:${panelLayout.left}px;top:${panelLayout.top}px;width:${panelLayout.width}px;height:${panelLayout.height}px`}
   >
-    {#each ringItems as item, index (item.id)}
+    <div class="pb-fnav-list">
+      {#each ringItems as item, index (item.id)}
       <button
         class="pb-fnav-row"
         class:pb-is-current={props.route === item.id}
@@ -447,7 +445,8 @@
         <Icon name={item.icon} size={18} />
         <span>{item.label}</span>
       </button>
-    {/each}
+      {/each}
+    </div>
   </div>
 
   <!-- 球本体 -->
@@ -577,6 +576,22 @@
     opacity: 1;
     pointer-events: auto;
     transform: none;
+  }
+
+  .pb-fnav-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-height: 0;
+  }
+
+  /* 向上展开：球在面板底部留白；向下展开：球在顶部。 */
+  .pb-fnav-panel.pb-is-up .pb-fnav-list {
+    margin-bottom: 64px;
+  }
+
+  .pb-fnav-panel:not(.pb-is-up) .pb-fnav-list {
+    margin-top: 64px;
   }
 
   .pb-fnav-row {
