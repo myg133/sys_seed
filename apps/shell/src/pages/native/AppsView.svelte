@@ -8,6 +8,7 @@
   import { i18nRuntime } from '../../lib/i18n';
   import { Button, Card, Table, Notice, Empty, Icon } from '@base/ui';
   import type { ApiClient } from '@base/sdk';
+  import Modal from '../../components/Modal.svelte';
   import { clearAppLaunchUrl, createApp, listApps, type AppView } from '../../lib/app-api';
 
   interface Props {
@@ -150,11 +151,12 @@
   </div>
 </div>
 
-{#if registerOpen}
-  <Card>
-    <div class="pb-card-head">
-      <h3>{$i18n.t('apps.register')}</h3>
-    </div>
+<Modal
+  open={registerOpen}
+  title={$i18n.t('apps.register')}
+  width="560px"
+  onClose={() => (registerOpen = false)}
+>
     <div class="pb-form-grid">
       <label class="pb-field">
         <span>clientId</span>
@@ -174,16 +176,15 @@
         <input type="text" bind:value={newLaunchUrl} placeholder="https://example.com/" />
       </label>
     </div>
-    <div class="pb-row" style="gap:8px;margin-top:12px">
-      <Button variant="primary" disabled={registering} onclick={() => void submitRegister()}>
-        {$i18n.t('common.save')}
-      </Button>
-      <Button disabled={registering} onclick={() => (registerOpen = false)}>
-        {$i18n.t('common.cancel')}
-      </Button>
-    </div>
-  </Card>
-{/if}
+  {#snippet footer()}
+    <Button disabled={registering} onclick={() => (registerOpen = false)}>
+      {$i18n.t('common.cancel')}
+    </Button>
+    <Button variant="primary" disabled={registering} onclick={() => void submitRegister()}>
+      {$i18n.t('common.save')}
+    </Button>
+  {/snippet}
+</Modal>
 
 {#if notice}
   <Notice tone={notice.tone} ondismiss={() => (notice = null)}>{notice.text}</Notice>

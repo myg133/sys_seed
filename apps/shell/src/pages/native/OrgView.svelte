@@ -13,6 +13,7 @@
   import { i18nRuntime } from '../../lib/i18n';
   import { Button, Card, Notice, Empty, Icon } from '@base/ui';
   import type { ApiClient } from '@base/sdk';
+  import Modal from '../../components/Modal.svelte';
 
   interface Props {
     readonly client: ApiClient;
@@ -200,8 +201,12 @@
   <Notice tone="ok" ondismiss={() => (notice = '')}>{notice}</Notice>
 {/if}
 
-{#if deptOpen}
-  <Card>
+<Modal
+  open={deptOpen}
+  title={$i18n.t('org.addDept')}
+  width="520px"
+  onClose={() => (deptOpen = false)}
+>
     <div class="pb-form-grid">
       <label class="pb-field">
         <span>{$i18n.t('org.selectNode')}</span>
@@ -221,19 +226,22 @@
         <input type="text" bind:value={deptName} placeholder="R&D team" />
       </label>
     </div>
-    <div class="pb-row" style="gap:8px;margin-top:12px">
-      <Button variant="primary" disabled={submitting} onclick={() => void submitDept()}>
-        {$i18n.t('common.save')}
-      </Button>
-      <Button disabled={submitting} onclick={() => (deptOpen = false)}>
-        {$i18n.t('common.cancel')}
-      </Button>
-    </div>
-  </Card>
-{/if}
+  {#snippet footer()}
+    <Button disabled={submitting} onclick={() => (deptOpen = false)}>
+      {$i18n.t('common.cancel')}
+    </Button>
+    <Button variant="primary" disabled={submitting} onclick={() => void submitDept()}>
+      {$i18n.t('common.save')}
+    </Button>
+  {/snippet}
+</Modal>
 
-{#if memberOpen}
-  <Card>
+<Modal
+  open={memberOpen}
+  title={$i18n.t('org.addMember')}
+  width="520px"
+  onClose={() => (memberOpen = false)}
+>
     <div class="pb-form-grid">
       <label class="pb-field">
         <span>{$i18n.t('org.userId')}</span>
@@ -253,16 +261,15 @@
         <input type="checkbox" bind:checked={memberPrimary} />
       </label>
     </div>
-    <div class="pb-row" style="gap:8px;margin-top:12px">
-      <Button variant="primary" disabled={submitting} onclick={() => void submitMember()}>
-        {$i18n.t('common.save')}
-      </Button>
-      <Button disabled={submitting} onclick={() => (memberOpen = false)}>
-        {$i18n.t('common.cancel')}
-      </Button>
-    </div>
-  </Card>
-{/if}
+  {#snippet footer()}
+    <Button disabled={submitting} onclick={() => (memberOpen = false)}>
+      {$i18n.t('common.cancel')}
+    </Button>
+    <Button variant="primary" disabled={submitting} onclick={() => void submitMember()}>
+      {$i18n.t('common.save')}
+    </Button>
+  {/snippet}
+</Modal>
 
 {#if failure !== ''}
   <Notice tone="warn">

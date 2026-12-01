@@ -12,6 +12,7 @@
   import { i18nRuntime } from '../../lib/i18n';
   import { Button, Card, Notice, Empty, Icon } from '@base/ui';
   import type { ApiClient } from '@base/sdk';
+  import Modal from '../../components/Modal.svelte';
 
   interface Props {
     readonly client: ApiClient;
@@ -219,8 +220,12 @@
   <Notice tone="danger">{failure}</Notice>
 {/if}
 
-{#if createOpen}
-  <Card>
+<Modal
+  open={createOpen}
+  title={$i18n.t('roles.create')}
+  width="520px"
+  onClose={() => (createOpen = false)}
+>
     <div class="pb-form-grid">
       <label class="pb-field">
         <span>{$i18n.t('roles.code')}</span>
@@ -240,16 +245,15 @@
         </select>
       </label>
     </div>
-    <div class="pb-row" style="gap:8px;margin-top:12px">
-      <Button variant="primary" disabled={submitting} onclick={() => void submitCreate()}>
-        {$i18n.t('common.save')}
-      </Button>
-      <Button disabled={submitting} onclick={() => (createOpen = false)}>
-        {$i18n.t('common.cancel')}
-      </Button>
-    </div>
-  </Card>
-{/if}
+  {#snippet footer()}
+    <Button disabled={submitting} onclick={() => (createOpen = false)}>
+      {$i18n.t('common.cancel')}
+    </Button>
+    <Button variant="primary" disabled={submitting} onclick={() => void submitCreate()}>
+      {$i18n.t('common.save')}
+    </Button>
+  {/snippet}
+</Modal>
 
 <div class="pb-grid pb-grid--roles">
   <!-- 左：角色列表 -->
