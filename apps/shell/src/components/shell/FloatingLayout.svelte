@@ -611,8 +611,15 @@
     font-size: 14px;
     text-align: left;
     cursor: pointer;
-    pointer-events: auto;
+    /* ⚠️ 收起时面板是 opacity:0 但**仍在布局里**（fixed + z-index 1）。
+       行若无条件 pointer-events:auto，就会透过透明面板拦住下面的页面按钮
+       —— 症状是「导航到某个页面后，页面上的按钮点不动」。 */
+    pointer-events: none;
     white-space: nowrap;
+  }
+
+  .pb-fnav[data-open='true'] .pb-fnav-row {
+    pointer-events: auto;
   }
 
   .pb-fnav-row:hover,
