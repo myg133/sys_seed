@@ -248,6 +248,27 @@ pub struct Fixture {
     pub admin: sqlx::PgPool,
     /// 本地存储根目录（用例结束时删除）。
     pub storage_root: PathBuf,
+    /// **串行化 guard** —— 同一进程内的用例**一个跑完再跑下一个**。
+    ///
+    /// # 为什么必须串行
+    ///
+    /// 本二进制的用例共享同一个租户（`tenant-a@storage_real_db`），
+    /// 而 `setup()` 会清这个租户的表 —— 并行跑时必然出现
+    /// 「A 刚写完 → B 的 setup 清表 → A 读 404」，症状是
+    /// 「串行全绿、并行随机红，换条用例就换一个失败点」。
+    ///
+    /// ⚠️ 这些用例是**真实数据库 + 真实文件系统**的端到端路径，
+    /// 并行带来的收益远小于随机红的代价。
+    pub _serial: tokio::sync::OwnedMutexGuard<()>,
+}
+
+/// 进程内的串行化锁（每个测试二进制各自一份）。
+fn serial_guard() -> std::sync::Arc<tokio::sync::Mutex<()>> {
+    static GUARD: std::sync::OnceLock<std::sync::Arc<tokio::sync::Mutex<()>>> =
+        std::sync::OnceLock::new();
+    GUARD
+        .get_or_init(|| std::sync::Arc::new(tokio::sync::Mutex::new(())))
+        .clone()
 }
 
 impl Fixture {
@@ -316,6 +337,8 @@ impl Drop for Fixture {
 
 /// 准备真实库环境 + 真临时目录 + 服务。
 pub async fn setup() -> Fixture {
+    // ⚠️ 先拿串行锁：清表 + 用例执行必须与同进程的其它用例互斥（见 Fixture 的 `_serial`）。
+    let serial = serial_guard().lock_owned().await;
     let url = required_test_database_url();
     let admin_pool = PgPoolOptions::new()
         .max_connections(4)
@@ -470,6 +493,7 @@ pub async fn setup() -> Fixture {
         scanner,
         admin: admin_pool,
         storage_root,
+        _serial: serial,
     }
 }
 
