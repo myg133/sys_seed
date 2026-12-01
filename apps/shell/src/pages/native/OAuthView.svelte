@@ -13,6 +13,7 @@
   import { i18nRuntime } from '../../lib/i18n';
   import { Button, Card, Table, Notice, Empty, Icon } from '@base/ui';
   import type { ApiClient } from '@base/sdk';
+  import Modal from '../../components/Modal.svelte';
   import { listOAuthGrants, revokeOAuthGrant, type OAuthGrant } from '../../lib/oauth-api';
 
   interface Props {
@@ -36,11 +37,67 @@
   }
 
   let tab = $state<'clients' | 'grants'>('clients');
-  let clients = $state<readonly ClientRow[]>([]);
   let grants = $state<readonly OAuthGrant[]>([]);
   let loading = $state(true);
   let failure = $state('');
   let notice = $state<{ tone: 'ok' | 'danger'; text: string } | null>(null);
+  let clients = $state<readonly ClientRow[]>([]);
+  let createOpen = $state(false);
+  let submitting = $state(false);
+  let newName = $state('');
+  let newType = $state('confidential');
+  let newRedirects = $state('');
+  let newGrants = $state('authorization_code');
+  let newScopes = $state('openid');
+  let created = $state<{ clientId: string; clientSecret: string } | null>(null);
+
+  function splitList(raw: string): string[] {
+    return raw
+      .split(',')
+      .map((part) => part.trim())
+      .filter((part) => part !== '');
+  }
+
+  /** 注册 client：POST /api/oauth/clients（明文 secret 只出现一次）。 */
+  async function submitCreate(): Promise<void> {
+    if (submitting) {
+      return;
+    }
+    if (newName.trim() === '') {
+      notice = { tone: 'danger', text: $i18n.t('oauth.formRequired') };
+      return;
+    }
+    submitting = true;
+    try {
+      const result = await props.client.request<{ clientId?: string; clientSecret?: string }>({
+        path: '/api/oauth/clients',
+        method: 'POST',
+        body: {
+          name: newName.trim(),
+          clientType: newType,
+          redirectUris: splitList(newRedirects),
+          allowedGrantTypes: splitList(newGrants),
+          allowedScopes: splitList(newScopes),
+        },
+      });
+      createOpen = false;
+      created = {
+        clientId: result?.clientId ?? '',
+        clientSecret: result?.clientSecret ?? '',
+      };
+      newName = '';
+      newRedirects = '';
+      notice = { tone: 'ok', text: $i18n.t('oauth.clientCreated') };
+      await reload();
+    } catch (error) {
+      notice = {
+        tone: 'danger',
+        text: error instanceof Error ? error.message : $i18n.t('oauth.clientCreated'),
+      };
+    } finally {
+      submitting = false;
+    }
+  }
   let busyId = $state('');
 
   function str(v: unknown): string {
@@ -116,12 +173,80 @@
     </p>
   </div>
   <div class="pb-page-actions">
-    <Button variant="primary" disabled={true} title={$i18n.t('common.notImplemented')}>
+    <Button
+      variant="primary"
+      disabled={!props.canWrite}
+      title={props.canWrite ? '' : $i18n.t('oauth.needWritePerm')}
+      onclick={() => (createOpen = true)}
+    >
       <Icon name="plus" size={16} />
       {$i18n.t('oauth.newClient')}
-      </Button>
+    </Button>
   </div>
 </div>
+
+<Modal
+  open={createOpen}
+  title={$i18n.t('oauth.newClient')}
+  width="560px"
+  onClose={() => (createOpen = false)}
+>
+  <div class="pb-form-grid">
+    <label class="pb-field">
+      <span>{$i18n.t('common.name')}</span>
+      <input class="pb-input" type="text" bind:value={newName} placeholder="My App" />
+    </label>
+    <label class="pb-field">
+      <span>{$i18n.t('oauth.colType')}</span>
+      <select class="pb-select" bind:value={newType}>
+        <option value="confidential">confidential</option>
+        <option value="public">public</option>
+      </select>
+    </label>
+  </div>
+  <label class="pb-field">
+    <span>{$i18n.t('oauth.redirectUris')}</span>
+    <input class="pb-input" type="text" bind:value={newRedirects} placeholder="https://app.example/callback" />
+  </label>
+  <label class="pb-field">
+    <span>{$i18n.t('oauth.grantTypes')}</span>
+    <input class="pb-input" type="text" bind:value={newGrants} placeholder="authorization_code" />
+  </label>
+  <label class="pb-field">
+    <span>{$i18n.t('oauth.scopes')}</span>
+    <input class="pb-input" type="text" bind:value={newScopes} placeholder="openid,profile" />
+  </label>
+  {#snippet footer()}
+    <Button disabled={submitting} onclick={() => (createOpen = false)}>
+      {$i18n.t('common.cancel')}
+    </Button>
+    <Button variant="primary" disabled={submitting} onclick={() => void submitCreate()}>
+      {$i18n.t('common.save')}
+    </Button>
+  {/snippet}
+</Modal>
+
+<Modal
+  open={created !== null}
+  title={$i18n.t('oauth.clientCreated')}
+  width="560px"
+  onClose={() => (created = null)}
+>
+  <p class="pb-hint" style="margin-bottom:12px">{$i18n.t('oauth.secretOnce')}</p>
+  <label class="pb-field">
+    <span>{$i18n.t('oauth.clientId')}</span>
+    <input class="pb-input pb-mono" type="text" readonly value={created?.clientId ?? ''} />
+  </label>
+  {#if (created?.clientSecret ?? '') !== ''}
+    <label class="pb-field">
+      <span>{$i18n.t('oauth.clientSecret')}</span>
+      <input class="pb-input pb-mono" type="text" readonly value={created?.clientSecret ?? ''} />
+    </label>
+  {/if}
+  {#snippet footer()}
+    <Button variant="primary" onclick={() => (created = null)}>{$i18n.t('common.close')}</Button>
+  {/snippet}
+</Modal>
 
 {#if notice}
   <Notice tone={notice.tone} ondismiss={() => (notice = null)}>{notice.text}</Notice>
