@@ -12,6 +12,7 @@
   import { i18nRuntime } from '../../lib/i18n';
   import { Button, Card, Table, Notice, Empty, Icon } from '@base/ui';
   import type { ApiClient } from '@base/sdk';
+  import Modal from '../../components/Modal.svelte';
   import {
     jobProgressPercent,
     isJobActive,
@@ -34,6 +35,50 @@
   let jobs = $state<readonly StorageJobView[]>([]);
   let loading = $state(true);
   let failure = $state('');
+  let notice = $state<{ tone: 'ok' | 'danger'; text: string } | null>(null);
+  let exportOpen = $state(false);
+  let importOpen = $state(false);
+  let submitting = $state(false);
+  let entity = $state('');
+  let sourceKey = $state('');
+
+  /** 建导出 / 导入任务（202，异步跑，列表自动刷新）。 */
+  async function createJob(kind: 'exports' | 'imports'): Promise<void> {
+    if (submitting) {
+      return;
+    }
+    if (entity.trim() === '') {
+      notice = { tone: 'danger', text: $i18n.t('files.formRequired') };
+      return;
+    }
+    if (kind === 'imports' && sourceKey === '') {
+      notice = { tone: 'danger', text: $i18n.t('files.sourceRequired') };
+      return;
+    }
+    submitting = true;
+    try {
+      await props.client.request({
+        path: `/api/storage/${kind}`,
+        method: 'POST',
+        body: {
+          entity: entity.trim(),
+          ...(kind === 'imports' ? { objectKey: sourceKey } : {}),
+        },
+      });
+      exportOpen = false;
+      importOpen = false;
+      entity = '';
+      notice = { tone: 'ok', text: $i18n.t('files.jobCreated') };
+      await reload();
+    } catch (error) {
+      notice = {
+        tone: 'danger',
+        text: error instanceof Error ? error.message : $i18n.t('files.loadFailed'),
+      };
+    } finally {
+      submitting = false;
+    }
+  }
 
   async function reload(): Promise<void> {
     loading = true;
@@ -75,16 +120,55 @@
     <p class="pb-page-sub">{$i18n.t('files.pageDesc')}</p>
   </div>
   <div class="pb-page-actions">
-    <Button disabled={true} title={$i18n.t('common.notImplemented')}>
+    <Button disabled={!props.canWrite} onclick={() => (exportOpen = true)}>
       <Icon name="download" size={16} />
       {$i18n.t('files.exportNew')}
-      </Button>
-    <Button variant="primary" disabled={true} title={$i18n.t('common.notImplemented')}>
+    </Button>
+    <Button variant="primary" disabled={!props.canWrite} onclick={() => (importOpen = true)}>
       <Icon name="upload" size={16} />
       {$i18n.t('files.importNew')}
-      </Button>
+    </Button>
   </div>
 </div>
+
+{#if notice}
+  <Notice tone={notice.tone} ondismiss={() => (notice = null)}>{notice.text}</Notice>
+{/if}
+
+<Modal open={exportOpen} title={$i18n.t('files.exportNew')} width="480px" onClose={() => (exportOpen = false)}>
+  <label class="pb-field">
+    <span>{$i18n.t('files.entity')}</span>
+    <input class="pb-input" type="text" bind:value={entity} placeholder="probe_row" />
+  </label>
+  {#snippet footer()}
+    <Button disabled={submitting} onclick={() => (exportOpen = false)}>{$i18n.t('common.cancel')}</Button>
+    <Button variant="primary" disabled={submitting} onclick={() => void createJob('exports')}>
+      {$i18n.t('common.save')}
+    </Button>
+  {/snippet}
+</Modal>
+
+<Modal open={importOpen} title={$i18n.t('files.importNew')} width="480px" onClose={() => (importOpen = false)}>
+  <label class="pb-field">
+    <span>{$i18n.t('files.entity')}</span>
+    <input class="pb-input" type="text" bind:value={entity} placeholder="probe_row" />
+  </label>
+  <label class="pb-field">
+    <span>{$i18n.t('files.sourceObject')}</span>
+    <select class="pb-select" bind:value={sourceKey}>
+      <option value="">—</option>
+      {#each objects as obj (obj.objectKey)}
+        <option value={obj.objectKey}>{obj.objectKey}</option>
+      {/each}
+    </select>
+  </label>
+  {#snippet footer()}
+    <Button disabled={submitting} onclick={() => (importOpen = false)}>{$i18n.t('common.cancel')}</Button>
+    <Button variant="primary" disabled={submitting} onclick={() => void createJob('imports')}>
+      {$i18n.t('common.save')}
+    </Button>
+  {/snippet}
+</Modal>
 
 {#if failure !== ''}
   <Notice tone="warn">
