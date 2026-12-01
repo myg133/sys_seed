@@ -1,0 +1,37 @@
+# ArgoCD Application：生产。
+#
+# 与 UAT 的唯一差别是 values 文件与 namespace —— 镜像 tag 也在各自的 values 里，
+# 生产发布不会因为 UAT 改 tag 而滚动（两条 Application 独立）。
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: base-platform-production
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  sources:
+    - repoURL: <REPO_URL>
+      targetRevision: develop
+      path: code/deploy/helm/base-platform
+      helm:
+        # 固定 release 名 → 资源名与 namespace 无关地稳定（deployment/base-platform）。
+        # 不固定时 ArgoCD 用 Application 名做 release 名，资源会变成
+        # `base-platform-uat` / `base-platform-production`，运维脚本与 RUNBOOK 全部对不上。
+        releaseName: base-platform
+        valueFiles:
+          - $values/production.yaml
+    - repoURL: <REPO_URL>
+      targetRevision: deploy
+      path: environments
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: base-platform
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

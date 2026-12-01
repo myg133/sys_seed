@@ -1,0 +1,39 @@
+# ArgoCD Application：UAT。
+#
+# ⚠️ 首次接入把 <REPO_URL> 替换成真实仓库地址（见 ../../README.md）。
+# multi-source：
+#   source 1 = 代码分支的 Helm chart（渲染源）
+#   source 2 = 部署分支的 values（只提供文件，ref=values）
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: base-platform-uat
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  sources:
+    - repoURL: <REPO_URL>
+      targetRevision: develop
+      path: code/deploy/helm/base-platform
+      helm:
+        # 固定 release 名 → 资源名与 namespace 无关地稳定（deployment/base-platform）。
+        # 不固定时 ArgoCD 用 Application 名做 release 名，资源会变成
+        # `base-platform-uat` / `base-platform-production`，运维脚本与 RUNBOOK 全部对不上。
+        releaseName: base-platform
+        valueFiles:
+          - $values/uat.yaml
+    - repoURL: <REPO_URL>
+      targetRevision: deploy
+      path: environments
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: base-platform-uat
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

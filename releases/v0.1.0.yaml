@@ -1,0 +1,12 @@
+# 示例快照（首次发布时按实际值替换/复制）。
+version: v0.1.0
+releasedAt: 2026-12-01T10:00:00Z
+releasedBy: operator
+commit: 0000000000000000000000000000000000000000
+environments:
+  uat:
+    tag: v0.1.0
+    syncedAt: 2026-12-01T10:05:00Z
+notes: |
+  - 首次部署：平台底座（迁移 Job 含模块迁移，策略 Job 生成 RLS）。
+rollbackTo: null

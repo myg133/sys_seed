@@ -1,0 +1,31 @@
+# UAT 环境覆盖（Helm values —— 只写与 chart 默认值不同的项）。
+#
+# ⚠️ 发布 = 改这里的 `image.tag` 并提交（见 ../README.md），不要手动 kubectl apply。
+image:
+  tag: v0.1.0
+
+replicaCount: 1
+
+config:
+  BASE_ENV: uat
+  BASE_LOG_LEVEL: info
+  # UAT 允许按需播种演示数据；生产必须 false。
+  BASE_SEED_ON_START: "true"
+
+ingress:
+  enabled: true
+  className: nginx
+  hosts:
+    - host: base-uat.example.internal
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: "1"
+    memory: 512Mi

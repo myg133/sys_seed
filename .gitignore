@@ -1,2 +1,6 @@
 .local/
 .env.*.local
+
+# 集群 / 环境专属值（不进仓库）
+*.local.yaml
+.env

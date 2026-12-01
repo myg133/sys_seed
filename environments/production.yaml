@@ -1,0 +1,37 @@
+# 生产环境覆盖（Helm values —— 只写与 chart 默认值不同的项）。
+#
+# ⚠️ 发布 = 改这里的 `image.tag` 并提交；回滚 = 改回旧 tag 并提交。
+image:
+  tag: v0.1.0
+
+replicaCount: 2
+
+config:
+  BASE_ENV: prod
+  BASE_LOG_LEVEL: info
+  # 生产**不**自动播种。
+  BASE_SEED_ON_START: "false"
+
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    # 生产入口的限流与超时由 ingress controller 兜底（应用层另有限流中间件）。
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "60"
+  hosts:
+    - host: base.example.internal
+      paths:
+        - path: /
+          pathType: Prefix
+  tls:
+    - secretName: base-platform-tls
+      hosts:
+        - base.example.internal
+
+resources:
+  requests:
+    cpu: 250m
+    memory: 256Mi
+  limits:
+    cpu: "2"
+    memory: 1Gi
