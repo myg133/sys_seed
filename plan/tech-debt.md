@@ -1098,7 +1098,7 @@ REQ-009 的 AC 明文豁免 `/api/rbac/permissions`（「任何已认证用户�
 
 ---
 
-## TD-059: S3 存储**只做了协议，没真连过**
+## ~~TD-059~~: S3 存储只做了协议，没真连过 —— **已关闭**（2026-12-01，真连 MinIO 跑通）
 
 - **发现于**: REQ-018 规格阶段（用户 2026-11-22 裁定）
 - **现状**: 父 AC-025 要求「对象存储为 S3 兼容」。本轮实现：
@@ -1115,7 +1115,27 @@ REQ-009 的 AC 明文豁免 `/api/rbac/permissions`（「任何已认证用户�
   `S3Store` 的代码路径**未被任何真实端点验证过**。
 - **要做需要什么**: 一个 S3 兼容端点（MinIO 容器即可，约 200 MB 内存）+
   一组「上传 → 分片 → 合并 → 预签名下载 → 过期被拒」的集成测试。
-- **优先级**: P1（生产若用 S3，这是**未验证**代码）
+- **✅ 已解决方式**（2026-12-01）:
+  1. 本地起 MinIO（`podman run … bitnamilegacy/minio`，端口 9000/9001）；
+  2. `S3Store` 补上**真实传输层**：SigV4 header 签名（`host;x-amz-content-sha256;x-amz-date`）、
+     `put`/`get`/`delete`、分片四件套（Create / UploadPart / ListParts / Complete / Abort）、
+     启动时 `ensure_bucket`；错误映射（404 → `OBJECT_NOT_FOUND`，403 → 凭据拒绝，
+     其它 → `Internal`），响应体只进日志不回显；
+  3. `tests/storage_s3.rs` 对**真实端点**跑通 8 条用例（env-gated：没有
+     `BASE_STORAGE_S3_TEST_ENDPOINT` 时**明码跳过**，不假装通过）：
+     put/get/delete 往返、中文 key、分片乱序上传后按片号合并 + sha256、
+     缺片 → `PART_MISSING`、abort 清理、错凭据拒绝；
+  4. 装配层按 `BASE_STORAGE_BACKEND=local|s3` 选择（`config::StorageBackendEnv`），
+     web 进程与 `xtask storage worker` 同源；端到端 HTTP 验证（预签名下载 / 分片上传）
+     对本地 MinIO 跑通。
+- **⚠️ 遗留的两条已知限制**（不是缺陷，见 `s3.rs` 模块文档）:
+  1. 分片会话（本地 `upload_id` → S3 `UploadId`）在进程内存里，**重启后未完成的
+     分片上传需重新发起**；S3 端点上的滞留分片由桶 lifecycle 规则清理（部署项）；
+  2. `complete_multipart` 的 sha256 是 complete 后**重新 GET 对象**算的
+     （S3 的 Complete 响应不含完整对象摘要）—— 大文件多一次全量下载。
+  3. S3 协议要求**除最后一片外每片 ≥ 5 MiB**；平台默认 `storage.partSizeBytes`
+     是 8 MiB，满足该约束 —— 运维改小到 5 MiB 以下会让 complete 报 `EntityTooSmall`。
+- **优先级**: ~~P1~~ → ✅ **已关闭**
 
 ---
 
