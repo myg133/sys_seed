@@ -160,20 +160,20 @@
     <div class="pb-form-grid">
       <label class="pb-field">
         <span>clientId</span>
-        <input type="text" bind:value={newClientId} placeholder="client-A" />
+        <input class="pb-input" type="text" bind:value={newClientId} placeholder="client-A" />
       </label>
       <label class="pb-field">
         <span>{$i18n.t('common.colApp')}</span>
-        <input type="text" bind:value={newDisplayName} placeholder={$i18n.t('apps.displayNameHint')} />
+        <input class="pb-input" type="text" bind:value={newDisplayName} placeholder={$i18n.t('apps.displayNameHint')} />
       </label>
       <label class="pb-field">
         <span>moduleId</span>
-        <input type="text" bind:value={newModuleId} placeholder="aibridge" />
+        <input class="pb-input" type="text" bind:value={newModuleId} placeholder="aibridge" />
         <small class="pb-hint">{$i18n.t('apps.moduleHint')}</small>
       </label>
       <label class="pb-field">
         <span>{$i18n.t('apps.colLaunchUrl')}</span>
-        <input type="text" bind:value={newLaunchUrl} placeholder="https://example.com/" />
+        <input class="pb-input" type="text" bind:value={newLaunchUrl} placeholder="https://example.com/" />
       </label>
     </div>
   {#snippet footer()}

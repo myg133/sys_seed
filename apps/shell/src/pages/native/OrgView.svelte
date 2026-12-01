@@ -232,7 +232,7 @@
     <div class="pb-form-grid">
       <label class="pb-field">
         <span>{$i18n.t('org.selectNode')}</span>
-        <select bind:value={deptParent}>
+        <select class="pb-select" bind:value={deptParent}>
           <option value="">{$i18n.t('org.nodeFallback')}</option>
           {#each nodes as node (node.id)}
             <option value={node.id}>{node.name}</option>
@@ -241,11 +241,11 @@
       </label>
       <label class="pb-field">
         <span>{$i18n.t('org.nodeCode')}</span>
-        <input type="text" bind:value={deptCode} placeholder="rd-team" />
+        <input class="pb-input" type="text" bind:value={deptCode} placeholder="rd-team" />
       </label>
       <label class="pb-field">
         <span>{$i18n.t('org.nodeName')}</span>
-        <input type="text" bind:value={deptName} placeholder="R&D team" />
+        <input class="pb-input" type="text" bind:value={deptName} placeholder="R&D team" />
       </label>
     </div>
   {#snippet footer()}
@@ -267,11 +267,11 @@
     <div class="pb-form-grid">
       <label class="pb-field">
         <span>{$i18n.t('org.userId')}</span>
-        <input type="text" bind:value={memberUserId} placeholder="u_123" />
+        <input class="pb-input" type="text" bind:value={memberUserId} placeholder="u_123" />
       </label>
       <label class="pb-field">
         <span>{$i18n.t('org.selectNode')}</span>
-        <select bind:value={memberNodeId}>
+        <select class="pb-select" bind:value={memberNodeId}>
           <option value="">—</option>
           {#each nodes as node (node.id)}
             <option value={node.id}>{node.name}</option>

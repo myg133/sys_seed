@@ -248,15 +248,15 @@
     <div class="pb-form-grid">
       <label class="pb-field">
         <span>{$i18n.t('roles.code')}</span>
-        <input type="text" bind:value={newCode} placeholder="finance-admin" />
+        <input class="pb-input" type="text" bind:value={newCode} placeholder="finance-admin" />
       </label>
       <label class="pb-field">
         <span>{$i18n.t('roles.name')}</span>
-        <input type="text" bind:value={newName} placeholder="Finance admin" />
+        <input class="pb-input" type="text" bind:value={newName} placeholder="Finance admin" />
       </label>
       <label class="pb-field">
         <span>{$i18n.t('roles.dataScopeLabel')}</span>
-        <select bind:value={newScope}>
+        <select class="pb-select" bind:value={newScope}>
           <option value="ALL">ALL</option>
           <option value="OWN_ORG">OWN_ORG</option>
           <option value="OWN_ORG_AND_BELOW">OWN_ORG_AND_BELOW</option>
