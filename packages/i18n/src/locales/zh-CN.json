@@ -885,5 +885,6 @@
   "tenants.activated": "租户已启用",
   "tenants.empty": "还没有租户",
   "tenants.emptyHint": "点右上角「新建租户」创建第一个",
-  "tenants.searchHint": "搜索租户 ID 或名称"
+  "tenants.searchHint": "搜索租户 ID 或名称",
+  "error.TENANT_SUSPENDED": "该租户已停用，请联系平台管理员"
 }

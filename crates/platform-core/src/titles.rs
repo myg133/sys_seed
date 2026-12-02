@@ -77,6 +77,7 @@ pub const TITLES: &[(&str, &str)] = &[
     ("NOT_IMPLEMENTED", "Not Implemented"),
     // -- platform-iam 的 SSO 入站（REQ-013，21 个）--------------------------
     ("SSO_REQUIRED", "SSO Login Required"),
+    ("TENANT_SUSPENDED", "Tenant Suspended"),
     ("SSO_PROVIDER_NOT_CONFIGURED", "SSO Provider Not Configured"),
     ("SSO_CONFIG_INVALID", "SSO Configuration Invalid"),
     (

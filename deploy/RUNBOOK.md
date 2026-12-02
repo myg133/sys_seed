@@ -37,6 +37,32 @@
 > **不含模块源码**。部署侧（compose 的 `migrate` 服务 / Helm 的 migrate Job）
 > 不需要改：它们调用的就是同一条 `migrate up`。
 
+### 0.2 平台运维（super admin）与租户管理
+
+迁移 `20261201000100_platform_tenant` 会初始化**平台运维租户**与 **super admin**：
+
+| 项 | 值 |
+|---|---|
+| 登录租户 | `platform-ops` |
+| 用户名 | `superadmin` |
+| 初始密码 | `SuperAdmin!2026` |
+
+⚠️ **首次登录后立即改密**（右上角账户 → 修改密码）。迁移里写的是 Argon2id 哈希，
+改密后迁移**不会**把它重置回去（`ON CONFLICT DO NOTHING`）。
+
+super admin 能做什么：
+
+- `GET /api/platform/tenants`：列全部租户（含回填的历史租户）；
+- `POST /api/platform/tenants`：建租户 —— **单事务**建好租户行、两个内置角色、
+  租户管理员账号（邮箱 + 初始密码）、角色绑定与权限 epoch；
+- `PATCH /api/platform/tenants/{id}`：停用 / 启用。
+
+**其它租户调这些端点一律 404**（不暴露端点存在性）；停用租户后该租户**无法登录**
+（`403 TENANT_SUSPENDED`，在验密之前判定）。
+
+⚠️ 保留租户 ID：`platform`（D72 的配置作用域伪租户，不可用于真实租户）与
+`platform-ops`（平台运维本身）—— 创建接口会拒绝这两个 ID。
+
 ---
 
 ## 1. 配置外置（AC-S-005）

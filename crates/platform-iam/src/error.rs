@@ -70,6 +70,10 @@ pub mod code {
     /// 放行 = 「有登录、无审计」→ 父 AC-022 的「完整且不可篡改」承诺被打破。
     pub const AUDIT_SINK_UNAVAILABLE: &str = "AUDIT_SINK_UNAVAILABLE";
 
+    // -- 租户管理（REQ-023）：1 个码 ------------------------------------
+    /// 租户已停用 → **拒绝登录**（不是账号问题，是租户整体停用）。
+    pub const TENANT_SUSPENDED: &str = "TENANT_SUSPENDED";
+
     // -- SSO 入站（REQ-013）：21 个码 ------------------------------------
     /// 强制 SSO：本地密码登录被拒（**在密码校验之前**）。
     pub const SSO_REQUIRED: &str = "SSO_REQUIRED";
@@ -139,6 +143,8 @@ pub const ALL_CODES: &[&str] = &[
     code::INTERNAL_ERROR,
     // 审计（REQ-014）
     code::AUDIT_SINK_UNAVAILABLE,
+    // 租户管理（REQ-023）
+    code::TENANT_SUSPENDED,
     // SSO 入站（REQ-013）
     code::SSO_REQUIRED,
     code::SSO_PROVIDER_NOT_CONFIGURED,
@@ -299,6 +305,8 @@ pub enum IamError {
         /// 面向开发者的英文原因（**不得**含凭据）。
         reason: String,
     },
+    /// 租户已停用（REQ-023）：`platform_tenant.status = 'suspended'`。
+    TenantSuspended,
 }
 
 impl IamError {
@@ -344,6 +352,7 @@ impl IamError {
             Self::SsoAccountNotLinked => code::SSO_ACCOUNT_NOT_LINKED,
             Self::SsoTicketInvalid => code::SSO_TICKET_INVALID,
             Self::AuditUnavailable { .. } => code::AUDIT_SINK_UNAVAILABLE,
+            Self::TenantSuspended => code::TENANT_SUSPENDED,
         }
     }
 
@@ -393,6 +402,7 @@ impl IamError {
             Self::SsoIdentityLinkConflict => StatusCode::CONFLICT,
             // 审计写不进去 → 503（D157：「宁可不登录，不可无审计地登录」）。
             Self::AuditUnavailable { .. } => StatusCode::SERVICE_UNAVAILABLE,
+            Self::TenantSuspended => StatusCode::FORBIDDEN,
         }
     }
 
@@ -474,6 +484,7 @@ impl IamError {
                 "the single sign-on account is not linked to a local account".to_string()
             }
             Self::SsoTicketInvalid => "the single sign-on login ticket is invalid".to_string(),
+            Self::TenantSuspended => "the tenant is suspended".to_string(),
             Self::AuditUnavailable { reason } => {
                 format!("the audit sink is unavailable: {reason}")
             }
@@ -616,6 +627,8 @@ mod tests {
             IamError::AuditUnavailable {
                 reason: "the database is down".to_string(),
             },
+            // 租户管理（REQ-023）
+            IamError::TenantSuspended,
         ];
         for error in &errors {
             let code = error.code();
@@ -694,6 +707,8 @@ mod tests {
             IamError::AuditUnavailable {
                 reason: "the database is down".to_string(),
             },
+            // 租户管理（REQ-023）
+            IamError::TenantSuspended,
         ];
         let mut seen = BTreeSet::new();
         for error in &variants {
@@ -773,6 +788,8 @@ mod tests {
             IamError::AuditUnavailable {
                 reason: "the database is down".to_string(),
             },
+            // 租户管理（REQ-023）
+            IamError::TenantSuspended,
         ];
         for error in &errors {
             let detail = error.detail();

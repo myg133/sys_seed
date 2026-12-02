@@ -885,5 +885,6 @@
   "tenants.activated": "Tenant activated",
   "tenants.empty": "No tenants yet",
   "tenants.emptyHint": "Use “New tenant” to create the first one",
-  "tenants.searchHint": "Search by tenant ID or name"
+  "tenants.searchHint": "Search by tenant ID or name",
+  "error.TENANT_SUSPENDED": "This tenant is suspended; contact the platform administrator"
 }

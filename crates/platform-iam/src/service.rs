@@ -240,6 +240,44 @@ pub struct MfaEnrollResponse {
 /// # 为什么是 `OnceLock`
 ///
 /// 注入只发生在**启动期一次**；`OnceLock` 正好表达「一次性、可并发读、线程安全」。
+/// 租户状态的 future（装箱，让 trait 可对象化）。
+pub type TenantStatusFuture<'a> = std::pin::Pin<Box<dyn std::future::Future<Output = bool> + Send + 'a>>;
+
+/// 租户状态来源（REQ-023）：登录时拒绝**已停用**的租户。
+///
+/// 由装配层注入（查 `platform_tenant.status`）—— platform-iam 不认识平台表。
+///
+/// ⚠️ 语义约定：实现方查询失败时返回 **`false`**（fail open）+ 打 warn。
+/// 这是登记表而不是安全边界：平台表临时读不到就把所有租户锁在门外，代价更大。
+pub trait TenantStatusSource: Send + Sync {
+    /// 该租户是否被停用。
+    fn is_suspended<'a>(&'a self, tenant_id: &'a str) -> TenantStatusFuture<'a>;
+}
+
+/// 租户状态来源的**后设槽**（与 [`PermissionProviderSlot`] 同一套模式）。
+#[derive(Clone, Default)]
+struct TenantStatusSlot(OnceLock<Arc<dyn TenantStatusSource>>);
+
+impl TenantStatusSlot {
+    /// 注入实现；**重复注入返回 `false`**。
+    fn set(&self, source: Arc<dyn TenantStatusSource>) -> bool {
+        self.0.set(source).is_ok()
+    }
+
+    /// 读实现；未注入 → `None`（= 本部署没有租户管理，全部放行）。
+    fn get(&self) -> Option<&Arc<dyn TenantStatusSource>> {
+        self.0.get()
+    }
+}
+
+impl std::fmt::Debug for TenantStatusSlot {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TenantStatusSlot")
+            .field("installed", &self.0.get().is_some())
+            .finish()
+    }
+}
+
 #[derive(Clone, Default)]
 struct PermissionProviderSlot(OnceLock<Arc<dyn PermissionProvider>>);
 
@@ -335,6 +373,8 @@ pub struct IamService {
     dummy_hash: DummyHash,
     /// 权限点提供者（**可选** —— 未注入时登录响应的 `permissions` 是空数组）。
     permission_provider: PermissionProviderSlot,
+    /// 租户状态来源（REQ-023）；未注入 = 不检查（向后兼容）。
+    tenant_status: TenantStatusSlot,
     /// SSO 入站（REQ-013）的后设槽。
     sso: SsoState,
     /// 平台审计 sink（REQ-014；**可选** —— 未注入时不埋点，但**每次 warn**）。
@@ -352,6 +392,7 @@ impl IamService {
             keys,
             dummy_hash,
             permission_provider: PermissionProviderSlot::default(),
+            tenant_status: TenantStatusSlot::default(),
             sso: SsoState::default(),
             audit: AuditSinkSlot::default(),
         })
@@ -510,6 +551,14 @@ impl IamService {
         self.permission_provider.set(provider)
     }
 
+    /// 注入租户状态来源（REQ-023，**启动期一次**）。
+    ///
+    /// 注入后登录会拒绝已停用的租户（`403 TENANT_SUSPENDED`，**在验密之前**）。
+    /// 未注入 → 不检查（老部署 / 单测不受影响）。
+    pub fn set_tenant_status_source(&self, source: Arc<dyn TenantStatusSource>) -> bool {
+        self.tenant_status.set(source)
+    }
+
     /// 当前用户的有效权限点集合（**降级**：未注入 provider → 空数组）。
     ///
     /// # provider 读库失败怎么办
@@ -639,6 +688,16 @@ impl IamService {
         // - 先查用户再拒 → 不存在用户会走「查无此人」分支 → 403 vs 401 就是枚举预言机；
         // - 也避免在强制 SSO 期间白跑一次 Argon2id（低配机上是真实 CPU 成本）。
         self.enforce_sso(ctx).await?;
+
+        // 0b) **租户停用判定**（REQ-023）：与强制 SSO 同位置 —— 在验密之前。
+        //
+        // 停用是「整个租户」的状态，不是某个账号的问题：此时还去查用户/校验密码，
+        // 会让「停用租户里的账号是否存在」变成可观测差异（枚举预言机）。
+        if let Some(source) = self.tenant_status.get() {
+            if source.is_suspended(tenant).await {
+                return Err(IamError::TenantSuspended);
+            }
+        }
 
         // 1) 按 IP 的滑动窗口限流（瞬时打爆）：**只算失败尝试**，且**跨租户共享**。
         self.check_ip_rate_limit(ctx, &meta.ip).await?;

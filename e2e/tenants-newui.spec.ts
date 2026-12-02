@@ -61,4 +61,13 @@ test('租户管理：列表可见 + 新建租户 + 停用', async ({ page }) => 
   await row.getByRole('button', { name: '停用' }).click();
   await expect(page.getByText('租户已停用')).toBeVisible();
   await expect(row.getByText('已停用')).toBeVisible();
+
+  // 停用后该租户**不能登录**（403 TENANT_SUSPENDED，在验密之前判定）
+  const denied = await page.request.post('/api/iam/login', {
+    headers: { 'content-type': 'application/json', 'x-tenant-id': tenantId },
+    data: { username: `admin@${tenantId}.local`, password: 'E2eTenant!2026' },
+  });
+  expect(denied.status()).toBe(403);
+  const problem = (await denied.json()) as { code?: string };
+  expect(problem.code).toBe('TENANT_SUSPENDED');
 });

@@ -202,6 +202,8 @@ fn the_title_table_has_the_pinned_number_of_rows() {
     // 码 → 标题是平台唯一一张表，业务码也必须登记，否则 `title_of_code()` 落兜底
     // `"Error"`（违反契约 C6）。登记点见 `crates/platform-core/src/titles.rs`。
     const REQ_020_NEW_CODES: usize = 1;
+    /// REQ-023 新增 1 个码（`TENANT_SUSPENDED`）。
+    const REQ_023_NEW_CODES: usize = 1;
     assert_eq!(
         TITLES.len(),
         BASELINE_ROWS_BEFORE_REQ_013
@@ -212,7 +214,8 @@ fn the_title_table_has_the_pinned_number_of_rows() {
             + REQ_015_NEW_CODES
             + REQ_018_NEW_CODES
             + REQ_019_NEW_CODES
-            + REQ_020_NEW_CODES,
+            + REQ_020_NEW_CODES
+            + REQ_023_NEW_CODES,
         "TITLES 行数变了：新增错误码必须同时登记标题（D125）"
     );
 }

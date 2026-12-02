@@ -998,6 +998,32 @@ async fn serve() -> Result<(), Failure> {
         }
     };
 
+    // 租户状态来源（REQ-023）：登录时拒绝已停用的租户。
+    //
+    // ⚠️ 必须在 `serve` 之前注入 —— IAM 的登录路径读的是后设槽。
+    if let Some(service) = sso_iam.clone() {
+        match platform_db::PlatformDb::connect(
+            &config.database_url,
+            platform_db::DbOptions::default(),
+        )
+        .await
+        {
+            Ok(platform) => {
+                let source: Arc<dyn platform_iam::service::TenantStatusSource> =
+                    Arc::new(PlatformTenantStatusSource { platform });
+                if !service.set_tenant_status_source(source) {
+                    tracing::warn!("租户状态来源已经注入过：保留先装好的实现");
+                }
+            }
+            Err(err) => {
+                tracing::warn!(
+                    error = %err,
+                    "租户状态来源装配失败：停用租户**不会**阻止登录"
+                );
+            }
+        }
+    }
+
     // 中间件全部在这里挂（**唯一实现**，见 `apply_all_middlewares_with` 的文档）。
     let app = platform_observability::http::apply_all_middlewares_with(
         app,
@@ -1396,6 +1422,39 @@ async fn build_tenancy_state(
         checker: checker as Arc<dyn platform_core::extension::permission::PermissionChecker>,
         refresher,
     }))
+}
+
+/// 租户状态来源：读 `platform_tenant.status`（平台表，无 RLS）。
+///
+/// 注入 IAM 后，登录会拒绝已停用的租户（`403 TENANT_SUSPENDED`）。
+/// ⚠️ 查询失败 → 按「未停用」处理（fail open）+ warn：平台表临时读不到时
+/// 把所有租户锁在门外，代价比放行更大。
+#[derive(Debug, Clone)]
+struct PlatformTenantStatusSource {
+    platform: platform_db::PlatformDb,
+}
+
+impl platform_iam::service::TenantStatusSource for PlatformTenantStatusSource {
+    fn is_suspended<'a>(
+        &'a self,
+        tenant_id: &'a str,
+    ) -> platform_iam::service::TenantStatusFuture<'a> {
+        let platform = self.platform.clone();
+        Box::pin(async move {
+            let query = platform_db::PlatformQuery::new(
+                "SELECT status FROM platform_tenant WHERE tenant_id = ?",
+            )
+            .bind(tenant_id.to_string());
+            match platform.fetch_optional::<(String,)>(&query).await {
+                Ok(Some((status,))) => status == "suspended",
+                Ok(None) => false,
+                Err(err) => {
+                    tracing::warn!(error = %err, "读取租户状态失败（按未停用处理）");
+                    false
+                }
+            }
+        })
+    }
 }
 
 /// 装配文件存储系统（REQ-018）。

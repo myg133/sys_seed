@@ -47,6 +47,10 @@
     用错通道对租户表是 fail closed）。
 - **前端**：导航新增「租户管理」（仅 `platform:tenant:read` 可见），
   列表 + 新建弹窗（ID / 名称 / 管理员邮箱 / 初始密码）+ 停用/启用。
+- **停用租户 = 阻止登录**：IAM 新增后设槽 `TenantStatusSource`（装配层查
+  `platform_tenant.status`），登录在**验密之前**判定 → `403 TENANT_SUSPENDED`
+  （新错误码 + 中英文案）。查询失败按「未停用」处理（fail open + warn）——
+  登记表不是安全边界，平台表临时读不到不该把所有人锁在门外。
 - **E2E**：`e2e/tenants-newui.spec.ts`（super admin 登录 → 建租户 → 停用）。
 
 ### REQ-018 文件页：导入导出接到页面（真实 UI 闭环）
