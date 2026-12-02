@@ -1,0 +1,1277 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>示例平台 · UI 原型</title>
+<style>
+  :root{
+    --bg:#fff;--bg-sub:#fafafa;--bg-hover:#f5f5f5;--bg-sel:#ededed;
+    --border:#e5e5e5;--border-2:#d4d4d4;
+    --t1:#171717;--t2:#525252;--t3:#8a8a8a;
+    --blue:#2563eb;--blue-bg:#eff6ff;
+    --green:#15803d;--green-bg:#f0fdf4;
+    --red:#b91c1c;--red-bg:#fef2f2;
+    --amber:#b45309;--amber-bg:#fffbeb;
+    --purple:#7e22ce;--purple-bg:#faf5ff;
+    --r:4px;
+    --font:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0}
+  body{font-family:var(--font);font-size:13px;line-height:1.5;color:var(--t1);background:var(--bg);
+    -webkit-font-smoothing:antialiased}
+  button,input,select,textarea{font-family:inherit;font-size:inherit;color:inherit}
+  button{cursor:pointer}
+  a{color:inherit;text-decoration:none}
+
+  .app{display:flex;flex-direction:column;height:100vh;min-width:1080px}
+
+  /* ─── 顶栏 ─── */
+  .topbar{display:flex;align-items:center;gap:12px;height:48px;padding:0 18px;flex:none;
+    border-bottom:1px solid var(--border);background:var(--bg)}
+  .logo{width:22px;height:22px;border-radius:5px;background:var(--t1);color:#fff;display:flex;
+    align-items:center;justify-content:center;font-size:11px;font-weight:700;flex:none}
+  .brand{font-weight:600;font-size:13.5px;letter-spacing:-.01em}
+  .tenant-chip{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 7px;
+    border:1px solid var(--border-2);border-radius:3px;font-size:11.5px;color:var(--t2);background:var(--bg-sub)}
+  .tenant-chip .sq{width:5px;height:5px;border-radius:1px;background:var(--green)}
+  .top-right{margin-left:auto;display:flex;align-items:center;gap:6px}
+  .icon-btn{width:28px;height:28px;border:1px solid transparent;border-radius:var(--r);background:none;
+    display:inline-flex;align-items:center;justify-content:center;color:var(--t2);position:relative}
+  .icon-btn:hover{background:var(--bg-hover);color:var(--t1)}
+  .badge-dot{position:absolute;top:4px;right:5px;width:6px;height:6px;border-radius:50%;
+    background:var(--red);border:1.5px solid #fff}
+  .user-btn{display:flex;align-items:center;gap:7px;height:30px;padding:0 8px 0 5px;
+    border:1px solid var(--border-2);border-radius:var(--r);background:none}
+  .user-btn:hover{background:var(--bg-hover)}
+  .av{width:21px;height:21px;border-radius:50%;background:#e8e8e8;color:var(--t2);flex:none;
+    display:inline-flex;align-items:center;justify-content:center;font-size:10.5px;font-weight:600}
+  .user-meta{display:flex;flex-direction:column;align-items:flex-start;line-height:1.15}
+  .user-name{font-size:12px;font-weight:500}
+  .user-role{font-size:10.5px;color:var(--t3)}
+
+  .body{display:flex;flex:1;min-height:0}
+
+  /* ─── 侧栏 ─── */
+  .side{width:196px;flex:none;border-right:1px solid var(--border);background:var(--bg-sub);
+    padding:10px 8px;display:flex;flex-direction:column;overflow-y:auto}
+  .side-search{position:relative;margin:0 2px 8px}
+  .side-search input{width:100%;height:27px;padding:0 8px 0 24px;border:1px solid var(--border-2);
+    border-radius:var(--r);background:var(--bg);outline:none;font-size:12px}
+  .side-search input:focus{border-color:var(--t3)}
+  .side-search svg{position:absolute;left:7px;top:50%;transform:translateY(-50%);color:var(--t3)}
+  .nav-group{padding:12px 8px 3px;font-size:10.5px;color:var(--t3);
+    text-transform:uppercase;letter-spacing:.05em;font-weight:500}
+  .nav-item{display:flex;align-items:center;gap:8px;height:29px;padding:0 8px;border-radius:var(--r);
+    color:var(--t2);font-size:12.5px;border:0;background:none;width:100%;text-align:left}
+  .nav-item:hover{background:var(--bg-hover);color:var(--t1)}
+  .nav-item[aria-current]{background:var(--bg-sel);color:var(--t1);font-weight:500}
+  .nav-item svg{flex:none;color:var(--t3)}
+  .nav-item[aria-current] svg{color:var(--t1)}
+  .nav-item .lbl{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .nav-item .cnt{font-size:10.5px;color:var(--t3);font-variant-numeric:tabular-nums}
+  .nav-item[aria-current] .cnt{color:var(--t2)}
+  .side-foot{margin-top:auto;padding:8px 8px 2px;font-size:11px;color:var(--t3);
+    border-top:1px solid var(--border);margin-left:2px;margin-right:2px}
+
+  /* ─── 主区 ─── */
+  .main{flex:1;min-width:0;overflow-y:auto}
+  .page{padding:18px 24px 40px;max-width:1400px}
+  .ph{display:flex;align-items:flex-start;gap:16px;margin-bottom:2px}
+  .ph h1{margin:0;font-size:17px;font-weight:600;letter-spacing:-.01em}
+  .ph p{margin:2px 0 0;font-size:12px;color:var(--t3)}
+  .ph-act{margin-left:auto;display:flex;gap:8px;flex:none}
+
+  /* ─── 按钮 ─── */
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;height:29px;padding:0 11px;
+    border:1px solid var(--border-2);border-radius:var(--r);background:var(--bg);color:var(--t1);
+    font-weight:500;white-space:nowrap;font-size:12.5px}
+  .btn:hover{background:var(--bg-hover)}
+  .btn:disabled{opacity:.45;cursor:not-allowed;background:var(--bg)}
+  .btn-p{background:var(--t1);border-color:var(--t1);color:#fff}
+  .btn-p:hover{background:#000}
+  .btn-p:disabled{background:var(--t1);color:#fff;opacity:.35}
+  .btn-sm{height:25px;padding:0 8px;font-size:11.5px}
+  .btn-gh{height:25px;padding:0 7px;border-color:transparent;background:none;color:var(--t2)}
+  .btn-gh:hover{background:var(--bg-hover);color:var(--t1)}
+  .btn-danger{color:var(--red);border-color:transparent;background:none}
+  .btn-danger:hover{background:var(--red-bg)}
+
+  /* ─── 卡片 / 指标 ─── */
+  .cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:16px}
+  .card{border:1px solid var(--border);border-radius:var(--r);padding:12px 14px;background:var(--bg)}
+  .card-k{font-size:11.5px;color:var(--t3);margin-bottom:5px;display:flex;align-items:center;gap:5px}
+  .card-v{font-size:22px;font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1.2}
+  .card-sub{font-size:11.5px;color:var(--t3);margin-top:3px}
+  .card-sub b{color:var(--t2);font-weight:500}
+
+  /* ─── 工具条 ─── */
+  .tbar{display:flex;align-items:center;gap:8px;margin:18px 0 0;padding-bottom:10px}
+  .seg{display:flex;border:1px solid var(--border-2);border-radius:var(--r);overflow:hidden}
+  .seg button{border:0;background:var(--bg);color:var(--t2);height:27px;padding:0 9px;font-size:12px;
+    border-right:1px solid var(--border)}
+  .seg button:last-child{border-right:0}
+  .seg button:hover{background:var(--bg-hover)}
+  .seg button[aria-pressed]{background:var(--bg-sel);color:var(--t1);font-weight:500}
+  .seg .n{color:var(--t3);font-variant-numeric:tabular-nums}
+  .seg button[aria-pressed] .n{color:var(--t2)}
+  .search{position:relative;margin-left:auto}
+  .search input{width:230px;height:27px;padding:0 8px 0 25px;border:1px solid var(--border-2);
+    border-radius:var(--r);background:var(--bg);outline:none;font-size:12.5px}
+  .search input:focus{border-color:var(--t3)}
+  .search svg{position:absolute;left:7px;top:50%;transform:translateY(-50%);color:var(--t3)}
+
+  /* ─── 表格 ─── */
+  .tw{border:1px solid var(--border);border-radius:var(--r);overflow:hidden;background:var(--bg)}
+  table{width:100%;border-collapse:collapse}
+  thead th{text-align:left;font-weight:500;color:var(--t2);font-size:11.5px;padding:7px 12px;
+    background:var(--bg-sub);border-bottom:1px solid var(--border);white-space:nowrap}
+  tbody td{padding:9px 12px;border-bottom:1px solid var(--border);vertical-align:middle}
+  tbody tr:last-child td{border-bottom:0}
+  tbody tr:hover{background:var(--bg-sub)}
+  .num{font-variant-numeric:tabular-nums}
+  .mono{font-family:var(--mono);font-size:11.5px}
+  .nowrap{white-space:nowrap}
+  .ell{max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--t2)}
+  .col-act{width:1%;text-align:right;white-space:nowrap}
+  .row-act{display:inline-flex;gap:3px;justify-content:flex-end}
+  .cell-person{display:flex;align-items:center;gap:7px;white-space:nowrap}
+
+  /* ─── 徽章 ─── */
+  .bdg{display:inline-flex;align-items:center;height:19px;padding:0 6px;border-radius:3px;
+    font-size:11px;font-weight:500;white-space:nowrap}
+  .bdg-gray{background:#f0f0f0;color:#525252}
+  .bdg-blue{background:var(--blue-bg);color:var(--blue)}
+  .bdg-green{background:var(--green-bg);color:var(--green)}
+  .bdg-red{background:var(--red-bg);color:var(--red)}
+  .bdg-amber{background:var(--amber-bg);color:var(--amber)}
+  .bdg-purple{background:var(--purple-bg);color:var(--purple)}
+  .bdg-line{background:none;border:1px solid var(--border-2);color:var(--t2)}
+  .tag{display:inline-flex;align-items:center;height:18px;padding:0 5px;border-radius:2px;
+    font-family:var(--mono);font-size:10.5px;background:var(--bg-sub);color:var(--t2);
+    border:1px solid var(--border)}
+
+  /* ─── 空 / 加载 ─── */
+  .empty{padding:44px 16px;text-align:center;color:var(--t3)}
+  .empty-t{color:var(--t2);font-weight:500;margin-bottom:3px;font-size:13px}
+
+  /* ─── 面板 / 表单 ─── */
+  .panel{border:1px solid var(--border-2);border-radius:var(--r);margin-top:14px;background:var(--bg)}
+  .panel-h{display:flex;align-items:center;gap:8px;padding:9px 13px;border-bottom:1px solid var(--border);
+    background:var(--bg-sub)}
+  .panel-t{font-weight:500;font-size:12.5px}
+  .panel-h .close{margin-left:auto}
+  .panel-b{padding:13px}
+  .fgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
+  .field{display:flex;flex-direction:column;gap:4px}
+  .field-full{grid-column:1/-1}
+  .field label{font-size:11.5px;color:var(--t2)}
+  .req{color:var(--red);margin-left:2px}
+  .field input,.field textarea,.field select{height:29px;padding:0 8px;border:1px solid var(--border-2);
+    border-radius:var(--r);background:var(--bg);outline:none;font-size:12.5px}
+  .field textarea{height:auto;min-height:58px;padding:6px 8px;resize:vertical;line-height:1.5}
+  .field input:focus,.field textarea:focus,.field select:focus{border-color:var(--t3)}
+  .field input[aria-invalid]{border-color:var(--red)}
+  .hint{font-size:11px;color:var(--t3)}
+  .ferr{font-size:11.5px;color:var(--red)}
+  .panel-f{display:flex;align-items:center;gap:8px;padding:11px 13px;border-top:1px solid var(--border);
+    background:var(--bg-sub)}
+  .panel-f .right{margin-left:auto;display:flex;gap:7px}
+
+  /* ─── 提示 ─── */
+  .notice{display:flex;gap:8px;align-items:flex-start;padding:8px 11px;border-radius:var(--r);
+    margin-top:11px;font-size:12.5px}
+  .notice-error{background:var(--red-bg);color:var(--red)}
+  .notice-info{background:var(--blue-bg);color:var(--blue)}
+  .notice-ok{background:var(--green-bg);color:var(--green)}
+  .notice .x{margin-left:auto;border:0;background:none;color:inherit;opacity:.55;padding:0 2px}
+  .notice .x:hover{opacity:1}
+
+  /* ─── 密钥/描述列表 ─── */
+  .kv{display:grid;grid-template-columns:150px minmax(0,1fr);gap:0;border:1px solid var(--border);
+    border-radius:var(--r);overflow:hidden;margin-top:14px}
+  .kv > div{padding:8px 12px;border-bottom:1px solid var(--border);font-size:12.5px}
+  .kv > div:nth-child(odd){background:var(--bg-sub);color:var(--t2);font-size:12px}
+  .kv > div:nth-last-child(-n+2){border-bottom:0}
+  .kv .warn{color:var(--amber)}
+
+  /* ─── 分页 ─── */
+  .pager{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:12px;color:var(--t3)}
+  .pager .sp{margin-left:auto}
+
+  /* ─── 原型说明 ─── */
+  .note{margin-top:22px;padding:9px 11px;border:1px dashed var(--border-2);border-radius:var(--r);
+    color:var(--t3);font-size:11.5px;line-height:1.65}
+  .note code{font-family:var(--mono);font-size:10.5px;background:var(--bg-sub);padding:1px 4px;
+    border-radius:2px;color:var(--t2)}
+  .note b{color:var(--t2);font-weight:500}
+  .note kbd{font-family:var(--mono);font-size:10.5px;border:1px solid var(--border-2);
+    border-radius:2px;padding:0 3px;background:var(--bg-sub)}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- ═══ 顶栏 ═══ -->
+  <header class="topbar">
+    <div class="logo">S</div>
+    <span class="brand">示例平台</span>
+    <span class="tenant-chip"><span class="sq"></span>tenant-a</span>
+    <div class="top-right">
+      <button class="icon-btn" title="通知" data-go="notify">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+          <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>
+        </svg>
+        <span class="badge-dot" id="notify-dot"></span>
+      </button>
+      <button class="icon-btn" title="设置" data-go="settings">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+          <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1A1.7 1.7 0 0 0 8.9 19a1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 5 8.9a1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>
+        </svg>
+      </button>
+      <button class="user-btn" id="user-btn" title="切换身份，观察权限差异">
+        <span class="av" id="me-av">李</span>
+        <span class="user-meta">
+          <span class="user-name" id="me-name">李娜</span>
+          <span class="user-role" id="me-role">管理员</span>
+        </span>
+        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--t3)">
+          <path d="m6 9 6 6 6-6"/>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <div class="body">
+    <!-- ═══ 侧栏 ═══ -->
+    <nav class="side">
+      <div class="side-search">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>
+        </svg>
+        <input id="nav-q" type="search" placeholder="过滤菜单" autocomplete="off">
+      </div>
+      <div id="nav-host"></div>
+      <div class="side-foot" id="side-foot"></div>
+    </nav>
+
+    <!-- ═══ 主区 ═══ -->
+    <main class="main">
+      <div class="page" id="page"></div>
+    </main>
+  </div>
+</div>
+
+<script>
+/* ══════════════════════════════════════════════════════════════════════════
+   权限与身份
+   ══════════════════════════════════════════════════════════════════════════ */
+
+const P = {
+  AUDIT_READ:'audit:events:read',
+  ROLE_READ:'rbac:role:read', ROLE_WRITE:'rbac:role:write',
+  USER_ROLE_WRITE:'rbac:user-role:write',
+  PERM_READ:'rbac:permission:read',
+  ORG_READ:'org:node:read', ORG_WRITE:'org:node:write',
+  NOTIFY_READ:'notify:template:read', NOTIFY_WRITE:'notify:template:write',
+  OAUTH_READ:'oauth:client:read', OAUTH_WRITE:'oauth:client:write',
+  APP_READ:'app:registry:read', APP_WRITE:'app:registry:write',
+  CFG_PLATFORM:'config:platform:read',
+  CONFIG_WRITE:'config:entry:write',
+  LEAVE_READ:'leave:request:read', LEAVE_WRITE:'leave:request:write', LEAVE_APPROVE:'leave:request:approve',
+};
+
+const IDENTITIES = {
+  admin: {
+    id:'u-lina', name:'李娜', role:'管理员',
+    perms: Object.values(P),
+  },
+  auditor: {
+    id:'u-audit', name:'周舟', role:'审计员',
+    perms: [P.AUDIT_READ, P.ROLE_READ, P.LEAVE_READ, P.APP_READ, P.NOTIFY_READ],
+  },
+  applicant: {
+    id:'u-zwei', name:'张伟', role:'普通员工',
+    perms: [P.LEAVE_READ, P.LEAVE_WRITE],
+  },
+  approver: {
+    id:'u-wangfang', name:'王芳', role:'部门主管',
+    perms: [P.LEAVE_READ, P.LEAVE_APPROVE, P.ORG_READ, P.APP_READ],
+  },
+};
+const ID_ORDER = ['admin','auditor','approver','applicant'];
+let me = IDENTITIES.admin;
+
+const can = (p) => me.perms.includes(p);
+
+/* ══════════════════════════════════════════════════════════════════════════
+   模拟数据（字段形状 = 接口返回形状）
+   ══════════════════════════════════════════════════════════════════════════ */
+
+// GET /api/leave/requests
+let leaveRows = [
+  {id:'lv-1001',applicantId:'u-zwei',applicantName:'张伟',startsOn:'2026-11-30',endsOn:'2026-12-01',
+   reason:'家中有事，需回老家处理',status:'pending',decidedByName:null,createdAt:'2026-11-26 09:14'},
+  {id:'lv-1002',applicantId:'u-zwei',applicantName:'张伟',startsOn:'2026-12-08',endsOn:'2026-12-12',
+   reason:'年假出行，已交接完毕',status:'draft',decidedByName:null,createdAt:'2026-11-27 17:02'},
+  {id:'lv-1003',applicantId:'u-wangfang',applicantName:'王芳',startsOn:'2026-11-24',endsOn:'2026-11-24',
+   reason:'上午去医院复查，下午返岗',status:'pending',decidedByName:null,createdAt:'2026-11-23 20:41'},
+  {id:'lv-1004',applicantId:'u-chenjie',applicantName:'陈杰',startsOn:'2026-11-18',endsOn:'2026-11-20',
+   reason:'参加行业会议（杭州）',status:'approved',decidedByName:'李娜',createdAt:'2026-11-15 10:20'},
+  {id:'lv-1005',applicantId:'u-lina',applicantName:'李娜',startsOn:'2026-11-26',endsOn:'2026-11-28',
+   reason:'调休，连休三天',status:'rejected',decidedByName:'赵敏',createdAt:'2026-11-22 14:08'},
+  {id:'lv-1006',applicantId:'u-zhao',applicantName:'赵敏',startsOn:'2026-12-15',endsOn:'2026-12-19',
+   reason:'婚假，已提交结婚证复印件',status:'approved',decidedByName:'李娜',createdAt:'2026-11-20 11:36'},
+  {id:'lv-1007',applicantId:'u-wangfang',applicantName:'王芳',startsOn:'2026-12-02',endsOn:'2026-12-03',
+   reason:'孩子学校活动，需家长陪同',status:'draft',decidedByName:null,createdAt:'2026-11-27 22:15'},
+];
+
+// GET /api/rbac/roles
+let roleRows = [
+  {id:'r-01',code:'platform-admin',name:'平台管理员',dataScope:'ALL',builtin:true,
+   permissionCount:44,memberCount:2,useAllMemberships:true},
+  {id:'r-02',code:'dept-manager',name:'部门主管',dataScope:'SUB_TREE',builtin:false,
+   permissionCount:18,memberCount:7,useAllMemberships:false},
+  {id:'r-03',code:'auditor',name:'审计员',dataScope:'SELF',builtin:false,
+   permissionCount:6,memberCount:3,useAllMemberships:false},
+  {id:'r-04',code:'employee',name:'普通员工',dataScope:'SELF',builtin:false,
+   permissionCount:9,memberCount:126,useAllMemberships:false},
+  {id:'r-05',code:'finance-viewer',name:'财务只读',dataScope:'CUSTOM',builtin:false,
+   permissionCount:4,memberCount:5,useAllMemberships:false},
+];
+
+// GET /api/rbac/permissions
+const permRows = [
+  {code:'audit:events:read',name:'查看审计日志',kind:'action',condition:null},
+  {code:'config:entry:write',name:'写入租户配置',kind:'action',condition:null},
+  {code:'config:platform:read',name:'查看平台配置',kind:'action',condition:null},
+  {code:'leave:request:read',name:'查看请假单',kind:'action',condition:null},
+  {code:'leave:request:write',name:'提交请假单',kind:'action',condition:null},
+  {code:'leave:request:approve',name:'审批请假单',kind:'action',condition:null},
+  {code:'oauth:client:read',name:'查看 OAuth 客户端',kind:'action',condition:null},
+  {code:'oauth:client:write',name:'管理 OAuth 客户端',kind:'action',condition:null},
+  {code:'org:node:read',name:'查看组织架构',kind:'action',condition:null},
+  {code:'org:node:write',name:'维护组织架构',kind:'action',condition:null},
+  {code:'rbac:permission:read',name:'查看权限点',kind:'action',condition:null},
+  {code:'rbac:role:read',name:'查看角色',kind:'action',condition:null},
+  {code:'rbac:role:write',name:'管理角色',kind:'action',condition:null},
+  {code:'rbac:user-role:write',name:'分配用户角色',kind:'action',condition:null},
+];
+
+// GET /api/audit/events
+let auditRows = [
+  {id:'ev-9f21',actorId:'u-lina',action:'leave.request.approved',objectType:'leave_request',
+   objectId:'lv-1006',ip:'10.4.2.31',createdAt:'2026-11-28 10:42:07',hash:'7c1a…e93b'},
+  {id:'ev-9f20',actorId:'u-lina',action:'leave.request.approved',objectType:'leave_request',
+   objectId:'lv-1004',ip:'10.4.2.31',createdAt:'2026-11-28 10:38:51',hash:'4b90…d1f7'},
+  {id:'ev-9f1f',actorId:'u-wangfang',action:'leave.request.submitted',objectType:'leave_request',
+   objectId:'lv-1003',ip:'10.4.2.88',createdAt:'2026-11-28 09:51:30',hash:'2e7d…a4c8'},
+  {id:'ev-9f1e',actorId:'u-lina',action:'rbac.role.created',objectType:'platform_role',
+   objectId:'r-05',ip:'10.4.2.31',createdAt:'2026-11-28 09:12:04',hash:'9a3f…6b22'},
+  {id:'ev-9f1d',actorId:'u-zhao',action:'rbac.permission.granted',objectType:'platform_role',
+   objectId:'r-02',ip:'10.4.2.55',createdAt:'2026-11-27 18:04:44',hash:'5d81…0e9a'},
+  {id:'ev-9f1c',actorId:'u-lina',action:'auth.login.succeeded',objectType:'platform_iam_user',
+   objectId:'u-lina',ip:'10.4.2.31',createdAt:'2026-11-27 09:01:12',hash:'c402…77fe'},
+  {id:'ev-9f1b',actorId:'u-zwei',action:'auth.login.failed',objectType:'platform_iam_user',
+   objectId:'u-zwei',ip:'10.4.2.102',createdAt:'2026-11-26 22:47:09',hash:'1f6c…8d31'},
+];
+
+// GET /api/notify/deliveries
+const notifyRows = [
+  {id:'dl-a701',templateCode:'leave_decision',channel:'in_app',recipient:'张伟',
+   status:'delivered',attempts:1,createdAt:'2026-11-28 10:42:08'},
+  {id:'dl-a700',templateCode:'leave_decision',channel:'email',recipient:'陈杰',
+   status:'delivered',attempts:1,createdAt:'2026-11-28 10:38:52'},
+  {id:'dl-a6ff',templateCode:'leave_decision',channel:'in_app',recipient:'（无收件人）',
+   status:'failed',attempts:0,createdAt:'2026-11-28 09:51:31'},
+  {id:'dl-a6fe',templateCode:'role_granted',channel:'in_app',recipient:'刘洋',
+   status:'pending',attempts:0,createdAt:'2026-11-28 09:12:05'},
+];
+
+// GET /api/org-node
+const orgRows = [
+  {id:'n-root',name:'示例科技',parentId:null,memberCount:148,depth:0},
+  {id:'n-tech',name:'技术部',parentId:'n-root',memberCount:52,depth:1},
+  {id:'n-plat',name:'平台组',parentId:'n-tech',memberCount:14,depth:2},
+  {id:'n-app',name:'应用组',parentId:'n-tech',memberCount:17,depth:2},
+  {id:'n-fin',name:'财务部',parentId:'n-root',memberCount:11,depth:1},
+  {id:'n-hr',name:'人事部',parentId:'n-root',memberCount:9,depth:1},
+];
+
+// GET /api/oauth/clients
+const oauthRows = [
+  {clientId:'client-A',name:'内部 BI 看板',type:'confidential',grantTypes:'authorization_code, refresh_token',
+   redirectUris:2,status:'active'},
+  {clientId:'client-B',name:'移动端 App',type:'public',grantTypes:'authorization_code, device_code',
+   redirectUris:1,status:'active'},
+  {clientId:'client-C',name:'数据同步服务',type:'confidential',grantTypes:'client_credentials',
+   redirectUris:0,status:'active'},
+];
+
+// GET /api/apps
+const appRows = [
+  {appId:'a-01',name:'费用申请',category:'finance',target:'https://expense.example/',accessCount:342},
+  {appId:'a-02',name:'差旅报销',category:'finance',target:'https://travel.example/',accessCount:198},
+  {appId:'a-03',name:'知识库',category:'general',target:'https://wiki.example/',accessCount:1204},
+  {appId:'a-04',name:'监控告警',category:'ops',target:'https://alert.example/',accessCount:87},
+];
+
+// GET /api/config/branding
+const branding = {
+  title:'示例平台', footer:'© 2026 示例科技', primaryColor:'#111111',
+  mode:'light', density:'comfortable', radius:4, fontStack:'system-ui',
+  logo:'/branding/platform-a.svg', favicon:'/favicon-platform.svg',
+};
+
+/* ══════════════════════════════════════════════════════════════════════════
+   菜单（按权限点过滤）
+   ══════════════════════════════════════════════════════════════════════════ */
+
+const MENU = [
+  {group:'工作'},
+  {id:'workbench', label:'工作台', perm:null, icon:'grid'},
+  {id:'apps', label:'应用', perm:P.APP_READ, icon:'box'},
+  {id:'leave', label:'请假审批', perm:P.LEAVE_READ, icon:'cal', badge:()=>pendingLeaveCount()},
+
+  {group:'管理'},
+  {id:'roles', label:'角色与权限', perm:P.ROLE_READ, icon:'shield'},
+  {id:'org', label:'组织架构', perm:P.ORG_READ, icon:'tree'},
+  {id:'users', label:'账号与认证', perm:P.ROLE_READ, icon:'user'},
+
+  {group:'平台'},
+  {id:'notify', label:'通知', perm:P.NOTIFY_READ, icon:'bell', badge:()=>failedNotifyCount()},
+  {id:'oauth', label:'OAuth 客户端', perm:P.OAUTH_READ, icon:'key'},
+  {id:'audit', label:'审计日志', perm:P.AUDIT_READ, icon:'list'},
+  {id:'settings', label:'平台设置', perm:P.CFG_PLATFORM, icon:'cog'},
+];
+
+const ICONS = {
+  grid:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
+  box:'<path d="M21 8v8a2 2 0 0 1-1 1.7l-7 4a2 2 0 0 1-2 0l-7-4A2 2 0 0 1 3 16V8a2 2 0 0 1 1-1.7l7-4a2 2 0 0 1 2 0l7 4A2 2 0 0 1 21 8z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>',
+  cal:'<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+  shield:'<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
+  tree:'<rect x="9" y="2" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="16" y="16" width="6" height="6" rx="1"/><path d="M12 8v4M5 16v-2h14v2"/>',
+  user:'<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+  bell:'<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>',
+  key:'<circle cx="7.5" cy="15.5" r="4.5"/><path d="m11 12 9-9M17 6l3 3M14 9l3 3"/>',
+  list:'<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+  cog:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',
+};
+
+const pendingLeaveCount = () => leaveRows.filter(r=>r.status==='pending').length;
+const failedNotifyCount = () => notifyRows.filter(r=>r.status==='failed').length;
+
+/* ══════════════════════════════════════════════════════════════════════════
+   工具
+   ══════════════════════════════════════════════════════════════════════════ */
+
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
+  ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function daysBetween(a, b) {
+  const x = Date.parse(a+'T00:00:00Z'), y = Date.parse(b+'T00:00:00Z');
+  if (Number.isNaN(x)||Number.isNaN(y)||y<x) return null;
+  return Math.round((y-x)/86400000)+1;
+}
+const svg = (name, size=14) =>
+  `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+     stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${ICONS[name]||''}</svg>`;
+
+/* ══════════════════════════════════════════════════════════════════════════
+   应用状态
+   ══════════════════════════════════════════════════════════════════════════ */
+
+let route = 'workbench';
+let navFilter = '';
+let notice = null;                 // {kind,text}
+let leaveFilter = 'all';
+let leaveQ = '';
+let roleQ = '';
+let auditQ = '';
+let auditAction = 'all';
+let formOpen = false;
+let formDraft = {startsOn:'',endsOn:'',reason:''};
+let formErr = {};
+
+/* ══════════════════════════════════════════════════════════════════════════
+   渲染：侧栏
+   ══════════════════════════════════════════════════════════════════════════ */
+
+function renderNav() {
+  const host = $('#nav-host');
+  const kw = navFilter.trim().toLowerCase();
+  const visible = MENU.filter(m => {
+    if (m.group) return true;
+    if (m.perm && !can(m.perm)) return false;
+    if (kw && !m.label.toLowerCase().includes(kw)) return false;
+    return true;
+  });
+
+  // 过滤后如果整组只剩标题，则去掉该组标题
+  let html = '';
+  for (let i = 0; i < visible.length; i++) {
+    const m = visible[i];
+    if (m.group) {
+      let hasItem = false;
+      for (let j = i+1; j < visible.length && !visible[j].group; j++) { hasItem = true; break; }
+      if (hasItem) html += `<div class="nav-group">${esc(m.group)}</div>`;
+      continue;
+    }
+    const b = m.badge ? m.badge() : 0;
+    html += `
+      <button class="nav-item" data-route="${m.id}"
+        ${route===m.id?'aria-current="page"':''}>
+        ${svg(m.icon)}
+        <span class="lbl">${esc(m.label)}</span>
+        ${b ? `<span class="cnt">${b}</span>` : ''}
+      </button>`;
+  }
+  host.innerHTML = html;
+
+  const total = MENU.filter(m=>!m.group && (!m.perm || can(m.perm))).length;
+  const all = MENU.filter(m=>!m.group).length;
+  $('#side-foot').innerHTML = `可访问 <b style="color:var(--t2)">${total}</b> / ${all} 个模块`;
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   渲染：顶栏身份
+   ══════════════════════════════════════════════════════════════════════════ */
+
+function renderMe() {
+  $('#me-av').textContent = me.name.slice(0,1);
+  $('#me-name').textContent = me.name;
+  $('#me-role').textContent = me.role;
+  const n = failedNotifyCount() + pendingLeaveCount();
+  const dot = $('#notify-dot');
+  if (dot) dot.style.display = can(P.NOTIFY_READ) && n > 0 ? 'block' : 'none';
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   渲染：页面头 + 提示条
+   ══════════════════════════════════════════════════════════════════════════ */
+
+function pageHead(title, desc, actions='') {
+  return `<div class="ph">
+    <div><h1>${esc(title)}</h1><p>${esc(desc)}</p></div>
+    ${actions ? `<div class="ph-act">${actions}</div>` : ''}
+  </div>`;
+}
+
+function noticeHtml() {
+  if (!notice) return '';
+  return `<div class="notice notice-${notice.kind}">
+    <span>${esc(notice.text)}</span>
+    <button class="x" data-act="dismiss">✕</button>
+  </div>`;
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   页面：工作台
+   ══════════════════════════════════════════════════════════════════════════ */
+
+function pageWorkbench() {
+  const myLeave = leaveRows.filter(r => r.applicantId === me.id);
+  const myPending = myLeave.filter(r => r.status === 'pending').length;
+  const myDraft = myLeave.filter(r => r.status === 'draft').length;
+  const toApprove = pendingLeaveCount();
+  const failed = failedNotifyCount();
+
+  const cards = `
+    <div class="cards">
+      <div class="card">
+        <div class="card-k">待我处理</div>
+        <div class="card-v">${can(P.LEAVE_APPROVE) ? toApprove : myDraft}</div>
+        <div class="card-sub">${can(P.LEAVE_APPROVE)
+          ? '张待审批的请假单' : '条草稿待提交'}</div>
+      </div>
+      <div class="card">
+        <div class="card-k">我的请假</div>
+        <div class="card-v">${myLeave.length}</div>
+        <div class="card-sub">其中 <b>${myPending}</b> 条在审批中</div>
+      </div>
+      <div class="card">
+        <div class="card-k">今日审计事件</div>
+        <div class="card-v">${can(P.AUDIT_READ) ? '7' : '—'}</div>
+        <div class="card-sub">${can(P.AUDIT_READ) ? '近 24 小时' : '无权限查看'}</div>
+      </div>
+      <div class="card">
+        <div class="card-k">通知失败</div>
+        <div class="card-v">${can(P.NOTIFY_READ) ? failed : '—'}</div>
+        <div class="card-sub">${can(P.NOTIFY_READ)
+          ? (failed ? '需人工重发' : '全部投递正常') : '无权限查看'}</div>
+      </div>
+    </div>`;
+
+  // 应用快捷入口
+  const apps = can(P.APP_READ) ? `
+    <div class="tbar" style="margin-top:22px;padding-bottom:8px">
+      <div style="font-weight:500;font-size:12.5px">常用应用</div>
+      <button class="btn btn-gh btn-sm" style="margin-left:auto" data-route="apps">全部应用</button>
+    </div>
+    <div class="tw"><table><tbody>
+      ${appRows.slice(0,3).map(a=>`
+        <tr>
+          <td style="width:1%"><span class="av" style="border-radius:4px">${esc(a.name.slice(0,1))}</span></td>
+          <td><b style="font-weight:500">${esc(a.name)}</b>
+              <div class="hint mono">${esc(a.target)}</div></td>
+          <td class="num" style="text-align:right;color:var(--t3)">${a.accessCount} 次访问</td>
+          <td class="col-act"><button class="btn btn-sm">打开</button></td>
+        </tr>`).join('')}
+    </tbody></table></div>` : '';
+
+  return pageHead('工作台', `你好，${me.name}。这是你有权访问的内容。`) + noticeHtml() + cards + apps + noteHtml();
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   页面：请假审批
+   ══════════════════════════════════════════════════════════════════════════ */
+
+const LEAVE_ST = {
+  draft:{l:'草稿',c:'bdg-gray'}, pending:{l:'待审批',c:'bdg-blue'},
+  approved:{l:'已通过',c:'bdg-green'}, rejected:{l:'已驳回',c:'bdg-red'},
+};
+
+function visibleLeave() {
+  return can(P.LEAVE_APPROVE) ? leaveRows : leaveRows.filter(r=>r.applicantId===me.id);
+}
+function leaveCan(act, r) {
+  if (act==='submit') return r.status==='draft' && r.applicantId===me.id && can(P.LEAVE_WRITE);
+  if (act==='decide') return r.status==='pending' && can(P.LEAVE_APPROVE);
+  return false;
+}
+
+function pageLeave() {
+  const base = visibleLeave();
+  const cnt = {all:base.length};
+  for (const k of ['draft','pending','approved','rejected'])
+    cnt[k] = base.filter(r=>r.status===k).length;
+
+  const actions = `
+    <button class="btn" data-act="refresh">刷新</button>
+    ${can(P.LEAVE_WRITE)
+      ? `<button class="btn btn-p" data-act="new-leave">申请请假</button>` : ''}`;
+
+  const seg = `<div class="seg" id="seg-leave">
+    <button data-lf="all" ${leaveFilter==='all'?'aria-pressed':''}>全部 <span class="n">(${cnt.all})</span></button>
+    ${['draft','pending','approved','rejected'].map(k=>`
+      <button data-lf="${k}" ${leaveFilter===k?'aria-pressed':''}>
+        ${LEAVE_ST[k].l} <span class="n">(${cnt[k]})</span></button>`).join('')}
+  </div>`;
+
+  return pageHead('请假审批',
+    can(P.LEAVE_APPROVE) ? '处理待审批的请假单' : '提交请假申请，查看审批进度',
+    actions)
+    + noticeHtml()
+    + (formOpen ? leaveForm() : '')
+    + `<div class="tbar">${seg}
+        <div class="search">
+          ${svg('list',12)}
+          <input id="leave-q" type="search" placeholder="搜索申请人或理由" value="${esc(leaveQ)}">
+        </div>
+      </div>`
+    + leaveTable(base)
+    + noteHtml();
+}
+
+function leaveForm() {
+  const days = daysBetween(formDraft.startsOn, formDraft.endsOn);
+  return `<div class="panel">
+    <div class="panel-h">
+      <span class="panel-t">申请请假</span>
+      <span class="hint">保存后为草稿，需再点「提交」才进入审批</span>
+      <button class="btn btn-gh close" data-act="close-form">收起</button>
+    </div>
+    <div class="panel-b">
+      <div class="fgrid">
+        <div class="field">
+          <label>开始日期<span class="req">*</span></label>
+          <input id="f-start" type="date" value="${esc(formDraft.startsOn)}"
+                 ${formErr.range?'aria-invalid':''}>
+        </div>
+        <div class="field">
+          <label>结束日期<span class="req">*</span></label>
+          <input id="f-end" type="date" value="${esc(formDraft.endsOn)}"
+                 ${formErr.range?'aria-invalid':''}>
+        </div>
+        <div class="field field-full">
+          <label>请假理由<span class="req">*</span></label>
+          <textarea id="f-reason" maxlength="200"
+            placeholder="简要说明事由，审批人会看到这段内容">${esc(formDraft.reason)}</textarea>
+          <span class="hint"><span id="f-count">${formDraft.reason.length}</span>/200</span>
+        </div>
+      </div>
+      ${formErr.range?`<div class="ferr" style="margin-top:8px">${esc(formErr.range)}</div>`:''}
+      ${formErr.reason?`<div class="ferr" style="margin-top:8px">${esc(formErr.reason)}</div>`:''}
+    </div>
+    <div class="panel-f">
+      <span class="hint" id="f-days">${days===null?'选择起止日期后显示天数':`共 ${days} 天（含首尾）`}</span>
+      <div class="right">
+        <button class="btn" data-act="close-form">取消</button>
+        <button class="btn btn-p" data-act="create-leave">保存为草稿</button>
+      </div>
+    </div>
+  </div>`;
+}
+
+function leaveTable(base) {
+  const kw = leaveQ.trim().toLowerCase();
+  let list = base;
+  if (leaveFilter !== 'all') list = list.filter(r=>r.status===leaveFilter);
+  if (kw) list = list.filter(r=>
+    r.applicantName.toLowerCase().includes(kw) || r.reason.toLowerCase().includes(kw));
+
+  const ord = {pending:0,draft:1,approved:2,rejected:3};
+  list = [...list].sort((a,b)=>(ord[a.status]-ord[b.status])||b.createdAt.localeCompare(a.createdAt));
+
+  if (!list.length) {
+    const filtering = leaveFilter!=='all' || kw;
+    return `<div class="tw"><div class="empty">
+      <div class="empty-t">${filtering?'没有匹配的请假单':'还没有请假单'}</div>
+      <div>${filtering?'试试清空搜索或切到「全部」':'点右上角「申请请假」开始'}</div>
+    </div></div>`;
+  }
+
+  const rows = list.map(r=>{
+    const d = daysBetween(r.startsOn,r.endsOn), st = LEAVE_ST[r.status];
+    const acts=[];
+    if (leaveCan('submit',r))
+      acts.push(`<button class="btn btn-sm" data-act="submit" data-id="${esc(r.id)}">提交</button>`);
+    if (leaveCan('decide',r)) {
+      acts.push(`<button class="btn btn-sm" data-act="approve" data-id="${esc(r.id)}">通过</button>`);
+      acts.push(`<button class="btn btn-sm btn-danger" data-act="reject" data-id="${esc(r.id)}">驳回</button>`);
+    }
+    return `<tr>
+      <td class="cell-person">
+        <span class="av">${esc(r.applicantName.slice(0,1))}</span>${esc(r.applicantName)}
+      </td>
+      <td class="num nowrap">${esc(r.startsOn)}<span style="color:var(--t3)"> → </span>${esc(r.endsOn)}</td>
+      <td class="num nowrap">${d===null?'—':d+' 天'}</td>
+      <td><div class="ell" title="${esc(r.reason)}">${esc(r.reason)}</div></td>
+      <td><span class="bdg ${st.c}">${st.l}</span></td>
+      <td class="col-act">${acts.length
+        ? `<span class="row-act">${acts.join('')}</span>`
+        : '<span style="color:var(--t3)">—</span>'}</td>
+    </tr>`;
+  }).join('');
+
+  return `<div class="tw"><table>
+    <thead><tr>
+      <th>申请人</th><th>请假时间</th><th>天数</th><th>理由</th><th>状态</th>
+      <th class="col-act">操作</th>
+    </tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   页面：角色与权限
+   ══════════════════════════════════════════════════════════════════════════ */
+
+const SCOPE = {ALL:'全部数据',SUB_TREE:'本部门及下级',SELF:'仅本人',CUSTOM:'自定义'};
+
+function pageRoles() {
+  const kw = roleQ.trim().toLowerCase();
+  const list = roleRows.filter(r =>
+    !kw || r.name.toLowerCase().includes(kw) || r.code.toLowerCase().includes(kw));
+
+  const rows = list.map(r=>`<tr>
+    <td>
+      <b style="font-weight:500">${esc(r.name)}</b>
+      ${r.builtin?'<span class="bdg bdg-line" style="margin-left:6px">内置</span>':''}
+      <div class="hint mono">${esc(r.code)}</div>
+    </td>
+    <td><span class="bdg bdg-amber">${esc(SCOPE[r.dataScope]||r.dataScope)}</span></td>
+    <td class="num">${r.permissionCount}</td>
+    <td class="num">${r.memberCount}</td>
+    <td class="num" style="color:var(--t3)">${r.useAllMemberships?'取并集':'—'}</td>
+    <td class="col-act">
+      <span class="row-act">
+        <button class="btn btn-sm">权限</button>
+        ${can(P.ROLE_WRITE)&&!r.builtin
+          ? '<button class="btn btn-sm btn-danger">删除</button>' : ''}
+      </span>
+    </td>
+  </tr>`).join('');
+
+  const actions = can(P.ROLE_WRITE)
+    ? `<button class="btn" data-act="refresh">刷新</button>
+       <button class="btn btn-p" data-act="noop" title="原型未实现">新建角色</button>`
+    : `<button class="btn" data-act="refresh">刷新</button>`;
+
+  return pageHead('角色与权限',
+    '角色决定用户能做什么；数据范围决定能看到谁的数据。', actions)
+    + noticeHtml()
+    + `<div class="tbar">
+        <span class="hint">共 ${roleRows.length} 个角色 · ${permRows.length} 个权限点</span>
+        <div class="search">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input id="role-q" type="search" placeholder="搜索角色名或编码" value="${esc(roleQ)}">
+        </div>
+      </div>
+      <div class="tw"><table>
+        <thead><tr><th>角色</th><th>数据范围</th><th>权限点</th><th>成员</th><th>成员关系</th><th class="col-act">操作</th></tr></thead>
+        <tbody>${rows || '<tr><td colspan="6"><div class="empty"><div class="empty-t">没有匹配的角色</div></div></td></tr>'}</tbody>
+      </table></div>
+      <div class="tbar" style="margin-top:20px">
+        <div style="font-weight:500;font-size:12.5px">权限点注册表</div>
+        <span class="hint" style="margin-left:6px">${permRows.length} 个 · 任何已认证用户可读（REQ-009 豁免）</span>
+      </div>
+      <div class="tw"><table>
+        <thead><tr><th>编码</th><th>名称</th><th>类型</th><th>条件</th></tr></thead>
+        <tbody>${permRows.map(p=>`<tr>
+          <td><span class="tag">${esc(p.code)}</span></td>
+          <td>${esc(p.name)}</td>
+          <td><span class="bdg bdg-gray">${esc(p.kind)}</span></td>
+          <td style="color:var(--t3)">${p.condition?esc(p.condition):'—'}</td>
+        </tr>`).join('')}</tbody>
+      </table></div>`
+    + noteHtml();
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   页面：审计日志
+   ══════════════════════════════════════════════════════════════════════════ */
+
+function pageAudit() {
+  const kw = auditQ.trim().toLowerCase();
+  const actions = [...new Set(auditRows.map(r=>r.action))].sort();
+  let list = auditRows;
+  if (auditAction !== 'all') list = list.filter(r=>r.action===auditAction);
+  if (kw) list = list.filter(r =>
+    r.action.toLowerCase().includes(kw) || r.actorId.toLowerCase().includes(kw)
+    || r.objectType.toLowerCase().includes(kw) || (r.objectId||'').toLowerCase().includes(kw));
+
+  const rows = list.map(r=>`<tr>
+    <td class="mono" style="color:var(--t2)">${esc(r.createdAt)}</td>
+    <td><span class="tag">${esc(r.action)}</span></td>
+    <td class="cell-person"><span class="av">${esc(r.actorId.replace('u-','').slice(0,1).toUpperCase())}</span>
+        <span class="mono">${esc(r.actorId)}</span></td>
+    <td><span class="mono" style="color:var(--t2)">${esc(r.objectType)}</span>
+        ${r.objectId?`<span class="hint mono"> / ${esc(r.objectId)}</span>`:''}</td>
+    <td class="mono" style="color:var(--t3)">${esc(r.ip)}</td>
+    <td class="mono" style="color:var(--t3);font-size:11px">${esc(r.hash)}</td>
+  </tr>`).join('');
+
+  const seg = `<div class="seg">
+    <button data-af="all" ${auditAction==='all'?'aria-pressed':''}>全部 <span class="n">(${auditRows.length})</span></button>
+    ${actions.map(a=>`<button data-af="${esc(a)}" ${auditAction===a?'aria-pressed':''}>
+      ${esc(a.split('.').slice(-1)[0])} <span class="n">(${auditRows.filter(r=>r.action===a).length})</span>
+    </button>`).join('')}
+  </div>`;
+
+  return pageHead('审计日志',
+    '所有写操作都会落一条不可篡改的审计记录（哈希链）。',
+    `<button class="btn" data-act="refresh">刷新</button>
+     <button class="btn" data-act="noop" title="原型未实现">校验链完整性</button>`)
+    + noticeHtml()
+    + `<div class="tbar">${seg}
+        <div class="search">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input id="audit-q" type="search" placeholder="搜索动作 / 操作人 / 对象" value="${esc(auditQ)}">
+        </div>
+      </div>
+      <div class="tw"><table>
+        <thead><tr><th>时间</th><th>动作</th><th>操作人</th><th>对象</th><th>来源 IP</th><th>哈希</th></tr></thead>
+        <tbody>${rows || '<tr><td colspan="6"><div class="empty"><div class="empty-t">没有匹配的事件</div></div></td></tr>'}</tbody>
+      </table></div>
+      <div class="pager">
+        <span>显示 ${list.length} / ${auditRows.length} 条</span>
+        <span class="sp"></span>
+        <button class="btn btn-sm" disabled>上一页</button>
+        <button class="btn btn-sm">下一页</button>
+      </div>`
+    + noteHtml();
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   页面：通知
+   ══════════════════════════════════════════════════════════════════════════ */
+
+const DL_ST = {delivered:{l:'已投递',c:'bdg-green'},failed:{l:'失败',c:'bdg-red'},
+               pending:{l:'待发',c:'bdg-gray'}};
+
+function pageNotify() {
+  const rows = notifyRows.map(r=>{
+    const st = DL_ST[r.status];
+    return `<tr>
+      <td class="mono" style="color:var(--t2)">${esc(r.id)}</td>
+      <td><span class="tag">${esc(r.templateCode)}</span></td>
+      <td><span class="bdg bdg-gray">${esc(r.channel)}</span></td>
+      <td>${esc(r.recipient)}</td>
+      <td><span class="bdg ${st.c}">${st.l}</span></td>
+      <td class="num">${r.attempts}</td>
+      <td class="mono" style="color:var(--t2)">${esc(r.createdAt)}</td>
+      <td class="col-act"><span class="row-act">
+        <button class="btn btn-sm" ${r.status==='failed'?'':'disabled'}>重发</button>
+      </span></td>
+    </tr>`;
+  }).join('');
+
+  return pageHead('通知',
+    '投递记录与模板。失败可重发；模板按租户隔离。',
+    `<button class="btn" data-act="refresh">刷新</button>
+     ${can(P.NOTIFY_WRITE)?'<button class="btn btn-p" data-act="noop" title="原型未实现">新建模板</button>':''}`)
+    + noticeHtml()
+    + `<div class="tbar">
+        <span class="hint">${notifyRows.length} 条投递 · ${failedNotifyCount()} 条失败</span>
+        <div class="search">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input type="search" placeholder="搜索模板或收件人">
+        </div>
+      </div>
+      <div class="tw"><table>
+        <thead><tr><th>投递 ID</th><th>模板</th><th>渠道</th><th>收件人</th><th>状态</th><th>尝试</th><th>时间</th><th class="col-act">操作</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table></div>
+      <div class="hint" style="margin-top:10px">
+        注：<span class="tag">leave_decision</span> 有一条因「无收件人」失败 ——
+        平台没有「按权限点反查用户」的能力，业务只能通知自己知道的对象。
+      </div>`
+    + noteHtml();
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   页面：组织架构
+   ══════════════════════════════════════════════════════════════════════════ */
+
+function pageOrg() {
+  const rows = orgRows.map(n=>`<tr>
+    <td style="padding-left:${12 + n.depth*20}px">
+      ${n.depth>0?'<span style="color:var(--t3);margin-right:5px">└</span>':'<span style="margin-right:5px">▸</span>'}
+      <b style="font-weight:500">${esc(n.name)}</b>
+      <span class="hint mono" style="margin-left:6px">${esc(n.id)}</span>
+    </td>
+    <td class="num">${n.memberCount}</td>
+    <td class="mono" style="color:var(--t3)">${n.parentId?esc(n.parentId):'—'}</td>
+    <td class="col-act"><span class="row-act">
+      <button class="btn btn-sm">成员</button>
+      ${can(P.ORG_WRITE)?'<button class="btn btn-sm">重命名</button>':''}
+    </span></td>
+  </tr>`).join('');
+
+  return pageHead('组织架构',
+    '层级决定数据范围：上级默认可看下级的数据。',
+    `<button class="btn" data-act="refresh">刷新</button>
+     ${can(P.ORG_WRITE)?'<button class="btn btn-p" data-act="noop" title="原型未实现">新建节点</button>':''}`)
+    + noticeHtml()
+    + `<div class="tbar">
+        <span class="hint">${orgRows.length} 个节点 · 共 148 人</span>
+        <span class="hint" style="margin-left:auto">SCIM 同步：3 分钟前 · 状态正常</span>
+      </div>
+      <div class="tw"><table>
+        <thead><tr><th>节点</th><th>成员</th><th>上级</th><th class="col-act">操作</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table></div>`
+    + noteHtml();
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   页面：OAuth 客户端
+   ══════════════════════════════════════════════════════════════════════════ */
+
+function pageOauth() {
+  const rows = oauthRows.map(c=>`<tr>
+    <td><b style="font-weight:500">${esc(c.name)}</b>
+        <div class="hint mono">${esc(c.clientId)}</div></td>
+    <td><span class="bdg ${c.type==='confidential'?'bdg-blue':'bdg-gray'}">${esc(c.type)}</span></td>
+    <td class="mono" style="font-size:11px;color:var(--t2)">${esc(c.grantTypes)}</td>
+    <td class="num">${c.redirectUris}</td>
+    <td><span class="bdg bdg-green">${esc(c.status)}</span></td>
+    <td class="col-act"><span class="row-act">
+      <button class="btn btn-sm">详情</button>
+      ${can(P.OAUTH_WRITE)?'<button class="btn btn-sm btn-danger">删除</button>':''}
+    </span></td>
+  </tr>`).join('');
+
+  return pageHead('OAuth 客户端',
+    '第三方应用接入平台的凭据。密钥只在创建时显示一次。',
+    `<button class="btn" data-act="refresh">刷新</button>
+     ${can(P.OAUTH_WRITE)?'<button class="btn btn-p" data-act="noop" title="原型未实现">新建客户端</button>':''}`)
+    + noticeHtml()
+    + `<div class="tw"><table>
+        <thead><tr><th>客户端</th><th>类型</th><th>授权模式</th><th>回调地址</th><th>状态</th><th class="col-act">操作</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table></div>
+      <div class="hint" style="margin-top:10px">
+        授权码流程：<span class="tag">/api/oauth/authorize/*</span> →
+        <span class="tag">/api/oauth/token</span> ·
+        发现文档：<span class="tag">/.well-known/oauth-authorization-server</span>
+      </div>`
+    + noteHtml();
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   页面：应用
+   ══════════════════════════════════════════════════════════════════════════ */
+
+function pageApps() {
+  const rows = appRows.map(a=>`<tr>
+    <td style="width:1%"><span class="av" style="border-radius:4px;width:24px;height:24px">${esc(a.name.slice(0,1))}</span></td>
+    <td><b style="font-weight:500">${esc(a.name)}</b>
+        <div class="hint mono">${esc(a.target)}</div></td>
+    <td><span class="bdg bdg-gray">${esc(a.category)}</span></td>
+    <td class="num">${a.accessCount}</td>
+    <td class="col-act"><span class="row-act">
+      <button class="btn btn-sm">打开</button>
+      ${can(P.APP_WRITE)?'<button class="btn btn-sm btn-danger">下架</button>':''}
+    </span></td>
+  </tr>`).join('');
+
+  return pageHead('应用',
+    '平台内的应用入口。外部应用整页跳转，不做 SPA 内嵌。',
+    `<button class="btn" data-act="refresh">刷新</button>
+     ${can(P.APP_WRITE)?'<button class="btn btn-p" data-act="noop" title="原型未实现">注册应用</button>':''}`)
+    + noticeHtml()
+    + `<div class="tw"><table>
+        <thead><tr><th></th><th>应用</th><th>分类</th><th>访问次数</th><th class="col-act">操作</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table></div>`
+    + noteHtml();
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   页面：平台设置
+   ══════════════════════════════════════════════════════════════════════════ */
+
+function pageSettings() {
+  const rows = [
+    ['title','平台标题',branding.title],
+    ['footer','页脚文案',branding.footer],
+    ['primaryColor','主色',branding.primaryColor],
+    ['mode','主题模式',branding.mode],
+    ['density','密度',branding.density],
+    ['radius','圆角',String(branding.radius)],
+    ['fontStack','字体栈',branding.fontStack],
+    ['logo','Logo 路径',branding.logo],
+    ['favicon','Favicon 路径',branding.favicon],
+  ].map(([k,label,v])=>`<div><span class="mono">${esc(k)}</span></div>
+    <div style="display:flex;align-items:center;gap:8px">
+      <span style="color:var(--t3);font-size:12px;min-width:88px">${esc(label)}</span>
+      <span class="mono">${esc(v)}</span>
+    </div>`).join('');
+
+  return pageHead('平台设置',
+    '品牌与平台级配置。这些值启动时由接口下发，前端不留字面量。',
+    `<button class="btn" data-act="refresh">刷新</button>
+     ${can(P.CONFIG_WRITE)?'<button class="btn btn-p" data-act="noop" title="原型未实现">编辑</button>':''}`)
+    + noticeHtml()
+    + `<div class="tbar" style="margin-top:16px;padding-bottom:6px">
+        <div style="font-weight:500;font-size:12.5px">品牌配置</div>
+        <span class="tag" style="margin-left:6px">GET /api/config/branding</span>
+      </div>
+      <div class="kv">${rows}</div>
+      <div class="tbar" style="margin-top:20px;padding-bottom:6px">
+        <div style="font-weight:500;font-size:12.5px">运行环境</div>
+      </div>
+      <div class="kv">
+        <div>数据库</div><div>PostgreSQL · RLS 已启用 · 应用角色 <span class="mono">base_app</span></div>
+        <div>租户</div><div><span class="mono">tenant-a</span> · 148 名用户 · 5 个角色</div>
+        <div>文件存储</div><div class="warn">未配置（缺少 BASE_STORAGE_ROOT 等三项）→ <span class="mono">/api/storage/*</span> 不可用</div>
+        <div>OAuth</div><div>已启用 · 3 个客户端</div>
+      </div>`
+    + noteHtml();
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   页面：账号与认证（占位，说明边界）
+   ══════════════════════════════════════════════════════════════════════════ */
+
+function pageUsers() {
+  return pageHead('账号与认证', '用户、会话、MFA 与单点登录。')
+    + noticeHtml()
+    + `<div class="cards" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+        <div class="card"><div class="card-k">活跃用户</div><div class="card-v">148</div>
+          <div class="card-sub">近 7 天登录</div></div>
+        <div class="card"><div class="card-k">活跃会话</div><div class="card-v">36</div>
+          <div class="card-sub">可逐个吊销</div></div>
+        <div class="card"><div class="card-k">启用 MFA</div><div class="card-v">41</div>
+          <div class="card-sub">28% 覆盖率</div></div>
+      </div>
+      <div class="tw" style="margin-top:16px">
+        <table><thead><tr><th>能力</th><th>接口</th><th>状态</th></tr></thead><tbody>
+          <tr><td>登录 / 刷新 / 登出</td><td class="mono" style="color:var(--t2)">/api/iam/login · refresh · logout</td><td><span class="bdg bdg-green">已实现</span></td></tr>
+          <tr><td>会话列表与吊销</td><td class="mono" style="color:var(--t2)">/api/iam/sessions</td><td><span class="bdg bdg-green">已实现</span></td></tr>
+          <tr><td>密码找回与修改</td><td class="mono" style="color:var(--t2)">/api/iam/password/*</td><td><span class="bdg bdg-green">已实现</span></td></tr>
+          <tr><td>MFA 注册与校验</td><td class="mono" style="color:var(--t2)">/api/iam/mfa/*</td><td><span class="bdg bdg-green">已实现</span></td></tr>
+          <tr><td>OIDC / LDAP 单点登录</td><td class="mono" style="color:var(--t2)">/api/iam/sso/*</td><td><span class="bdg bdg-green">已实现</span></td></tr>
+          <tr><td>用户列表管理</td><td class="mono" style="color:var(--t3)">—</td><td><span class="bdg bdg-amber">接口缺</span></td></tr>
+        </tbody></table>
+      </div>
+      <div class="hint" style="margin-top:10px">
+        最后一行是我实测出来的：账号模块有登录/会话/MFA，但<b>没有「列出用户」的接口</b>
+        —— 管理后台要展示用户列表，目前取不到数据。
+      </div>`
+    + noteHtml();
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   路由表
+   ══════════════════════════════════════════════════════════════════════════ */
+
+const PAGES = {
+  workbench: pageWorkbench,
+  leave: pageLeave,
+  roles: pageRoles,
+  audit: pageAudit,
+  notify: pageNotify,
+  org: pageOrg,
+  oauth: pageOauth,
+  apps: pageApps,
+  settings: pageSettings,
+  users: pageUsers,
+};
+
+const ROUTE_PERM = {
+  workbench:null, leave:P.LEAVE_READ, roles:P.ROLE_READ, audit:P.AUDIT_READ,
+  notify:P.NOTIFY_READ, org:P.ORG_READ, oauth:P.OAUTH_READ, apps:P.APP_READ,
+  settings:P.CFG_PLATFORM, users:P.ROLE_READ,
+};
+
+function noteHtml() {
+  const r = route;
+  const map = {
+    workbench:'工作台的数据来自 <code>/api/apps/workspace</code> 与 <code>/api/apps/navigation</code> 等 4 个端点。',
+    leave:'列表 <code>GET /api/leave/requests</code> · 新建 <code>POST /api/leave/requests</code>（建单即草稿） · 提交 <code>POST /api/leave/requests/{id}/submit</code> · 审批 <code>POST /api/leave/requests/{id}/decide</code>',
+    roles:'<code>GET /api/rbac/roles</code> · <code>GET /api/rbac/permissions</code>（此接口为 REQ-009 明文权限豁免）',
+    audit:'<code>GET /api/audit/events</code> · <code>GET /api/audit/verify</code> 校验哈希链 · <code>POST /api/audit/archive</code>',
+    notify:'<code>GET /api/notify/deliveries</code> · <code>POST /api/notify/deliveries/{id}/resend</code> · <code>/api/notify/templates</code>',
+    org:'<code>GET /api/org/org-node</code> · <code>/api/org/user-org</code> · <code>POST /api/org/scim/full-sync</code>',
+    oauth:'<code>GET /api/oauth/clients</code> · <code>POST /api/oauth/clients</code> · 发现文档在根路径 <code>/.well-known/oauth-authorization-server</code>',
+    apps:'<code>GET /api/apps</code> · <code>GET /api/apps/navigation</code> · 外部应用整页跳转（不做 SPA 内嵌）',
+    settings:'<code>GET /api/config/branding</code> 公开 · <code>/api/config/entries</code> 租户级 · <code>/api/config/platform-entries</code> 平台级',
+    users:'<code>/api/iam/*</code> 共 17 个端点（登录/会话/密码/MFA/SSO），但缺用户列表接口',
+  };
+  return `<div class="note">
+    <b>接口对应</b>：${map[r]||'—'}<br>
+    <b>切换身份</b>：点右上角用户名，在 管理员 / 审计员 / 部门主管 / 普通员工 之间切换，
+    侧栏菜单、按钮、可操作的行都会跟着变 —— 这是权限点驱动的，不是写死的。
+  </div>`;
+}
+
+function render() {
+  renderMe();
+  renderNav();
+
+  const need = ROUTE_PERM[route];
+  if (need && !can(need)) {
+    $('#page').innerHTML = pageHead('无权访问', '当前身份没有访问该模块的权限点。')
+      + `<div class="tw" style="margin-top:16px"><div class="empty">
+          <div class="empty-t">403 · 权限不足</div>
+          <div>需要权限点 <span class="tag">${esc(need)}</span>，当前身份是「${esc(me.role)}」</div>
+          <div style="margin-top:12px">
+            <button class="btn" data-route="workbench">回到工作台</button>
+          </div>
+        </div></div>`;
+    return;
+  }
+  $('#page').innerHTML = (PAGES[route] || pageWorkbench)();
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   事件
+   ══════════════════════════════════════════════════════════════════════════ */
+
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('[data-route],[data-act],[data-go],[data-lf],[data-af]');
+  if (!t) return;
+
+  if (t.dataset.route) {
+    route = t.dataset.route;
+    notice = null; formOpen = false; leaveFilter='all'; leaveQ='';
+    render(); return;
+  }
+  if (t.dataset.go) { route = t.dataset.go; notice=null; formOpen=false; render(); return; }
+  if (t.dataset.lf) { leaveFilter = t.dataset.lf; render(); return; }
+  if (t.dataset.af) { auditAction = t.dataset.af; render(); return; }
+
+  switch (t.dataset.act) {
+    case 'dismiss': notice = null; render(); break;
+    case 'refresh': notice = {kind:'info', text:'已刷新（原型为本地数据，无网络请求）。'}; render(); break;
+    case 'noop': notice = {kind:'info', text:'原型未实现这个动作 —— 需要写操作接口配合。'}; render(); break;
+
+    case 'new-leave': formOpen = true; formErr = {}; notice = null; render(); break;
+    case 'close-form': formOpen = false; formErr = {}; render(); break;
+    case 'create-leave': createLeave(); break;
+    case 'submit': submitLeave(t.dataset.id); break;
+    case 'approve': decideLeave(t.dataset.id, 'approve'); break;
+    case 'reject': decideLeave(t.dataset.id, 'reject'); break;
+  }
+});
+
+$('#user-btn').addEventListener('click', () => {
+  const i = ID_ORDER.indexOf(Object.keys(IDENTITIES).find(k => IDENTITIES[k].id === me.id));
+  me = IDENTITIES[ID_ORDER[(i+1) % ID_ORDER.length]];
+  // 身份变了 → 若当前页无权访问，落回工作台
+  const need = ROUTE_PERM[route];
+  if (need && !can(need)) route = 'workbench';
+  notice = null; formOpen = false; leaveFilter='all'; leaveQ='';
+  render();
+});
+
+document.addEventListener('input', (e) => {
+  const id = e.target.id;
+  if (id === 'nav-q') { navFilter = e.target.value; renderNav(); return; }
+  if (id === 'leave-q') { leaveQ = e.target.value; render(); return; }
+  if (id === 'role-q') { roleQ = e.target.value; render(); return; }
+  if (id === 'audit-q') { auditQ = e.target.value; render(); return; }
+
+  if (id === 'f-reason') {
+    formDraft.reason = e.target.value;
+    const c = document.getElementById('f-count');
+    if (c) c.textContent = e.target.value.length;
+  }
+  if (id === 'f-start' || id === 'f-end') {
+    formDraft.startsOn = document.getElementById('f-start').value;
+    formDraft.endsOn = document.getElementById('f-end').value;
+    const d = daysBetween(formDraft.startsOn, formDraft.endsOn);
+    const out = document.getElementById('f-days');
+    if (out) out.textContent = d === null ? '选择起止日期后显示天数' : `共 ${d} 天（含首尾）`;
+  }
+});
+
+/* ── 请假动作（对应 3 个接口） ── */
+
+function createLeave() {
+  formErr = {};
+  const {startsOn, endsOn, reason} = formDraft;
+  if (!startsOn || !endsOn) formErr.range = '请选择开始和结束日期';
+  else if (daysBetween(startsOn, endsOn) === null) formErr.range = '结束日期不能早于开始日期';
+  if (!reason.trim()) formErr.reason = '请填写请假理由';
+  if (Object.keys(formErr).length) { render(); return; }
+
+  leaveRows.unshift({
+    id:'lv-'+(1000+leaveRows.length+1),
+    applicantId: me.id, applicantName: me.name,
+    startsOn, endsOn, reason: reason.trim(),
+    status:'draft', decidedByName:null, createdAt:'2026-11-28 11:05',
+  });
+  formOpen = false; formDraft = {startsOn:'',endsOn:'',reason:''};
+  leaveFilter='all'; leaveQ='';
+  notice = {kind:'ok', text:'已保存为草稿。点这一行的「提交」才进入审批。'};
+  render();
+}
+
+function submitLeave(id) {
+  const r = leaveRows.find(x=>x.id===id);
+  if (!r || !leaveCan('submit', r)) return;
+  r.status = 'pending';
+  notice = {kind:'ok', text:`${id} 已提交，等待审批。`};
+  render();
+}
+
+function decideLeave(id, decision) {
+  const r = leaveRows.find(x=>x.id===id);
+  if (!r || !leaveCan('decide', r)) return;
+  r.status = decision === 'approve' ? 'approved' : 'rejected';
+  r.decidedByName = me.name;
+  notice = {kind:'ok', text: decision==='approve'
+    ? `已通过 ${r.applicantName} 的请假单（${id}）。`
+    : `已驳回 ${r.applicantName} 的请假单（${id}）。`};
+  render();
+}
+
+render();
+</script>
+</body>
+</html>

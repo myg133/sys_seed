@@ -1,0 +1,765 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>请假审批 · 原型</title>
+<style>
+  :root{
+    --bg:#fff; --bg-sub:#fafafa; --bg-hover:#f5f5f5;
+    --border:#e5e5e5; --border-strong:#d4d4d4;
+    --text:#171717; --text-2:#525252; --text-3:#8a8a8a;
+    --accent:#171717;
+    --blue:#2563eb; --blue-bg:#eff6ff;
+    --green:#15803d; --green-bg:#f0fdf4;
+    --red:#b91c1c; --red-bg:#fef2f2;
+    --gray:#525252; --gray-bg:#f5f5f5;
+    --radius:4px;
+    --font:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;font-family:var(--font);font-size:13px;line-height:1.5;
+    color:var(--text);background:var(--bg);
+    -webkit-font-smoothing:antialiased;
+  }
+  button{font-family:inherit;font-size:inherit;cursor:pointer}
+  input,select,textarea{font-family:inherit;font-size:inherit;color:inherit}
+
+  /* ── 外壳 ───────────────────────────────────────────── */
+  .app{display:flex;flex-direction:column;height:100vh}
+
+  .topbar{
+    display:flex;align-items:center;gap:16px;
+    height:44px;padding:0 16px;flex:none;
+    border-bottom:1px solid var(--border);
+  }
+  .brand{font-weight:600;font-size:13px;letter-spacing:-.01em}
+  .topbar-sep{width:1px;height:16px;background:var(--border)}
+  .topbar-meta{display:flex;gap:14px;color:var(--text-3);font-size:12px}
+  .topbar-meta b{font-weight:400;color:var(--text-2);font-variant-numeric:tabular-nums}
+  .topbar-right{margin-left:auto;display:flex;align-items:center;gap:8px}
+
+  .body{display:flex;flex:1;min-height:0}
+
+  .sidenav{
+    width:168px;flex:none;padding:10px 8px;
+    border-right:1px solid var(--border);background:var(--bg-sub);
+    display:flex;flex-direction:column;gap:1px;
+  }
+  .sidenav-item{
+    display:flex;align-items:center;gap:8px;
+    padding:6px 8px;border-radius:var(--radius);
+    color:var(--text-2);text-decoration:none;font-size:13px;
+    border:0;background:none;width:100%;text-align:left;
+  }
+  .sidenav-item:hover{background:var(--bg-hover);color:var(--text)}
+  .sidenav-item[aria-current]{background:#ededed;color:var(--text);font-weight:500}
+  .sidenav-item .dot{width:5px;height:5px;border-radius:50%;background:var(--border-strong);flex:none}
+  .sidenav-item[aria-current] .dot{background:var(--text)}
+  .sidenav-group{
+    padding:14px 8px 4px;font-size:11px;color:var(--text-3);
+    text-transform:uppercase;letter-spacing:.04em;
+  }
+
+  .main{flex:1;min-width:0;overflow:auto;padding:20px 24px 40px}
+
+  /* ── 页头 ───────────────────────────────────────────── */
+  .page-head{display:flex;align-items:flex-start;gap:16px;margin-bottom:4px}
+  .page-title{margin:0;font-size:18px;font-weight:600;letter-spacing:-.01em}
+  .page-desc{margin:2px 0 0;color:var(--text-3);font-size:12px}
+  .page-actions{margin-left:auto;display:flex;gap:8px;flex:none}
+
+  /* ── 按钮 ───────────────────────────────────────────── */
+  .btn{
+    display:inline-flex;align-items:center;justify-content:center;gap:6px;
+    height:30px;padding:0 12px;border-radius:var(--radius);
+    border:1px solid var(--border-strong);background:var(--bg);color:var(--text);
+    font-weight:500;white-space:nowrap;
+  }
+  .btn:hover{background:var(--bg-hover)}
+  .btn:disabled{opacity:.45;cursor:not-allowed;background:var(--bg)}
+  .btn-primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  .btn-primary:hover{background:#000}
+  .btn-primary:disabled{background:var(--accent);color:#fff;opacity:.4}
+  .btn-sm{height:26px;padding:0 8px;font-size:12px}
+  .btn-ghost{border-color:transparent;background:none;color:var(--text-2)}
+  .btn-ghost:hover{background:var(--bg-hover);color:var(--text)}
+  .btn-danger-text{color:var(--red);border-color:transparent;background:none}
+  .btn-danger-text:hover{background:var(--red-bg)}
+
+  /* ── 工具条 ─────────────────────────────────────────── */
+  .toolbar{
+    display:flex;align-items:center;gap:8px;
+    margin:16px 0 0;padding:0 0 12px;
+  }
+  .seg{display:flex;border:1px solid var(--border-strong);border-radius:var(--radius);overflow:hidden}
+  .seg button{
+    border:0;background:var(--bg);color:var(--text-2);
+    height:28px;padding:0 10px;font-size:12px;
+    border-right:1px solid var(--border);
+  }
+  .seg button:last-child{border-right:0}
+  .seg button:hover{background:var(--bg-hover)}
+  .seg button[aria-pressed]{background:#ededed;color:var(--text);font-weight:500}
+  .search{
+    position:relative;margin-left:auto;
+  }
+  .search input{
+    width:220px;height:28px;padding:0 8px 0 26px;
+    border:1px solid var(--border-strong);border-radius:var(--radius);
+    background:var(--bg);outline:none;
+  }
+  .search input:focus{border-color:var(--text-3)}
+  .search::before{
+    content:"";position:absolute;left:9px;top:50%;
+    width:9px;height:9px;margin-top:-5px;
+    border:1.5px solid var(--text-3);border-radius:50%;
+  }
+  .search::after{
+    content:"";position:absolute;left:16px;top:50%;margin-top:2px;
+    width:4px;height:1.5px;background:var(--text-3);transform:rotate(45deg);
+  }
+
+  /* ── 表格 ───────────────────────────────────────────── */
+  .table-wrap{border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;background:var(--bg)}
+  table{width:100%;border-collapse:collapse}
+  thead th{
+    text-align:left;font-weight:500;color:var(--text-2);font-size:12px;
+    padding:8px 12px;background:var(--bg-sub);
+    border-bottom:1px solid var(--border);white-space:nowrap;
+  }
+  tbody td{
+    padding:9px 12px;border-bottom:1px solid var(--border);
+    vertical-align:middle;
+  }
+  tbody tr:last-child td{border-bottom:0}
+  tbody tr:hover{background:var(--bg-sub)}
+  .num{font-variant-numeric:tabular-nums}
+  .col-applicant{white-space:nowrap}
+  .applicant{display:flex;align-items:center;gap:7px}
+  .avatar{
+    width:20px;height:20px;border-radius:50%;flex:none;
+    background:#ededed;color:var(--text-2);
+    display:inline-flex;align-items:center;justify-content:center;
+    font-size:10px;font-weight:500;
+  }
+  .date-range{white-space:nowrap;font-variant-numeric:tabular-nums}
+  .date-range .sep{color:var(--text-3);margin:0 3px}
+  .reason{
+    max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+    color:var(--text-2);
+  }
+  .col-actions{width:1%;white-space:nowrap;text-align:right}
+  .row-actions{display:inline-flex;gap:4px;justify-content:flex-end}
+
+  /* ── 状态徽章 ───────────────────────────────────────── */
+  .badge{
+    display:inline-flex;align-items:center;height:20px;padding:0 7px;
+    border-radius:3px;font-size:11.5px;font-weight:500;white-space:nowrap;
+  }
+  .badge-draft{background:var(--gray-bg);color:var(--gray)}
+  .badge-pending{background:var(--blue-bg);color:var(--blue)}
+  .badge-approved{background:var(--green-bg);color:var(--green)}
+  .badge-rejected{background:var(--red-bg);color:var(--red)}
+
+  /* ── 空态 / 加载 ────────────────────────────────────── */
+  .empty{padding:48px 16px;text-align:center;color:var(--text-3)}
+  .empty-title{color:var(--text-2);font-weight:500;margin-bottom:2px}
+  .loading{padding:40px;text-align:center;color:var(--text-3)}
+
+  /* ── 表单面板 ───────────────────────────────────────── */
+  .panel{
+    border:1px solid var(--border-strong);border-radius:var(--radius);
+    margin-top:16px;background:var(--bg);
+  }
+  .panel-head{
+    padding:10px 14px;border-bottom:1px solid var(--border);
+    background:var(--bg-sub);display:flex;align-items:center;gap:8px;
+  }
+  .panel-title{font-weight:500;font-size:13px}
+  .panel-head .close{margin-left:auto}
+  .panel-body{padding:14px}
+  .form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .field{display:flex;flex-direction:column;gap:4px}
+  .field-full{grid-column:1/-1}
+  .field label{font-size:12px;color:var(--text-2)}
+  .field label .req{color:var(--red);margin-left:2px}
+  .field input,.field textarea{
+    height:30px;padding:0 8px;border:1px solid var(--border-strong);
+    border-radius:var(--radius);background:var(--bg);outline:none;
+  }
+  .field textarea{height:auto;min-height:60px;padding:6px 8px;resize:vertical;line-height:1.5}
+  .field input:focus,.field textarea:focus{border-color:var(--text-3)}
+  .field input[aria-invalid]{border-color:var(--red)}
+  .hint{font-size:11.5px;color:var(--text-3)}
+  .field-error{font-size:11.5px;color:var(--red)}
+  .panel-foot{
+    display:flex;align-items:center;gap:8px;
+    padding:12px 14px;border-top:1px solid var(--border);background:var(--bg-sub);
+    border-radius:0 0 var(--radius) var(--radius);
+  }
+  .panel-foot .right{margin-left:auto;display:flex;gap:8px}
+  .days-readout{font-size:12px;color:var(--text-2)}
+  .days-readout b{font-variant-numeric:tabular-nums}
+
+  /* ── 提示条 ─────────────────────────────────────────── */
+  .notice{
+    display:flex;gap:8px;align-items:flex-start;
+    padding:9px 12px;border-radius:var(--radius);margin-top:12px;
+    font-size:12.5px;
+  }
+  .notice-error{background:var(--red-bg);color:var(--red)}
+  .notice-info{background:var(--blue-bg);color:var(--blue)}
+  .notice b{font-weight:600}
+  .notice .x{margin-left:auto;border:0;background:none;color:inherit;opacity:.6;padding:0 2px}
+  .notice .x:hover{opacity:1}
+
+  /* ── 身份切换 ───────────────────────────────────────── */
+  .who{
+    display:flex;align-items:center;gap:6px;
+    height:26px;padding:0 8px;border:1px solid var(--border-strong);
+    border-radius:var(--radius);background:none;color:var(--text);
+  }
+  .who:hover{background:var(--bg-hover)}
+  .who .avatar{width:16px;height:16px;font-size:9px}
+  .who-role{font-size:11.5px;color:var(--text-3)}
+
+  /* ── 原型标注 ───────────────────────────────────────── */
+  .proto-note{
+    margin-top:24px;padding:10px 12px;border:1px dashed var(--border-strong);
+    border-radius:var(--radius);color:var(--text-3);font-size:11.5px;line-height:1.6;
+  }
+  .proto-note code{font-family:var(--mono);font-size:11px;background:var(--bg-sub);padding:1px 4px;border-radius:2px;color:var(--text-2)}
+  .proto-note b{color:var(--text-2);font-weight:500}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- 顶栏 -->
+  <header class="topbar">
+    <span class="brand">示例平台</span>
+    <span class="topbar-sep"></span>
+    <span class="topbar-meta">
+      <span>tenant-a</span>
+      <span>Asia/Shanghai</span>
+      <span>2026-11-28 11:05</span>
+    </span>
+    <div class="topbar-right">
+      <button class="who" id="who" title="切换身份，观察权限差异">
+        <span class="avatar" id="who-avatar">张</span>
+        <span id="who-name">张伟</span>
+        <span class="who-role" id="who-role">申请人</span>
+      </button>
+    </div>
+  </header>
+
+  <div class="body">
+    <!-- 侧栏 -->
+    <nav class="sidenav">
+      <a class="sidenav-item" href="#"><span class="dot"></span>工作台</a>
+      <a class="sidenav-item" href="#" aria-current="page"><span class="dot"></span>请假审批</a>
+      <a class="sidenav-item" href="#"><span class="dot"></span>通知</a>
+      <div class="sidenav-group">管理</div>
+      <a class="sidenav-item" href="#"><span class="dot"></span>角色与权限</a>
+      <a class="sidenav-item" href="#"><span class="dot"></span>账号与认证</a>
+    </nav>
+
+    <!-- 主区 -->
+    <main class="main">
+      <div class="page-head">
+        <div>
+          <h1 class="page-title">请假审批</h1>
+          <p class="page-desc" id="page-desc">提交请假申请，查看审批进度</p>
+        </div>
+        <div class="page-actions">
+          <button class="btn" id="btn-refresh">刷新</button>
+          <button class="btn btn-primary" id="btn-new">申请请假</button>
+        </div>
+      </div>
+
+      <div id="notice-host"></div>
+
+      <!-- 新建表单（内联，不弹窗） -->
+      <div id="form-host"></div>
+
+      <!-- 工具条 -->
+      <div class="toolbar">
+        <div class="seg" id="seg-status">
+          <button data-status="all" aria-pressed="true">全部 <span class="num" id="c-all"></span></button>
+          <button data-status="draft">草稿 <span class="num" id="c-draft"></span></button>
+          <button data-status="pending">待审批 <span class="num" id="c-pending"></span></button>
+          <button data-status="approved">已通过 <span class="num" id="c-approved"></span></button>
+          <button data-status="rejected">已驳回 <span class="num" id="c-rejected"></span></button>
+        </div>
+        <div class="search">
+          <input id="q" type="search" placeholder="搜索申请人或理由" autocomplete="off">
+        </div>
+      </div>
+
+      <!-- 列表 -->
+      <div class="table-wrap" id="list-host"></div>
+
+      <div class="proto-note">
+        <b>原型说明</b>：数据为本地模拟，交互与接口一一对应 ——
+        列表 <code>GET /api/leave/requests</code>、
+        新建 <code>POST /api/leave/requests</code>（建单即草稿）、
+        提交 <code>POST /api/leave/requests/{id}/submit</code>、
+        审批 <code>POST /api/leave/requests/{id}/decide</code>。
+        右上角可切换身份，观察权限差异：申请人只能提交自己的草稿，审批人只能处理待审批单。
+        「天数」由开始/结束日期前端算出（含首尾）。
+      </div>
+    </main>
+  </div>
+</div>
+
+<script>
+/* ==========================================================================
+   数据层（本地模拟；真实接入时整体替换为 4 个 fetch 调用）
+   ========================================================================== */
+
+const STATUS = {
+  draft:    { label: '草稿',   cls: 'badge-draft' },
+  pending:  { label: '待审批', cls: 'badge-pending' },
+  approved: { label: '已通过', cls: 'badge-approved' },
+  rejected: { label: '已驳回', cls: 'badge-rejected' },
+};
+
+const USERS = {
+  applicant: { id: 'u-zwei',  name: '张伟',   role: '申请人', perms: ['leave:request:read', 'leave:request:write'] },
+  approver:  { id: 'u-lina',  name: '李娜',   role: '审批人', perms: ['leave:request:read', 'leave:request:approve'] },
+};
+
+// 我正在扮演谁（切换身份用）
+let me = USERS.applicant;
+
+// 模拟库：一条单的数据形状 = 接口返回形状
+let rows = [
+  { id: 'lv-1001', tenantId: 'tenant-a', applicantId: 'u-zwei', applicantName: '张伟',
+    startsOn: '2026-11-30', endsOn: '2026-12-01',
+    reason: '家中有事，需回老家处理', status: 'pending',
+    decidedBy: null, decidedByName: null, createdAt: '2026-11-26 09:14' },
+
+  { id: 'lv-1002', tenantId: 'tenant-a', applicantId: 'u-zwei', applicantName: '张伟',
+    startsOn: '2026-12-08', endsOn: '2026-12-12',
+    reason: '年假出行，已交接完毕', status: 'draft',
+    decidedBy: null, decidedByName: null, createdAt: '2026-11-27 17:02' },
+
+  { id: 'lv-1003', tenantId: 'tenant-a', applicantId: 'u-wangfang', applicantName: '王芳',
+    startsOn: '2026-11-24', endsOn: '2026-11-24',
+    reason: '上午去医院复查，下午返岗', status: 'pending',
+    decidedBy: null, decidedByName: null, createdAt: '2026-11-23 20:41' },
+
+  { id: 'lv-1004', tenantId: 'tenant-a', applicantId: 'u-chenjie', applicantName: '陈杰',
+    startsOn: '2026-11-18', endsOn: '2026-11-20',
+    reason: '参加行业会议（杭州）', status: 'approved',
+    decidedBy: 'u-lina', decidedByName: '李娜', createdAt: '2026-11-15 10:20' },
+
+  { id: 'lv-1005', tenantId: 'tenant-a', applicantId: 'u-lina', applicantName: '李娜',
+    startsOn: '2026-11-26', endsOn: '2026-11-28',
+    reason: '调休，连休三天', status: 'rejected',
+    decidedBy: 'u-zhao', decidedByName: '赵敏', createdAt: '2026-11-22 14:08' },
+
+  { id: 'lv-1006', tenantId: 'tenant-a', applicantId: 'u-zhao', applicantName: '赵敏',
+    startsOn: '2026-12-15', endsOn: '2026-12-19',
+    reason: '婚假，已提交结婚证复印件', status: 'approved',
+    decidedBy: 'u-lina', decidedByName: '李娜', createdAt: '2026-11-20 11:36' },
+
+  { id: 'lv-1007', tenantId: 'tenant-a', applicantId: 'u-wangfang', applicantName: '王芳',
+    startsOn: '2026-12-02', endsOn: '2026-12-03',
+    reason: '孩子学校活动，需家长陪同', status: 'draft',
+    decidedBy: null, decidedByName: null, createdAt: '2026-11-27 22:15' },
+];
+
+/* ==========================================================================
+   工具
+   ========================================================================== */
+
+const $ = (sel) => document.querySelector(sel);
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, (c) =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+/** 请假天数（含首尾）。日期解析失败 → null（不显示假数字）。 */
+function daysBetween(startISO, endISO) {
+  const a = Date.parse(startISO + 'T00:00:00Z');
+  const b = Date.parse(endISO + 'T00:00:00Z');
+  if (Number.isNaN(a) || Number.isNaN(b) || b < a) return null;
+  return Math.round((b - a) / 86400000) + 1;
+}
+
+function hasPerm(p) { return me.perms.includes(p); }
+
+function can(act, row) {
+  if (act === 'submit') {
+    return row.status === 'draft'
+      && row.applicantId === me.id
+      && hasPerm('leave:request:write');
+  }
+  if (act === 'decide') {
+    return row.status === 'pending' && hasPerm('leave:request:approve');
+  }
+  return false;
+}
+
+/** 我能看到的行：申请人只看自己的，审批人看全部。 */
+function visibleRows() {
+  return hasPerm('leave:request:approve')
+    ? rows
+    : rows.filter((r) => r.applicantId === me.id);
+}
+
+/* ==========================================================================
+   状态
+   ========================================================================== */
+
+let statusFilter = 'all';
+let keyword = '';
+let formOpen = false;
+let notice = null;        // { kind: 'error'|'info', text }
+let formErrors = {};
+let formDraft = { startsOn: '', endsOn: '', reason: '' };
+
+/* ==========================================================================
+   渲染
+   ========================================================================== */
+
+function renderNotice() {
+  const host = $('#notice-host');
+  if (!notice) { host.innerHTML = ''; return; }
+  host.innerHTML = `
+    <div class="notice notice-${notice.kind}">
+      <span>${esc(notice.text)}</span>
+      <button class="x" data-act="dismiss-notice" title="关闭">✕</button>
+    </div>`;
+}
+
+function renderForm() {
+  const host = $('#form-host');
+  if (!formOpen) { host.innerHTML = ''; return; }
+
+  const days = daysBetween(formDraft.startsOn, formDraft.endsOn);
+  const rangeErr = formErrors.range;
+  const today = '2026-11-28';
+
+  host.innerHTML = `
+    <div class="panel">
+      <div class="panel-head">
+        <span class="panel-title">申请请假</span>
+        <span class="hint">保存后为草稿，需再点「提交」才进入审批</span>
+        <button class="btn btn-ghost btn-sm close" data-act="close-form">收起</button>
+      </div>
+      <div class="panel-body">
+        <div class="form-grid">
+          <div class="field">
+            <label for="f-start">开始日期<span class="req">*</span></label>
+            <input id="f-start" type="date" min="${today}"
+                   value="${esc(formDraft.startsOn)}"
+                   ${rangeErr ? 'aria-invalid="true"' : ''}>
+          </div>
+          <div class="field">
+            <label for="f-end">结束日期<span class="req">*</span></label>
+            <input id="f-end" type="date" min="${today}"
+                   value="${esc(formDraft.endsOn)}"
+                   ${rangeErr ? 'aria-invalid="true"' : ''}>
+          </div>
+          <div class="field field-full">
+            <label for="f-reason">请假理由<span class="req">*</span></label>
+            <textarea id="f-reason" maxlength="200"
+                      placeholder="简要说明事由，审批人会看到这段内容">${esc(formDraft.reason)}</textarea>
+            <span class="hint">${formDraft.reason.length}/200</span>
+          </div>
+        </div>
+        ${rangeErr ? `<div class="field-error" style="margin-top:8px">${esc(rangeErr)}</div>` : ''}
+        ${formErrors.reason ? `<div class="field-error" style="margin-top:8px">${esc(formErrors.reason)}</div>` : ''}
+      </div>
+      <div class="panel-foot">
+        <span class="days-readout">
+          ${days === null ? '选择起止日期后显示天数' : `共 <b>${days}</b> 天（含首尾）`}
+        </span>
+        <div class="right">
+          <button class="btn" data-act="close-form">取消</button>
+          <button class="btn btn-primary" data-act="create">保存为草稿</button>
+        </div>
+      </div>
+    </div>`;
+}
+
+function renderList() {
+  const host = $('#list-host');
+
+  const base = visibleRows();
+  const counts = {
+    all: base.length,
+    draft: base.filter((r) => r.status === 'draft').length,
+    pending: base.filter((r) => r.status === 'pending').length,
+    approved: base.filter((r) => r.status === 'approved').length,
+    rejected: base.filter((r) => r.status === 'rejected').length,
+  };
+  $('#c-all').textContent = counts.all ? `(${counts.all})` : '(0)';
+  for (const k of ['draft', 'pending', 'approved', 'rejected']) {
+    $('#c-' + k).textContent = counts[k] ? `(${counts[k]})` : '(0)';
+  }
+  for (const b of document.querySelectorAll('#seg-status button')) {
+    if (b.dataset.status === statusFilter) b.setAttribute('aria-pressed', 'true');
+    else b.removeAttribute('aria-pressed');
+  }
+
+  // 过滤
+  const kw = keyword.trim().toLowerCase();
+  let list = base;
+  if (statusFilter !== 'all') list = list.filter((r) => r.status === statusFilter);
+  if (kw) {
+    list = list.filter((r) =>
+      r.applicantName.toLowerCase().includes(kw) || r.reason.toLowerCase().includes(kw));
+  }
+
+  // 排序：待审批在前，然后按创建时间倒序
+  const order = { pending: 0, draft: 1, approved: 2, rejected: 3 };
+  list = [...list].sort((a, b) =>
+    (order[a.status] - order[b.status]) || b.createdAt.localeCompare(a.createdAt));
+
+  if (list.length === 0) {
+    const filtering = statusFilter !== 'all' || kw !== '';
+    host.innerHTML = `
+      <div class="empty">
+        <div class="empty-title">${filtering ? '没有匹配的请假单' : '还没有请假单'}</div>
+        <div>${filtering
+          ? '试试清空搜索或切换到「全部」'
+          : '点右上角「申请请假」开始'}</div>
+      </div>`;
+    return;
+  }
+
+  const trs = list.map((r) => {
+    const d = daysBetween(r.startsOn, r.endsOn);
+    const st = STATUS[r.status];
+    const acts = [];
+    if (can('submit', r)) {
+      acts.push(`<button class="btn btn-sm" data-act="submit" data-id="${esc(r.id)}">提交</button>`);
+    }
+    if (can('decide', r)) {
+      acts.push(`<button class="btn btn-sm" data-act="approve" data-id="${esc(r.id)}">通过</button>`);
+      acts.push(`<button class="btn btn-sm btn-danger-text" data-act="reject" data-id="${esc(r.id)}">驳回</button>`);
+    }
+    const actionCell = acts.length
+      ? `<span class="row-actions">${acts.join('')}</span>`
+      : `<span style="color:var(--text-3)">—</span>`;
+
+    return `
+      <tr data-id="${esc(r.id)}">
+        <td class="col-applicant">
+          <span class="applicant">
+            <span class="avatar">${esc(r.applicantName.slice(0, 1))}</span>
+            ${esc(r.applicantName)}
+          </span>
+        </td>
+        <td class="date-range">
+          ${esc(r.startsOn)}<span class="sep">→</span>${esc(r.endsOn)}
+        </td>
+        <td class="num">${d === null ? '—' : d + ' 天'}</td>
+        <td><div class="reason" title="${esc(r.reason)}">${esc(r.reason)}</div></td>
+        <td><span class="badge ${st.cls}">${st.label}</span></td>
+        <td class="col-actions">${actionCell}</td>
+      </tr>`;
+  }).join('');
+
+  host.innerHTML = `
+    <table>
+      <thead>
+        <tr>
+          <th>申请人</th>
+          <th>请假时间</th>
+          <th>天数</th>
+          <th>理由</th>
+          <th>状态</th>
+          <th class="col-actions">操作</th>
+        </tr>
+      </thead>
+      <tbody>${trs}</tbody>
+    </table>`;
+}
+
+function renderWho() {
+  $('#who-avatar').textContent = me.name.slice(0, 1);
+  $('#who-name').textContent = me.name;
+  $('#who-role').textContent = me.role;
+  $('#page-desc').textContent = hasPerm('leave:request:approve')
+    ? '处理待审批的请假单'
+    : '提交请假申请，查看审批进度';
+  $('#btn-new').disabled = !hasPerm('leave:request:write');
+}
+
+function render() {
+  renderWho();
+  renderNotice();
+  renderForm();
+  renderList();
+}
+
+/* ==========================================================================
+   动作（每个动作对应一个接口调用）
+   ========================================================================== */
+
+function setNotice(kind, text) {
+  notice = { kind, text };
+  renderNotice();
+}
+
+// POST /api/leave/requests
+function createRequest() {
+  formErrors = {};
+  const { startsOn, endsOn, reason } = formDraft;
+
+  if (!startsOn || !endsOn) {
+    formErrors.range = '请选择开始和结束日期';
+  } else if (daysBetween(startsOn, endsOn) === null) {
+    formErrors.range = '结束日期不能早于开始日期';
+  }
+  if (!reason.trim()) {
+    formErrors.reason = '请填写请假理由';
+  }
+  if (Object.keys(formErrors).length) { renderForm(); return; }
+
+  const nextId = 'lv-' + String(1000 + rows.length + 1);
+  rows.unshift({
+    id: nextId,
+    tenantId: 'tenant-a',
+    applicantId: me.id,
+    applicantName: me.name,
+    startsOn, endsOn,
+    reason: reason.trim(),
+    status: 'draft',
+    decidedBy: null, decidedByName: null,
+    createdAt: '2026-11-28 11:05',
+  });
+
+  formOpen = false;
+  formDraft = { startsOn: '', endsOn: '', reason: '' };
+  statusFilter = 'all';
+  keyword = '';
+  $('#q').value = '';
+  setNotice('info', `已保存为草稿（${nextId}）。点这一行的「提交」才会进入审批。`);
+  render();
+}
+
+// POST /api/leave/requests/{id}/submit
+function submitRequest(id) {
+  const row = rows.find((r) => r.id === id);
+  if (!row || !can('submit', row)) return;
+  row.status = 'pending';
+  setNotice('info', `${id} 已提交，等待审批。`);
+  render();
+}
+
+// POST /api/leave/requests/{id}/decide
+function decideRequest(id, decision) {
+  const row = rows.find((r) => r.id === id);
+  if (!row || !can('decide', row)) return;
+  row.status = decision === 'approve' ? 'approved' : 'rejected';
+  row.decidedBy = me.id;
+  row.decidedByName = me.name;
+  setNotice('info',
+    decision === 'approve'
+      ? `已通过 ${row.applicantName} 的请假单（${id}）。`
+      : `已驳回 ${row.applicantName} 的请假单（${id}）。`);
+  render();
+}
+
+/* ==========================================================================
+   事件
+   ========================================================================== */
+
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('[data-act], [data-status]');
+  if (!t) return;
+
+  if (t.dataset.status) {
+    statusFilter = t.dataset.status;
+    renderList();
+    return;
+  }
+
+  switch (t.dataset.act) {
+    case 'new':       formOpen = true; formErrors = {}; notice = null; render(); break;
+    case 'close-form': formOpen = false; formErrors = {}; render(); break;
+    case 'create':    createRequest(); break;
+    case 'submit':    submitRequest(t.dataset.id); break;
+    case 'approve':   decideRequest(t.dataset.id, 'approve'); break;
+    case 'reject':    decideRequest(t.dataset.id, 'reject'); break;
+    case 'dismiss-notice': notice = null; renderNotice(); break;
+    case 'refresh':
+      notice = { kind: 'info', text: '已刷新（原型为本地数据，无网络请求）。' };
+      render();
+      break;
+    case 'switch-user': {
+      me = me.id === USERS.applicant.id ? USERS.approver : USERS.applicant;
+      statusFilter = 'all';
+      keyword = '';
+      $('#q').value = '';
+      notice = null;
+      formOpen = false;
+      render();
+      break;
+    }
+  }
+});
+
+$('#btn-new').addEventListener('click', () => {
+  formOpen = true; formErrors = {}; notice = null; render();
+});
+$('#btn-refresh').addEventListener('click', () => {
+  notice = { kind: 'info', text: '已刷新（原型为本地数据，无网络请求）。' };
+  render();
+});
+$('#who').addEventListener('click', () => {
+  me = me.id === USERS.applicant.id ? USERS.approver : USERS.applicant;
+  statusFilter = 'all'; keyword = ''; $('#q').value = '';
+  notice = null; formOpen = false;
+  render();
+});
+
+// 表单输入（用事件委托，重渲染后依然有效）
+document.addEventListener('input', (e) => {
+  const id = e.target.id;
+  if (id === 'f-start' || id === 'f-end' || id === 'f-reason') {
+    formDraft = {
+      startsOn: $('#f-start')?.value ?? formDraft.startsOn,
+      endsOn: $('#f-end')?.value ?? formDraft.endsOn,
+      reason: $('#f-reason')?.value ?? formDraft.reason,
+    };
+  }
+  if (id === 'q') {
+    keyword = e.target.value;
+    renderList();
+  }
+});
+
+// 日期/理由变化后刷新天数与字数（不重建整棵 DOM，避免输入焦点丢失）
+document.addEventListener('change', (e) => {
+  if (e.target.id === 'f-start' || e.target.id === 'f-end') {
+    const days = daysBetween($('#f-start').value, $('#f-end').value);
+    const out = document.querySelector('.days-readout');
+    if (out) {
+      out.innerHTML = days === null
+        ? '选择起止日期后显示天数'
+        : `共 <b>${days}</b> 天（含首尾）`;
+    }
+  }
+});
+document.addEventListener('input', (e) => {
+  if (e.target.id === 'f-reason') {
+    const hint = document.querySelector('.field-full .hint');
+    if (hint) hint.textContent = `${e.target.value.length}/200`;
+  }
+});
+
+render();
+</script>
+</body>
+</html>
