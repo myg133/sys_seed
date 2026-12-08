@@ -1991,4 +1991,12 @@ PostgreSQL 里显式事务内的 `SET` 也会被 `ROLLBACK` 回滚，
   3. 启动：`build_deps` 逐租户加载（RLS 要求 tenant 上下文）+ 平台行一次装载；
   4. 测试：真库用例覆盖"写入 → 重新装载 → 读回"，以及 `null` 语义（删覆盖）。
 - **优先级**: **P0**（数据丢失；影响所有已接入应用）
+- **状态**: ✅ **已修**（2026-12-08，提交 `38c0071`）
+  - 迁移 `20261208000300_app_config_persist`：`platform_app_config` 三层一表；
+  - `PgExternalConfigStore`：批量 upsert（同事务）+ `null` 删除覆盖；
+  - `/api/config/apps/{id}` 写入改为「校验 → 落库 → 改内存」，库失败即不生效；
+  - 启动按租户装载（RLS 需要租户上下文）+ 平台行一次装载；
+  - 实测：写入 → 库有行 → 重启 → `source=tenant` 值仍在；ETag 跨重启一致；
+  - 真库用例 4 条（tenant/user/platform/null）。
+  - ⚠️ 已知限制：直连数据库改配置不会同步到运行中的实例（单实例、写入须走 API）。
 
