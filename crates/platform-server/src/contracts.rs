@@ -129,12 +129,17 @@ fn build_index(root: &Path) -> serde_json::Value {
         "baseUrl": PUBLIC_PREFIX,
         "files": files
             .iter()
-            .map(|(path, sha, size)| json!({ "path": path, "sha256": sha, "size": size }))
+            .map(|(path, sha, size, group)| json!({
+                "path": path,
+                "sha256": sha,
+                "size": size,
+                "group": group,
+            }))
             .collect::<Vec<_>>(),
     })
 }
 
-fn collect(root: &Path, dir: &Path, out: &mut Vec<(String, String, u64)>) {
+fn collect(root: &Path, dir: &Path, out: &mut Vec<(String, String, u64, String)>) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };
@@ -159,7 +164,12 @@ fn collect(root: &Path, dir: &Path, out: &mut Vec<(String, String, u64)>) {
             .iter()
             .map(|byte| format!("{byte:02x}"))
             .collect::<String>();
-        out.push((rel, sha, bytes.len() as u64));
+        // 顶层文件算 `docs`，其余按一级目录分组（便于接入方按类别过滤）。
+        let group = rel
+            .split_once('/')
+            .map(|(head, _)| head.to_string())
+            .unwrap_or_else(|| "docs".to_string());
+        out.push((rel, sha, bytes.len() as u64, group));
     }
 }
 
