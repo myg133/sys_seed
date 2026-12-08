@@ -9,6 +9,7 @@
 pub mod audit;
 pub mod client_info;
 pub mod config;
+pub mod contracts;
 pub mod db;
 pub mod external;
 pub mod health;

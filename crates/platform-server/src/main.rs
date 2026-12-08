@@ -877,6 +877,15 @@ async fn serve() -> Result<(), Failure> {
         app
     };
 
+    // 契约在线发布（fixed address，供接入方 / agent 直接访问）：
+    //   GET /.well-known/external-module-contract   → index.json（版本 + 文件清单 + sha256）
+    //   GET /contracts/external-module/v1/<path>    → 契约文件
+    //
+    // 不依赖 IAM：契约是**公开**的接入文档。
+    let app = app.merge(platform_server::contracts::router(
+        platform_server::contracts::ContractsState::from_env(),
+    ));
+
     // SSO 入站（REQ-013）：把「配置源」等后设槽接到 IAM 服务上。
     //
     // 配置源用 `ConfigService::read_entries` 实现 —— 与 `GET /api/config/entries`

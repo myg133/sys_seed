@@ -270,6 +270,8 @@ async fn world() -> World {
         permissions: checker.clone(),
     });
     let oauth_state = Arc::new(platform_oauth::http::OAuthState {
+        // ADR-0002 D4：测试不注入全局角色检查（保持旧行为）。
+        operator: None,
         service: oauth.clone(),
         checker: checker.clone(),
         refresher: checker.clone(),

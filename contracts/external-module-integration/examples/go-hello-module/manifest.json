@@ -1,0 +1,91 @@
+{
+  "id": "hello",
+  "name": "Hello Module",
+  "version": "1.0.0",
+  "enabled": true,
+  "capabilities": ["manifest", "config", "admin-ui", "events"],
+  "permissions": [
+    { "code": "hello:config:read", "name": "查看设置", "type": "menu" },
+    { "code": "hello:config:write", "name": "修改设置", "type": "button" }
+  ],
+  "menus": [
+    { "label": "Hello 设置", "route": "/admin/apps/hello/settings", "perm": "hello:config:read" }
+  ],
+  "dependencies": [],
+  "config": {
+    "app.hello.mode": {
+      "type": "enum",
+      "scopes": ["platform", "tenant", "user"],
+      "userEditable": true,
+      "labelKey": "hello.config.mode.label",
+      "default": "guide",
+      "options": [
+        { "value": "guide", "labelKey": "hello.mode.guide" },
+        { "value": "assist", "labelKey": "hello.mode.assist" }
+      ],
+      "group": "general",
+      "order": 10
+    },
+    "app.hello.timeoutMs": {
+      "type": "integer",
+      "scopes": ["platform", "tenant"],
+      "userEditable": false,
+      "labelKey": "hello.config.timeout.label",
+      "default": 3000,
+      "group": "general",
+      "order": 20
+    }
+  },
+  "runtime": {
+    "kind": "remote",
+    "baseUrl": "http://127.0.0.1:8099",
+    "healthPath": "/healthz",
+    "readyPath": "/readyz",
+    "contract": "1.0",
+    "reachability": "bidirectional",
+    "eventDelivery": "webhook",
+    "businessPath": "none",
+    "routes": []
+  },
+  "admin": {
+    "version": "1.1",
+    "pages": [
+      {
+        "id": "settings",
+        "placement": "app",
+        "title": "Hello 设置",
+        "icon": "sliders",
+        "permission": "hello:config:read",
+        "sections": [
+          {
+            "component": "form",
+            "title": "常规",
+            "source": { "type": "config", "scope": "tenant" },
+            "fields": [
+              { "key": "app.hello.mode", "label": "模式", "type": "select", "options": ["guide", "assist"] },
+              { "key": "app.hello.timeoutMs", "label": "超时", "type": "integer", "unit": "ms" }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "my-preferences",
+        "placement": "profile",
+        "title": "Hello 偏好",
+        "sections": [
+          {
+            "component": "form",
+            "title": "我的偏好",
+            "source": { "type": "config", "scope": "user" },
+            "fields": [
+              { "key": "app.hello.mode", "label": "模式", "type": "select", "options": ["guide", "assist"] }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "errorCodes": [
+    { "code": "HELLO_BAD_SIGNATURE", "httpStatus": 401, "messageKey": "hello.error.badSignature" }
+  ]
+}

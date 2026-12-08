@@ -72,6 +72,9 @@ leave.workspace = true
 # 部署期数据库客户端：迁移 + 健康检查；不承担业务数据访问
 sqlx.workspace = true
 
+# 契约发布：文件清单的 sha256（已在 workspace 依赖里）
+sha2.workspace = true
+
 [lib]
 name = "platform_server"
 path = "src/lib.rs"
