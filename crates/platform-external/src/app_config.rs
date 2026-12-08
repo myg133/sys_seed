@@ -513,6 +513,38 @@ impl AppConfigService {
             .clear();
     }
 
+    /// 读某一层里这些键的**当前值**（缺键 = 当时没有覆盖）。
+    ///
+    /// 写入历史时用它取「旧值」；返回的对象直接序列化进 `before`。
+    pub fn layer_values(
+        &self,
+        target: &ConfigTarget,
+        scope: ConfigScope,
+        keys: &[String],
+    ) -> BTreeMap<String, Value> {
+        let layers = self.layers.read().unwrap_or_else(|e| e.into_inner());
+        let layer = match scope {
+            ConfigScope::Platform => layers.platform.get(&target.app_id),
+            ConfigScope::Tenant => layers
+                .tenant
+                .get(&(target.tenant_id.clone(), target.app_id.clone())),
+            ConfigScope::User => layers.user.get(&(
+                target.tenant_id.clone(),
+                target.user_id.clone().unwrap_or_default(),
+                target.app_id.clone(),
+            )),
+        };
+        let mut out = BTreeMap::new();
+        if let Some(layer) = layer {
+            for key in keys {
+                if let Some(value) = layer.get(key) {
+                    out.insert(key.clone(), value.clone());
+                }
+            }
+        }
+        out
+    }
+
     /// 清空**全部**缓存（跨实例广播收到变更时调用，TD-096）。
     pub fn invalidate_all(&self) {
         self.cache

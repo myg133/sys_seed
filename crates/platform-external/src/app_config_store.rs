@@ -30,6 +30,8 @@ use crate::config::ConfigScope;
 pub const APP_CONFIG_TABLE: &str = "platform_app_config";
 /// 配置变更的 PG 通知频道（多实例清缓存，TD-096）。
 pub const CONFIG_CHANGED_CHANNEL: &str = "app_config_changed";
+/// 配置变更历史表。
+pub const HISTORY_TABLE: &str = "platform_app_config_history";
 
 /// 存储错误（DB 或 JSON 编解码）。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -75,6 +77,49 @@ pub struct StoredConfigRow {
     pub key: String,
     /// 值。
     pub value: Value,
+}
+
+/// 外部应用配置的 Postgres 存储。
+///
+/// 与 `pg_store::PgAppConfigStore`（平台自身配置的三张表）区分开：
+/// 这里的表是 `platform_app_config`，带 `app_id` 维度。
+/// 一次写入要记录的历史。
+#[derive(Debug, Clone, PartialEq)]
+pub struct HistoryWrite {
+    /// 平台进程内的写入计数（重启归零；**不要**拿它排序）。
+    pub revision: i64,
+    /// 本次涉及的键。
+    pub changed_keys: Vec<String>,
+    /// 这些键的**旧值**（缺键 = 当时没有覆盖）。
+    pub before: Value,
+    /// 本次写入的新值（`null` = 删除覆盖）。
+    pub after: Value,
+    /// 操作者。
+    pub actor_id: String,
+}
+
+/// 一条配置变更历史。
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConfigHistoryRow {
+    /// 自增 id（跨重启单调，排序用它）。
+    pub id: i64,
+    /// 写入计数。
+    pub revision: i64,
+    /// 层。
+    pub scope: String,
+    /// 用户（`platform` / `tenant` 层为空串）。
+    pub user_id: String,
+    /// 本次涉及的键。
+    pub changed_keys: Vec<String>,
+    /// 旧值。
+    pub before: Value,
+    /// 新值。
+    pub after: Value,
+    /// 操作者。
+    pub actor_id: String,
+    /// 时间（RFC 3339）。
+    pub created_at: String,
 }
 
 /// 外部应用配置的 Postgres 存储。
@@ -149,18 +194,20 @@ impl PgExternalConfigStore {
         }
     }
 
-    /// 写入一批键（同一事务）。
+    /// 写入一批键（同一事务），可选同时记一条历史。
     ///
-    /// `null` 值 = 删除该覆盖（契约「清空覆盖」语义）。
-    pub async fn upsert(
+    /// 历史与写入**同一事务**：要么都成，要么都不成（回滚时不会出现
+    /// 「有历史记录但值没变」）。
+    pub async fn upsert_with_history(
         &self,
         ctx: &RequestContext,
         scope: ConfigScope,
         app_id: &str,
         user_id: Option<&str>,
         entries: &[(String, Value)],
+        history: Option<&HistoryWrite>,
     ) -> Result<(), AppConfigStoreError> {
-        if entries.is_empty() {
+        if entries.is_empty() && history.is_none() {
             return Ok(());
         }
         let table = self.db.table(APP_CONFIG_TABLE);
@@ -175,11 +222,104 @@ impl PgExternalConfigStore {
                     .await?;
             }
         }
+        if let Some(history) = history {
+            let query = TenantQuery::new(format!(
+                "INSERT INTO {table} \
+                 (tenant_id, app_id, scope, user_id, revision, changed_keys, before, after, actor_id) \
+                 VALUES ({{tenant}}, ?, ?, ?, ?, ?, ?::jsonb, ?::jsonb, ?)",
+                table = self.db.table(HISTORY_TABLE)
+            ))
+            .bind(app_id.to_string())
+            .bind(scope.as_str().to_string())
+            .bind(user_id.unwrap_or_default().to_string())
+            .bind(history.revision)
+            .bind(history.changed_keys.clone())
+            .bind(serde_json::to_string(&history.before)?)
+            .bind(serde_json::to_string(&history.after)?)
+            .bind(history.actor_id.clone());
+            tx.execute(&query).await?;
+        }
         tx.commit().await?;
         Ok(())
     }
 
-    fn decode(
+    /// 写入一批键（同一事务）。
+    ///
+    /// `null` 值 = 删除该覆盖（契约「清空覆盖」语义）。
+    pub async fn upsert(
+        &self,
+        ctx: &RequestContext,
+        scope: ConfigScope,
+        app_id: &str,
+        user_id: Option<&str>,
+        entries: &[(String, Value)],
+    ) -> Result<(), AppConfigStoreError> {
+        self.upsert_with_history(ctx, scope, app_id, user_id, entries, None)
+            .await
+    }
+
+    /// 列出某个应用的最近变更历史（新的在前）。
+    pub async fn list_history(
+        &self,
+        ctx: &RequestContext,
+        app_id: &str,
+        limit: usize,
+    ) -> Result<Vec<ConfigHistoryRow>, AppConfigStoreError> {
+        let query = TenantQuery::new(format!(
+            "SELECT id, revision, scope, user_id, changed_keys, before::text, after::text, \
+             actor_id, to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"') \
+             FROM {table} \
+             WHERE tenant_id = {{tenant}} AND app_id = ? \
+             ORDER BY id DESC LIMIT ?",
+            table = self.db.table(HISTORY_TABLE)
+        ))
+        .bind(app_id.to_string())
+        .bind(i64::try_from(limit).unwrap_or(i64::MAX));
+        let rows: Vec<(i64, i64, String, String, Vec<String>, String, String, String, String)> =
+            self.db.fetch_all(ctx, &query).await?;
+        rows.into_iter().map(Self::decode_history).collect()
+    }
+
+    /// 取一条历史（**当前租户**）。
+    pub async fn get_history(
+        &self,
+        ctx: &RequestContext,
+        app_id: &str,
+        id: i64,
+    ) -> Result<Option<ConfigHistoryRow>, AppConfigStoreError> {
+        let query = TenantQuery::new(format!(
+            "SELECT id, revision, scope, user_id, changed_keys, before::text, after::text, \
+             actor_id, to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"') \
+             FROM {table} \
+             WHERE tenant_id = {{tenant}} AND app_id = ? AND id = ?",
+            table = self.db.table(HISTORY_TABLE)
+        ))
+        .bind(app_id.to_string())
+        .bind(id);
+        let row: Option<(i64, i64, String, String, Vec<String>, String, String, String, String)> =
+            self.db.fetch_optional(ctx, &query).await?;
+        row.map(Self::decode_history).transpose()
+    }
+
+    #[allow(clippy::type_complexity)]
+fn decode_history(
+    row: (i64, i64, String, String, Vec<String>, String, String, String, String),
+) -> Result<ConfigHistoryRow, AppConfigStoreError> {
+    let (id, revision, scope, user_id, changed_keys, before, after, actor_id, created_at) = row;
+    Ok(ConfigHistoryRow {
+        id,
+        revision,
+        scope,
+        user_id,
+        changed_keys,
+        before: serde_json::from_str(&before)?,
+        after: serde_json::from_str(&after)?,
+        actor_id,
+        created_at,
+    })
+}
+
+fn decode(
         &self,
         rows: Vec<(String, String, String, String, String)>,
     ) -> Result<Vec<StoredConfigRow>, AppConfigStoreError> {

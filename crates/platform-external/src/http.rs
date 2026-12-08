@@ -21,7 +21,7 @@ use axum::extract::{Path, Query, State};
 use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
+use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
 use platform_core::context::RequestContext;
 use platform_core::extension::audit::{AuditEvent as CoreAuditEvent, AuditSink};
@@ -157,6 +157,9 @@ pub fn router(state: AppConfigState) -> Router {
             "/api/config/apps/{app_id}/users/{user_id}",
             get(get_user_effective),
         )
+        // 变更历史与回滚（契约 §9.7）。
+        .route("/api/config/apps/{app_id}/history", get(list_history))
+        .route("/api/config/apps/{app_id}/rollback", post(rollback))
         .with_state(state)
 }
 
@@ -375,13 +378,36 @@ async fn put_entries(
 
     if let Some(store) = &state.store {
         let ctx = RequestContext::new().with_tenant(caller.tenant_id.clone());
+        // 变更历史（与写入**同一事务**，见 store::upsert_with_history）。
+        let before = serde_json::Value::Object(
+            state
+                .service
+                .layer_values(&target, scope, &keys)
+                .into_iter()
+                .collect(),
+        );
+        let after = serde_json::Value::Object(
+            entries
+                .iter()
+                .map(|(key, value)| (key.clone(), value.clone()))
+                .collect(),
+        );
+        let history = crate::app_config_store::HistoryWrite {
+            revision: i64::try_from(state.service.revision().saturating_add(1))
+                .unwrap_or(i64::MAX),
+            changed_keys: keys.clone(),
+            before,
+            after,
+            actor_id: caller.user_id.clone().unwrap_or_default(),
+        };
         if let Err(error) = store
-            .upsert(
+            .upsert_with_history(
                 &ctx,
                 scope,
                 target.app_id.as_str(),
                 target.user_id.as_deref(),
                 &entries,
+                Some(&history),
             )
             .await
         {
@@ -443,6 +469,217 @@ async fn put_entries(
                 .into_response()
         }
     }
+}
+
+/// 回滚请求体。
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RollbackBody {
+    /// 要撤销的那条历史（`GET .../history` 返回的 `id`）。
+    history_id: i64,
+}
+
+/// 变更历史（新的在前）。只允许用户令牌；需要 `<appId>:config:read`。
+async fn list_history(
+    State(state): State<AppConfigState>,
+    Path(app_id): Path<String>,
+    Query(query): Query<std::collections::HashMap<String, String>>,
+    caller: Option<Extension<Caller>>,
+) -> Response {
+    let Some(Extension(caller)) = caller else {
+        return problem(
+            StatusCode::FORBIDDEN,
+            "INSUFFICIENT_PERMISSION",
+            "service tokens cannot read configuration history",
+        );
+    };
+    if let Some(response) = state.read_denied(&caller, &app_id) {
+        return response;
+    }
+    let Some(store) = &state.store else {
+        return problem(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "CONFIG_HISTORY_UNAVAILABLE",
+            "configuration history is not configured in this deployment",
+        );
+    };
+    let limit = query
+        .get("limit")
+        .and_then(|value| value.trim().parse::<usize>().ok())
+        .unwrap_or(50)
+        .clamp(1, 200);
+    let ctx = RequestContext::new().with_tenant(caller.tenant_id.clone());
+    match store.list_history(&ctx, &app_id, limit).await {
+        Ok(rows) => Json(json!({ "items": rows })).into_response(),
+        Err(error) => problem(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "CONFIG_HISTORY_UNAVAILABLE",
+            format!("configuration history could not be read: {error}"),
+        ),
+    }
+}
+
+/// 撤销一条历史变更（把当时涉及键的**旧值**写回去）。
+async fn rollback(
+    State(state): State<AppConfigState>,
+    Path(app_id): Path<String>,
+    caller: Option<Extension<Caller>>,
+    Json(body): Json<RollbackBody>,
+) -> Response {
+    let Some(Extension(caller)) = caller else {
+        return problem(
+            StatusCode::FORBIDDEN,
+            "INSUFFICIENT_PERMISSION",
+            "service tokens cannot write configuration",
+        );
+    };
+    let Some(store) = &state.store else {
+        return problem(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "CONFIG_HISTORY_UNAVAILABLE",
+            "configuration history is not configured in this deployment",
+        );
+    };
+    let ctx = RequestContext::new().with_tenant(caller.tenant_id.clone());
+    let row = match store.get_history(&ctx, &app_id, body.history_id).await {
+        Ok(Some(row)) => row,
+        Ok(None) => {
+            return problem(
+                StatusCode::NOT_FOUND,
+                "CONFIG_HISTORY_NOT_FOUND",
+                format!("history {} was not found for app {app_id}", body.history_id),
+            );
+        }
+        Err(error) => {
+            return problem(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "CONFIG_HISTORY_UNAVAILABLE",
+                format!("configuration history could not be read: {error}"),
+            );
+        }
+    };
+
+    let (scope, user) = match row.scope.as_str() {
+        "platform" => (ConfigScope::Platform, None),
+        "tenant" => (ConfigScope::Tenant, None),
+        "user" => (ConfigScope::User, Some(row.user_id.clone())),
+        other => {
+            return problem(
+                StatusCode::BAD_REQUEST,
+                "CONFIG_SCOPE_NOT_ALLOWED",
+                format!("unknown scope {other} in history"),
+            );
+        }
+    };
+    if let Some(response) = state.write_denied(&caller, &app_id, scope, user.as_deref()) {
+        return response;
+    }
+
+    let mut target = ConfigTarget::new(app_id.clone(), caller.tenant_id.clone());
+    if let Some(user) = &user {
+        target = target.with_user(user.clone());
+    }
+    // 旧值里缺的键 = 当时没有覆盖 → 用 null 删除。
+    let entries: Vec<(String, Value)> = row
+        .changed_keys
+        .iter()
+        .map(|key| {
+            (
+                key.clone(),
+                row.before
+                    .get(key.as_str())
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            )
+        })
+        .collect();
+
+    let keys = match state.service.validate_write(&target, scope, &entries) {
+        Ok(keys) => keys,
+        Err(err) => return problem(StatusCode::BAD_REQUEST, err.code, err.message),
+    };
+    let before = serde_json::Value::Object(
+        state
+            .service
+            .layer_values(&target, scope, &keys)
+            .into_iter()
+            .collect(),
+    );
+    let after = serde_json::Value::Object(
+        entries
+            .iter()
+            .map(|(key, value)| (key.clone(), value.clone()))
+            .collect(),
+    );
+    let history = crate::app_config_store::HistoryWrite {
+        revision: i64::try_from(state.service.revision().saturating_add(1))
+            .unwrap_or(i64::MAX),
+        changed_keys: keys.clone(),
+        before,
+        after,
+        actor_id: caller.user_id.clone().unwrap_or_default(),
+    };
+    if let Err(error) = store
+        .upsert_with_history(
+            &ctx,
+            scope,
+            app_id.as_str(),
+            target.user_id.as_deref(),
+            &entries,
+            Some(&history),
+        )
+        .await
+    {
+        return problem(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "CONFIG_PERSIST_FAILED",
+            format!("配置未回滚（持久化失败）：{error}"),
+        );
+    }
+
+    let change = match state.service.apply_write(&target, scope, &entries, keys) {
+        Ok(change) => change,
+        Err(err) => return problem(StatusCode::BAD_REQUEST, err.code, err.message),
+    };
+    store.notify_change(&app_id).await;
+
+    if let Some(sink) = &state.audit {
+        if let Err(error) = record_config_audit(sink.as_ref(), &change).await {
+            return problem(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "AUDIT_SINK_UNAVAILABLE",
+                format!("配置已回滚，但审计写入失败：{error}"),
+            );
+        }
+    }
+    if let Some(bus) = &state.bus {
+        let kind = if change.scope == ConfigScope::User {
+            EventType::ConfigUserChanged
+        } else {
+            EventType::ConfigChanged
+        };
+        bus.emit(
+            &change.target.app_id,
+            kind,
+            Some(change.scope.as_str()),
+            Some(&change.target.tenant_id),
+            change.target.user_id.as_deref(),
+            Some(&change.revision.to_string()),
+            change.changed_keys.clone(),
+            None,
+            now_utc(),
+        );
+    }
+    (
+        StatusCode::OK,
+        Json(json!({
+            "revision": change.revision,
+            "scope": change.scope.as_str(),
+            "changedKeys": change.changed_keys,
+            "rolledBack": body.history_id,
+        })),
+    )
+        .into_response()
 }
 
 /// 当前 UTC 时间（RFC 3339，微秒精度）。
