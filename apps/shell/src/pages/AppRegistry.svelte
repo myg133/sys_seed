@@ -92,6 +92,11 @@
   let iconUrl = $state('');
   let launchUrl = $state('');
   let sortOrder = $state('');
+  // ADR-0002 D6 阶段 3：应用级认证策略。
+  let requireSso = $state(false);
+  let requireMfa = $state(false);
+  /** IdP id 列表（逗号分隔；空 = 不限制）。 */
+  let allowedIdpIds = $state('');
 
   // 列标签是文案，走 `t()`；`ID` 是技术缩写（ASCII），不是翻译文案。
   const columns = $derived([
@@ -142,6 +147,9 @@
     iconUrl = '';
     launchUrl = '';
     sortOrder = '';
+    requireSso = false;
+    requireMfa = false;
+    allowedIdpIds = '';
   }
 
   /** 把一条应用填进表单（「编辑」）。 */
@@ -154,6 +162,9 @@
     iconUrl = app.iconUrl ?? '';
     launchUrl = app.launchUrl ?? '';
     sortOrder = String(app.sortOrder);
+    requireSso = app.requireSso === true;
+    requireMfa = app.requireMfa === true;
+    allowedIdpIds = (app.allowedIdpIds ?? []).join(', ');
   }
 
   /** 按表单造输入（**只带非空串**；`sortOrder` 是数字，空串 = 不发）。 */
@@ -183,6 +194,13 @@
     if (sortOrder.trim() !== '' && Number.isFinite(order)) {
       input.sortOrder = Math.trunc(order);
     }
+    // 策略字段总是发：布尔是显式值，数组空 = 清空限制。
+    input.requireSso = requireSso;
+    input.requireMfa = requireMfa;
+    input.allowedIdpIds = allowedIdpIds
+      .split(',')
+      .map((value) => value.trim())
+      .filter((value) => value !== '');
     return input;
   }
 
@@ -355,6 +373,25 @@
         value={sortOrder}
         oninput={setSortOrder}
       />
+      <fieldset class="base-app-auth-policy">
+        <legend>{$i18n.t('app.authPolicyTitle')}</legend>
+        <label>
+          <input type="checkbox" bind:checked={requireSso} />
+          {$i18n.t('app.fieldRequireSso')}
+        </label>
+        <label>
+          <input type="checkbox" bind:checked={requireMfa} />
+          {$i18n.t('app.fieldRequireMfa')}
+        </label>
+        <Input
+          label={$i18n.t('app.fieldAllowedIdpIds')}
+          name="app-allowed-idp-ids"
+          value={allowedIdpIds}
+          oninput={(value) => {
+            allowedIdpIds = value;
+          }}
+        />
+      </fieldset>
       <div class="base-schema-form-actions">
         <Button type="submit" variant="primary" disabled={submitting}>
           {$i18n.t('common.save')}

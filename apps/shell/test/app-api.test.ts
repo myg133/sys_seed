@@ -80,6 +80,10 @@ describe('端点路径与白名单（与棒 1 逐字对照）', () => {
       'launchUrl',
       'sortOrder',
       'moduleId',
+      // ADR-0002 D6 阶段 3：应用级认证策略。
+      'requireSso',
+      'allowedIdpIds',
+      'requireMfa',
     ]);
     for (const forbidden of ['appId', 'status', 'scopes', 'createdAt', 'createdBy']) {
       expect(APP_WRITABLE_FIELDS).not.toContain(forbidden);

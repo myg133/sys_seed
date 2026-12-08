@@ -121,6 +121,10 @@ export const APP_WRITABLE_FIELDS = [
   'launchUrl',
   'sortOrder',
   'moduleId',
+  // ADR-0002 D6 阶段 3：应用级认证策略。
+  'requireSso',
+  'allowedIdpIds',
+  'requireMfa',
 ] as const;
 
 /** 可写字段名。 */
@@ -187,6 +191,12 @@ export interface AppView {
   readonly status: string;
   /** 外部模块接入标识（未声明时为 null）。 */
   readonly moduleId?: string | null;
+  /** 只允许 SSO 会话（阶段 3）。 */
+  readonly requireSso?: boolean;
+  /** 允许的 IdP id（空数组 = 不限制）。 */
+  readonly allowedIdpIds?: readonly string[];
+  /** 要求用户已启用 MFA。 */
+  readonly requireMfa?: boolean;
   /** 该接入标识的 manifest 状态：active / draft / rejected（未接入为 null）。 */
   readonly manifestStatus?: string | null;
   /** 权限范围（client `allowed_scopes` 的**只读投影**，D266）。 */
@@ -273,6 +283,12 @@ export interface AppInput {
   readonly sortOrder?: number;
   /** 外部模块接入标识（可选；填了平台会生成 manifest 草稿）。 */
   readonly moduleId?: string;
+  /** 只允许 SSO 会话（阶段 3）。 */
+  readonly requireSso?: boolean;
+  /** 允许的 IdP id（空数组 = 不限制）。 */
+  readonly allowedIdpIds?: readonly string[];
+  /** 要求用户已启用 MFA。 */
+  readonly requireMfa?: boolean;
 }
 
 /** 记一次访问的响应。 */
@@ -342,6 +358,9 @@ export function toAppView(raw: unknown): AppView {
     sortOrder: integer(record['sortOrder'], 0),
     status: text(record['status']),
     moduleId: optionalText(record['moduleId']),
+    requireSso: record['requireSso'] === true,
+    allowedIdpIds: textList(record['allowedIdpIds']),
+    requireMfa: record['requireMfa'] === true,
     manifestStatus: optionalText(record['manifestStatus']),
     scopes: textList(record['scopes']),
     createdAt: text(record['createdAt']),
@@ -627,6 +646,21 @@ function buildWritableFields(input: AppInput): Record<string, unknown> {
     if (field === 'sortOrder') {
       if (input.sortOrder !== undefined && Number.isFinite(input.sortOrder)) {
         body['sortOrder'] = Math.trunc(input.sortOrder);
+      }
+      continue;
+    }
+    if (field === 'requireSso' || field === 'requireMfa') {
+      const flag = input[field];
+      if (typeof flag === 'boolean') {
+        body[field] = flag;
+      }
+      continue;
+    }
+    if (field === 'allowedIdpIds') {
+      if (Array.isArray(input.allowedIdpIds)) {
+        body['allowedIdpIds'] = input.allowedIdpIds
+          .map((value) => value.trim())
+          .filter((value) => value !== '');
       }
       continue;
     }
