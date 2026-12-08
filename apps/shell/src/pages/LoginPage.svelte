@@ -166,6 +166,7 @@
         userId: auth.userId ?? username.trim(),
         tenantId: auth.tenantId ?? tenantId,
         permissions: auth.permissions,
+        globalRoles: auth.globalRoles ?? [],
         displayName: auth.userId ?? username.trim(),
       });
     } catch (caught) {

@@ -1009,10 +1009,18 @@ async fn serve() -> Result<(), Failure> {
         .await
         {
             Ok(platform) => {
-                let source: Arc<dyn platform_iam::service::TenantStatusSource> =
-                    Arc::new(PlatformTenantStatusSource { platform });
-                if !service.set_tenant_status_source(source) {
+                let status: Arc<dyn platform_iam::service::TenantStatusSource> =
+                    Arc::new(PlatformTenantStatusSource {
+                        platform: platform.clone(),
+                    });
+                if !service.set_tenant_status_source(status) {
                     tracing::warn!("租户状态来源已经注入过：保留先装好的实现");
+                }
+                // ADR-0002：登录响应带全局角色（控制面菜单靠它判断）。
+                let roles: Arc<dyn platform_iam::service::GlobalRoleSource> =
+                    Arc::new(PlatformGlobalRoleSource { platform });
+                if !service.set_global_role_source(roles) {
+                    tracing::warn!("全局角色来源已经注入过：保留先装好的实现");
                 }
             }
             Err(err) => {
@@ -1451,6 +1459,34 @@ impl platform_iam::service::TenantStatusSource for PlatformTenantStatusSource {
                 Err(err) => {
                     tracing::warn!(error = %err, "读取租户状态失败（按未停用处理）");
                     false
+                }
+            }
+        })
+    }
+}
+
+/// 全局角色来源（ADR-0002）：读 `platform_user_global_role`（平台表，无 RLS）。
+///
+/// 注入 IAM 后，登录响应会带上 `globalRoles`（如 `["platform-ops"]`），
+/// 前端据此渲染控制面菜单（租户管理等）。
+#[derive(Debug, Clone)]
+struct PlatformGlobalRoleSource {
+    platform: platform_db::PlatformDb,
+}
+
+impl platform_iam::service::GlobalRoleSource for PlatformGlobalRoleSource {
+    fn roles<'a>(&'a self, user_id: &'a str) -> platform_iam::service::GlobalRoleFuture<'a> {
+        let platform = self.platform.clone();
+        Box::pin(async move {
+            let query = platform_db::PlatformQuery::new(
+                "SELECT role_code FROM platform_user_global_role WHERE user_id = ? ORDER BY role_code",
+            )
+            .bind(user_id.to_string());
+            match platform.fetch_all::<(String,)>(&query).await {
+                Ok(rows) => rows.into_iter().map(|(code,)| code).collect(),
+                Err(err) => {
+                    tracing::warn!(error = %err, "读取全局角色失败（按无角色处理）");
+                    Vec::new()
                 }
             }
         })

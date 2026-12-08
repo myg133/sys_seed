@@ -39,6 +39,8 @@ export interface SessionState {
   readonly refreshToken?: string;
   /** 租户标识（登录页填的，登录后整个会话沿用）。 */
   readonly tenantId?: string;
+  /** 全局角色（平台级，ADR-0002）—— 随会话持久化，菜单据此渲染。 */
+  readonly globalRoles?: readonly string[];
 }
 
 /** 会话存储。 */
@@ -51,6 +53,8 @@ export interface SessionStore {
   setTenant(tenantId: string): void;
   /** 登录 / 刷新成功后写入令牌（租户沿用当前值）。 */
   setTokens(tokens: { readonly accessToken: string; readonly refreshToken?: string }): void;
+  /** 写入全局角色（登录成功后调用；随下一次持久化一起落盘）。 */
+  setGlobalRoles(roles: readonly string[]): void;
   /** 清空会话（登出 / 会话失效）。 */
   clear(): void;
 }
@@ -82,6 +86,7 @@ function parseStored(raw: string | null): SessionState | undefined {
     readonly accessToken?: unknown;
     readonly refreshToken?: unknown;
     readonly tenantId?: unknown;
+    readonly globalRoles?: unknown;
   };
   if (typeof candidate.accessToken !== 'string' || candidate.accessToken === '') {
     return undefined;
@@ -94,7 +99,15 @@ function parseStored(raw: string | null): SessionState | undefined {
     typeof candidate.refreshToken === 'string' && candidate.refreshToken !== ''
       ? candidate.refreshToken
       : undefined;
-  return { accessToken: candidate.accessToken, refreshToken, tenantId: candidate.tenantId };
+  const globalRoles = Array.isArray(candidate.globalRoles)
+    ? candidate.globalRoles.filter((role): role is string => typeof role === 'string')
+    : undefined;
+  return {
+    accessToken: candidate.accessToken,
+    refreshToken,
+    tenantId: candidate.tenantId,
+    globalRoles,
+  };
 }
 
 /** 探测 `sessionStorage` 是否可用（访问与写入都可能抛错）。 */
@@ -154,6 +167,10 @@ export function createSessionStore(storage?: KeyValueStorage | null): SessionSto
           accessToken: state.accessToken,
           refreshToken: state.refreshToken,
           tenantId: state.tenantId,
+          // 空数组不落盘（保持旧会话的结构不膨胀；读取侧按缺省 `[]` 处理）。
+          ...(state.globalRoles !== undefined && state.globalRoles.length > 0
+            ? { globalRoles: state.globalRoles }
+            : {}),
         }),
       );
     } catch (error) {
@@ -183,6 +200,10 @@ export function createSessionStore(storage?: KeyValueStorage | null): SessionSto
         accessToken: tokens.accessToken,
         refreshToken: tokens.refreshToken ?? state.refreshToken,
       };
+      persist();
+    },
+    setGlobalRoles(roles: readonly string[]): void {
+      state = { ...state, globalRoles: [...new Set(roles)].sort() };
       persist();
     },
     clear(): void {

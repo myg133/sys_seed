@@ -42,6 +42,8 @@ export interface AuthState {
   readonly userId?: string;
   /** 当前租户 ID。 */
   readonly tenantId?: string;
+  /** 全局角色（平台级，ADR-0002）：`platform-ops` 等；决定控制面菜单。 */
+  readonly globalRoles?: readonly string[];
   /**
    * 当前用户的有效权限点集合（**升序、去重**）。
    *
@@ -194,6 +196,8 @@ export interface AuthSession {
   readonly user: AuthUser;
   /** 有效权限点集合。 */
   readonly permissions: readonly string[];
+  /** 全局角色（平台级，ADR-0002）。 */
+  readonly globalRoles: readonly string[];
 }
 
 /**
@@ -230,6 +234,8 @@ interface LoginResponse {
     readonly tenantId?: string;
   };
   readonly permissions?: readonly string[];
+  /** 全局角色（平台级，ADR-0002）。 */
+  readonly globalRoles?: readonly string[];
 }
 
 /** 权限点响应（后端 `GET /api/rbac/me/permissions`）。 */
@@ -298,6 +304,7 @@ export function createAuthStore(client: AuthApiClient, options: AuthStoreOptions
         throw new Error('登录响应缺少访问令牌');
       }
       const permissions = dedupe(response?.permissions);
+      const globalRoles = dedupe(response?.globalRoles);
       const user: AuthUser = {
         id: response?.user?.id ?? '',
         username: response?.user?.username ?? username,
@@ -309,12 +316,14 @@ export function createAuthStore(client: AuthApiClient, options: AuthStoreOptions
         userId: user.id,
         tenantId: user.tenantId,
         permissions,
+        globalRoles,
       };
       options.onLogin?.({
         accessToken,
         refreshToken: response?.refreshToken ?? '',
         user,
         permissions,
+        globalRoles,
       });
     },
 

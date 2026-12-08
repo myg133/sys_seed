@@ -215,6 +215,11 @@ pub struct LoginResponse {
     ///   fail closed 的是「判定」，**不是**「登录」；
     /// - **刷新**响应恒为空数组（本期只改登录路径 —— 见 AC-S-065）。
     pub permissions: Vec<String>,
+    /// **全局角色**（平台级，ADR-0002 D2）：`platform-ops` 等。
+    ///
+    /// 与租户内角色分开：平台运维由全局角色授予，与当前登录的是哪个租户无关。
+    /// 未注入 [`GlobalRoleSource`] 时为空数组（前端据此隐藏控制面菜单）。
+    pub global_roles: Vec<String>,
 }
 
 /// MFA 绑定响应。
@@ -273,6 +278,40 @@ impl TenantStatusSlot {
 impl std::fmt::Debug for TenantStatusSlot {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("TenantStatusSlot")
+            .field("installed", &self.0.get().is_some())
+            .finish()
+    }
+}
+
+/// 全局角色来源的 future。
+pub type GlobalRoleFuture<'a> =
+    std::pin::Pin<Box<dyn std::future::Future<Output = Vec<String>> + Send + 'a>>;
+
+/// 全局角色来源（ADR-0002 D2）：登录响应要带上用户持有的平台级角色。
+///
+/// 由装配层注入（查 `platform_user_global_role`）—— platform-iam 不认识平台表。
+pub trait GlobalRoleSource: Send + Sync {
+    /// 该用户持有的全局角色（升序、去重）。
+    fn roles<'a>(&'a self, user_id: &'a str) -> GlobalRoleFuture<'a>;
+}
+
+/// 全局角色来源的**后设槽**。
+#[derive(Clone, Default)]
+struct GlobalRoleSlot(OnceLock<Arc<dyn GlobalRoleSource>>);
+
+impl GlobalRoleSlot {
+    fn set(&self, source: Arc<dyn GlobalRoleSource>) -> bool {
+        self.0.set(source).is_ok()
+    }
+
+    fn get(&self) -> Option<&Arc<dyn GlobalRoleSource>> {
+        self.0.get()
+    }
+}
+
+impl std::fmt::Debug for GlobalRoleSlot {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("GlobalRoleSlot")
             .field("installed", &self.0.get().is_some())
             .finish()
     }
@@ -375,6 +414,8 @@ pub struct IamService {
     permission_provider: PermissionProviderSlot,
     /// 租户状态来源（REQ-023）；未注入 = 不检查（向后兼容）。
     tenant_status: TenantStatusSlot,
+    /// 全局角色来源（ADR-0002）；未注入 = 空数组。
+    global_roles: GlobalRoleSlot,
     /// SSO 入站（REQ-013）的后设槽。
     sso: SsoState,
     /// 平台审计 sink（REQ-014；**可选** —— 未注入时不埋点，但**每次 warn**）。
@@ -393,6 +434,7 @@ impl IamService {
             dummy_hash,
             permission_provider: PermissionProviderSlot::default(),
             tenant_status: TenantStatusSlot::default(),
+            global_roles: GlobalRoleSlot::default(),
             sso: SsoState::default(),
             audit: AuditSinkSlot::default(),
         })
@@ -557,6 +599,11 @@ impl IamService {
     /// 未注入 → 不检查（老部署 / 单测不受影响）。
     pub fn set_tenant_status_source(&self, source: Arc<dyn TenantStatusSource>) -> bool {
         self.tenant_status.set(source)
+    }
+
+    /// 注入全局角色来源（ADR-0002，**启动期一次**）。未注入 → 登录响应里 `globalRoles` 为空。
+    pub fn set_global_role_source(&self, source: Arc<dyn GlobalRoleSource>) -> bool {
+        self.global_roles.set(source)
     }
 
     /// 当前用户的有效权限点集合（**降级**：未注入 provider → 空数组）。
@@ -925,6 +972,17 @@ impl IamService {
     /// | 读到且 `enforce = false` | 放行 |
     /// | 读到且 `enforce = true` | `403 SSO_REQUIRED` + `params.ssoProviders` |
     /// | 注入过但**读失败** | `403 SSO_REQUIRED`（**fail closed**）+ warn |
+    /// 用户的全局角色（未注入来源 → 空数组）。
+    async fn global_roles_of(&self, user_id: &str) -> Vec<String> {
+        let Some(source) = self.global_roles.get() else {
+            return Vec::new();
+        };
+        let mut roles = source.roles(user_id).await;
+        roles.sort();
+        roles.dedup();
+        roles
+    }
+
     async fn enforce_sso(&self, ctx: &RequestContext) -> Result<(), IamError> {
         let outcome = self.sso_config(ctx).await;
         if !outcome.enforcement() {
@@ -1567,6 +1625,7 @@ impl IamService {
         // 权限点集合：与 `GET /api/rbac/me/permissions` **同一份**数据
         // （两个入口不得给出不同答案 —— 否则前端 `can()` 与后端 403 会打架）。
         let permissions = self.effective_permissions(ctx, &user.id).await;
+        let global_roles = self.global_roles_of(&user.id).await;
         Ok(LoginResponse {
             access_token,
             refresh_token,
@@ -1574,6 +1633,7 @@ impl IamService {
             expires_in: self.config.tokens.access_ttl.as_secs(),
             user: user_view(user),
             permissions,
+            global_roles,
         })
     }
 
@@ -1702,6 +1762,8 @@ impl IamService {
             // 刷新响应**本期不带**权限点（AC-S-065 只要求登录响应带）。
             // 客户端拿权限点走 `GET /api/rbac/me/permissions`，或用登录时的那一份。
             permissions: Vec::new(),
+            // 全局角色是**身份属性**（不是权限点）→ 刷新也带上。
+            global_roles: self.global_roles_of(&user.id).await,
         })
     }
 

@@ -142,6 +142,7 @@ export function createAppApi(options: AppApiOptions = {}): AppApi {
         accessToken: loginSession.accessToken,
         refreshToken: loginSession.refreshToken === '' ? undefined : loginSession.refreshToken,
       });
+      session.setGlobalRoles(loginSession.globalRoles ?? []);
     },
     onLogout: () => {
       session.clear();
@@ -165,6 +166,7 @@ export function createAppApi(options: AppApiOptions = {}): AppApi {
         // 守卫与 `<Can>` 都只看这两项。
         tenantId: saved.tenantId,
         permissions: normalizePermissions(response?.permissions),
+        globalRoles: saved.globalRoles ?? [],
       };
     } catch (error) {
       // 令牌失效（401 / 403）→ 清会话，按未登录处理（fail closed）。

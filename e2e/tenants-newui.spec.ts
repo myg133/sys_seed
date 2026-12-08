@@ -6,9 +6,10 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 
-const TENANT = 'platform-ops';
-const USER = 'superadmin';
-const PASSWORD = 'SuperAdmin!2026';
+// ADR-0002：平台运维是**全局角色**，不再是保留租户 —— 用真实业务租户 + 全局角色登录。
+const TENANT = 'aibridge';
+const USER = 'mayg@anchnet.com';
+const PASSWORD = '123456789012';
 
 async function login(page: Page): Promise<void> {
   await page.goto('/login?shell=ball');

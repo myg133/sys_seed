@@ -78,6 +78,8 @@
     readonly userId: string;
     readonly tenantId: string;
     readonly permissions: readonly string[];
+    /** 全局角色（平台级，ADR-0002）；决定控制面菜单。 */
+    readonly globalRoles?: readonly string[];
     readonly displayName: string;
   }
 
@@ -150,6 +152,15 @@
   const has = (permission: string): boolean =>
     session !== null && session.permissions.includes(permission);
 
+  /**
+   * 当前用户是否持有某个**全局角色**（平台级，ADR-0002）。
+   *
+   * 控制面菜单（租户管理等）用它判断 —— 不看租户 ID：平台运维可以在
+   * 自己的业务租户里工作，全局角色由 `platform_user_global_role` 授予。
+   */
+  const hasGlobalRole = (role: string): boolean =>
+    session !== null && (session.globalRoles ?? []).includes(role);
+
   /** 路由 → 所需权限点（`null` = 登录即可）。 */
   /**
    * 路由 → 所需权限点（`null` = 登录即可）。
@@ -200,13 +211,13 @@
       icon: IconName;
       permission: string | null;
       /**
-       * 只对这个租户可见（平台运维级入口用）。
+       * 只对持有该**全局角色**的用户可见（平台运维级入口用，ADR-0002 D2）。
        *
        * ⚠️ 权限点不足以区分：内置 `platform-admin` 的权限是**注册表全集**，
        * 于是每个租户的管理员都有 `platform:tenant:read` —— 只看权限点会让
-       * 所有租户都看到「租户管理」，点进去后端 404（只有 `platform-ops` 能用）。
+       * 所有租户都看到「租户管理」，点进去后端 404。
        */
-      tenant?: string;
+      globalRole?: string;
     }[];
   }[] = [
     {
@@ -237,7 +248,7 @@
         { id: 'audit', labelKey: 'nav.audit', icon: 'receipt', permission: 'audit:events:read' },
         { id: 'notify', labelKey: 'nav.notify', icon: 'bell', permission: 'notify:template:read' },
         { id: 'files', labelKey: 'nav.files', icon: 'folder', permission: 'storage:file:read' },
-        { id: 'tenants', labelKey: 'nav.tenants', icon: 'shield', permission: 'platform:tenant:read', tenant: 'platform-ops' },
+        { id: 'tenants', labelKey: 'nav.tenants', icon: 'shield', permission: 'platform:tenant:read', globalRole: 'platform-ops' },
       ],
     },
     {
@@ -264,7 +275,7 @@
         .filter(
           (item) =>
             (item.permission === null || has(item.permission)) &&
-            (item.tenant === undefined || session?.tenantId === item.tenant),
+            (item.globalRole === undefined || hasGlobalRole(item.globalRole)),
         )
         .map((item) => ({
           id: item.id,
@@ -314,7 +325,7 @@
       return false;
     }
     // 平台运维入口按**租户**收口：权限点是注册表全集，区分不了租户。
-    if (route === 'tenants' && session.tenantId !== 'platform-ops') {
+    if (route === 'tenants' && !hasGlobalRole('platform-ops')) {
       return false;
     }
     const need = ROUTE_PERMISSION[route];
@@ -354,6 +365,7 @@
             userId: restored.userId ?? '',
             tenantId: restored.tenantId ?? '',
             permissions: restored.permissions,
+            globalRoles: restored.globalRoles ?? [],
             displayName: restored.userId ?? '',
           };
           // 恢复成功后**必须**离开登录页：
