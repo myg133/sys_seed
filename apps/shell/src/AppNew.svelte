@@ -469,6 +469,7 @@
       <AppsView
         {client}
         canWrite={has('app:registry:write')}
+        tenant={session.tenantId}
         onConfigure={(appId) => {
           adminAppId = appId;
           globalThis.sessionStorage?.setItem('base.adminAppId', appId);

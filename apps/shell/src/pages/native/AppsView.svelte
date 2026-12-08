@@ -14,6 +14,8 @@
   interface Props {
     readonly client: ApiClient;
     readonly canWrite: boolean;
+    /** 当前租户（接入配置里要写进 `PLATFORM_TENANT_ID`）。 */
+    readonly tenant: string;
     /** 打开应用配置页（由壳层注入）。 */
     readonly onConfigure?: (appId: string) => void;
   }
@@ -30,6 +32,10 @@
   let busyId = $state('');
 
   let registerOpen = $state(false);
+  let provisionOpen = $state(false);
+  let provisionText = $state('');
+  let provisionCopied = $state(false);
+  let provisioning = $state(false);
   let registering = $state(false);
   let newClientId = $state('');
   let newDisplayName = $state('');
@@ -66,7 +72,7 @@
           throw new Error($i18n.t('apps.clientCreateFailed'));
         }
       }
-      await createApp(props.client, {
+      const app = await createApp(props.client, {
         clientId,
         displayName: newDisplayName.trim(),
         moduleId: newModuleId.trim() || undefined,
@@ -81,6 +87,8 @@
       newSortOrder = '0';
       notice = { tone: 'ok', text: $i18n.t('apps.registered') };
       await reload();
+      // 注册完直接把接入配置弹出来（否则用户还得自己找 token）。
+      await openProvision(app);
     } catch (error) {
       notice = {
         tone: 'danger',
@@ -89,6 +97,62 @@
     } finally {
       registering = false;
     }
+  }
+
+  /**
+   * 生成「接入配置」：签发一个服务令牌，拼成应用端可直接粘贴的环境变量。
+   *
+   * ⚠️ 服务令牌的明文**只在这里出现一次**（平台只存 SHA-256 摘要），
+   * 所以弹窗必须提示「关闭后无法再查看，只能重新生成」。
+   */
+  async function openProvision(app: AppView): Promise<void> {
+    if (provisioning) return;
+    provisioning = true;
+    try {
+      const created = (await props.client.post(
+        `/api/apps/${encodeURIComponent(app.appId)}/tokens`,
+        { label: 'console' },
+      )) as { token?: string };
+      const token = created?.token ?? '';
+      if (token === '') {
+        throw new Error($i18n.t('apps.provisionFailed'));
+      }
+      const base = window.location.origin;
+      provisionText = [
+        `PLATFORM_BASE_URL=${base}`,
+        `PLATFORM_TENANT_ID=${props.tenant}`,
+        `PLATFORM_APP_ID=${app.appId}`,
+        `PLATFORM_SERVICE_TOKEN=${token}`,
+      ].join('\n');
+      provisionCopied = false;
+      provisionOpen = true;
+    } catch (error) {
+      notice = {
+        tone: 'danger',
+        text: error instanceof Error ? error.message : $i18n.t('apps.provisionFailed'),
+      };
+    } finally {
+      provisioning = false;
+    }
+  }
+
+  /** 复制接入配置（局域网 http 下没有 Clipboard API → 退化为 execCommand）。 */
+  async function copyProvision(): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(provisionText);
+      provisionCopied = true;
+      return;
+    } catch {
+      // 继续走兜底
+    }
+    const area = document.createElement('textarea');
+    area.value = provisionText;
+    area.style.position = 'fixed';
+    area.style.opacity = '0';
+    document.body.appendChild(area);
+    area.select();
+    provisionCopied = document.execCommand('copy');
+    document.body.removeChild(area);
   }
 
   async function reload(): Promise<void> {
@@ -205,6 +269,27 @@
   {/snippet}
 </Modal>
 
+<Modal
+  open={provisionOpen}
+  title={$i18n.t('apps.provisionTitle')}
+  width="680px"
+  onClose={() => (provisionOpen = false)}
+>
+  <p class="pb-hint">{$i18n.t('apps.provisionHint')}</p>
+  <pre
+    class="pb-mono"
+    data-testid="provision-text"
+    style="white-space:pre-wrap;word-break:break-all;background:var(--ui-surface-2);border:1px solid var(--ui-line);border-radius:10px;padding:12px;font-size:12px;line-height:1.7;margin-top:8px"
+  >{provisionText}</pre>
+  {#snippet footer()}
+    <Button onclick={() => (provisionOpen = false)}>{$i18n.t('common.close')}</Button>
+    <Button variant="primary" onclick={() => void copyProvision()}>
+      {provisionCopied ? $i18n.t('apps.copied') : $i18n.t('apps.copy')}
+    </Button>
+  {/snippet}
+</Modal>
+
+
 {#if notice}
   <Notice tone={notice.tone} ondismiss={() => (notice = null)}>{notice.text}</Notice>
 {/if}
@@ -291,6 +376,9 @@
           </td>
           <td class="pb-col-actions">
             <span class="pb-row" style="gap:4px;justify-content:flex-end">
+              <Button size="sm" disabled={provisioning} onclick={() => void openProvision(app)}>
+                {$i18n.t('apps.provision')}
+              </Button>
               {#if props.onConfigure}
                 <Button size="sm" onclick={() => props.onConfigure?.(app.appId)}>
                   {$i18n.t('admin.configure')}

@@ -889,5 +889,11 @@
   "error.TENANT_SUSPENDED": "This tenant is suspended; contact the platform administrator",
   "apps.clientIdOptional": "leave blank to auto-create",
   "apps.clientIdHint": "When blank, an OAuth client is created automatically (confidential + authorization_code + openid).",
-  "apps.clientCreateFailed": "Failed to create the OAuth client automatically"
+  "apps.clientCreateFailed": "Failed to create the OAuth client automatically",
+  "apps.provision": "Credentials",
+  "apps.provisionTitle": "Credentials (the token is shown once)",
+  "apps.provisionHint": "Paste these into the application's environment. The service token is shown only once; close this dialog and it cannot be recovered (use “Credentials” to issue a new one).",
+  "apps.copy": "Copy all",
+  "apps.copied": "Copied",
+  "apps.provisionFailed": "Failed to build the credentials"
 }

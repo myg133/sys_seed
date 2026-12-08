@@ -889,5 +889,11 @@
   "error.TENANT_SUSPENDED": "该租户已停用，请联系平台管理员",
   "apps.clientIdOptional": "留空自动创建",
   "apps.clientIdHint": "留空时会自动创建一个 OAuth 客户端（confidential + authorization_code + openid）。",
-  "apps.clientCreateFailed": "自动创建 OAuth 客户端失败"
+  "apps.clientCreateFailed": "自动创建 OAuth 客户端失败",
+  "apps.provision": "接入配置",
+  "apps.provisionTitle": "接入配置（令牌只显示一次）",
+  "apps.provisionHint": "把下面这段贴到应用端的环境变量里。服务令牌的明文只在这里显示一次，关闭后无法再查看（需要时点「接入配置」重新生成）。",
+  "apps.copy": "一键复制",
+  "apps.copied": "已复制",
+  "apps.provisionFailed": "生成接入配置失败"
 }
