@@ -1,5 +1,19 @@
 # CHANGELOG — external-module-integration
 
+## 2026-12-09 契约版本真正可发布
+
+此前版本是**硬编码 `v1`** —— 加 `v2.md` 不会出现在任何地方。现在改为目录驱动：
+
+- 契约根下每个 `v<N>.md` 就是一个已发布版本；
+- 可选的 `vN/` 目录在该版本视图中覆盖根目录同名文件；
+- 根目录 `stable` 文件指定稳定版本（缺省取最高版本）；
+- `GET /contracts/external-module/index.json` 列出全部版本（新的在前），
+  每项带 `apiVersion` / `entry` / `index` / `baseUrl` / `releasedAt`；
+- 未知版本 → 404 JSON（`CONTRACT_VERSION_UNKNOWN` + `availableVersions`）；
+- 各版本索引隔离：`v1` 视图不会列出 `v2.md`。
+
+⚠️ 当前在**启动时扫描**：加/改版本后需要重启平台。
+
 ## 2026-12-09 契约反馈 v4（收尾两项）
 
 ### OpenAPI 的 `revision` 类型
