@@ -160,6 +160,9 @@ pub fn router(state: AppConfigState) -> Router {
         // 变更历史与回滚（契约 §9.7）。
         .route("/api/config/apps/{app_id}/history", get(list_history))
         .route("/api/config/apps/{app_id}/rollback", post(rollback))
+        // 导出 / 导入（契约 §9.9；用户层禁止导出）。
+        .route("/api/config/apps/{app_id}/export", get(export_config))
+        .route("/api/config/apps/{app_id}/import", post(import_config))
         .with_state(state)
 }
 
@@ -677,6 +680,166 @@ async fn rollback(
             "scope": change.scope.as_str(),
             "changedKeys": change.changed_keys,
             "rolledBack": body.history_id,
+        })),
+    )
+        .into_response()
+}
+
+/// 解析导出/导入的层（只允许 platform / tenant）。
+fn export_scope(raw: Option<&str>) -> Result<ConfigScope, Response> {
+    match raw.map(str::trim).filter(|value| !value.is_empty()) {
+        None | Some("tenant") => Ok(ConfigScope::Tenant),
+        Some("platform") => Ok(ConfigScope::Platform),
+        Some("user") => Err(problem(
+            StatusCode::BAD_REQUEST,
+            "CONFIG_SCOPE_NOT_ALLOWED",
+            "user-scoped configuration is not exportable (§9.9)",
+        )),
+        Some(other) => Err(problem(
+            StatusCode::BAD_REQUEST,
+            "CONFIG_SCOPE_NOT_ALLOWED",
+            format!("unknown scope {other}"),
+        )),
+    }
+}
+
+/// 导出某一层的配置（platform / tenant；用户层禁止）。
+async fn export_config(
+    State(state): State<AppConfigState>,
+    Path(app_id): Path<String>,
+    Query(query): Query<std::collections::HashMap<String, String>>,
+    caller: Option<Extension<Caller>>,
+) -> Response {
+    let Some(Extension(caller)) = caller else {
+        return problem(
+            StatusCode::FORBIDDEN,
+            "INSUFFICIENT_PERMISSION",
+            "service tokens cannot export configuration",
+        );
+    };
+    if let Some(response) = state.read_denied(&caller, &app_id) {
+        return response;
+    }
+    let scope = match export_scope(query.get("scope").map(String::as_str)) {
+        Ok(scope) => scope,
+        Err(response) => return response,
+    };
+    let target = ConfigTarget::new(app_id.clone(), caller.tenant_id.clone());
+    let values = state.service.layer_all(&target, scope);
+    let entries: Vec<Value> = values
+        .into_iter()
+        .map(|(key, value)| json!({ "key": key, "value": value }))
+        .collect();
+    Json(json!({
+        "appId": app_id,
+        "scope": scope.as_str(),
+        "exportedAt": now_utc(),
+        "entries": entries,
+    }))
+    .into_response()
+}
+
+/// 导入某一层的配置：走**与正常写入完全相同**的路径
+/// （校验 → 落库 + 历史 → 改内存 → 广播 → 审计）。
+async fn import_config(
+    State(state): State<AppConfigState>,
+    Path(app_id): Path<String>,
+    caller: Option<Extension<Caller>>,
+    Json(body): Json<WriteBody>,
+) -> Response {
+    let Some(Extension(caller)) = caller else {
+        return problem(
+            StatusCode::FORBIDDEN,
+            "INSUFFICIENT_PERMISSION",
+            "service tokens cannot write configuration",
+        );
+    };
+    let scope = match export_scope(Some(body.scope.as_str())) {
+        Ok(scope) => scope,
+        Err(response) => return response,
+    };
+    if body
+        .tenant_id
+        .as_deref()
+        .is_some_and(|tenant| tenant != caller.tenant_id)
+    {
+        return problem(
+            StatusCode::FORBIDDEN,
+            "INSUFFICIENT_PERMISSION",
+            "tenant mismatch",
+        );
+    }
+    if let Some(response) = state.write_denied(&caller, &app_id, scope, None) {
+        return response;
+    }
+
+    let entries: Vec<(String, Value)> = body
+        .entries
+        .into_iter()
+        .map(|entry| (entry.key, entry.value))
+        .collect();
+    let target = ConfigTarget::new(app_id.clone(), caller.tenant_id.clone());
+    let keys = match state.service.validate_write(&target, scope, &entries) {
+        Ok(keys) => keys,
+        Err(err) => return problem(StatusCode::BAD_REQUEST, err.code, err.message),
+    };
+
+    if let Some(store) = &state.store {
+        let ctx = RequestContext::new().with_tenant(caller.tenant_id.clone());
+        let before = serde_json::Value::Object(
+            state
+                .service
+                .layer_values(&target, scope, &keys)
+                .into_iter()
+                .collect(),
+        );
+        let after = serde_json::Value::Object(
+            entries
+                .iter()
+                .map(|(key, value)| (key.clone(), value.clone()))
+                .collect(),
+        );
+        let history = crate::app_config_store::HistoryWrite {
+            revision: i64::try_from(state.service.revision().saturating_add(1))
+                .unwrap_or(i64::MAX),
+            changed_keys: keys.clone(),
+            before,
+            after,
+            actor_id: caller.user_id.clone().unwrap_or_default(),
+        };
+        if let Err(error) = store
+            .upsert_with_history(&ctx, scope, &app_id, None, &entries, Some(&history))
+            .await
+        {
+            return problem(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "CONFIG_PERSIST_FAILED",
+                format!("配置未导入（持久化失败）：{error}"),
+            );
+        }
+        store.notify_change(&app_id).await;
+    }
+
+    let change = match state.service.apply_write(&target, scope, &entries, keys) {
+        Ok(change) => change,
+        Err(err) => return problem(StatusCode::BAD_REQUEST, err.code, err.message),
+    };
+    if let Some(sink) = &state.audit {
+        if let Err(error) = record_config_audit(sink.as_ref(), &change).await {
+            return problem(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "AUDIT_SINK_UNAVAILABLE",
+                format!("配置已导入，但审计写入失败：{error}"),
+            );
+        }
+    }
+    (
+        StatusCode::OK,
+        Json(json!({
+            "imported": change.changed_keys.len(),
+            "revision": change.revision,
+            "scope": change.scope.as_str(),
+            "changedKeys": change.changed_keys,
         })),
     )
         .into_response()

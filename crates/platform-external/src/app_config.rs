@@ -545,6 +545,27 @@ impl AppConfigService {
         out
     }
 
+    /// 读某一层的**全部值**（导出用；导入/导出不涉及用户层）。
+    pub fn layer_all(
+        &self,
+        target: &ConfigTarget,
+        scope: ConfigScope,
+    ) -> BTreeMap<String, Value> {
+        let layers = self.layers.read().unwrap_or_else(|e| e.into_inner());
+        let layer = match scope {
+            ConfigScope::Platform => layers.platform.get(&target.app_id),
+            ConfigScope::Tenant => layers
+                .tenant
+                .get(&(target.tenant_id.clone(), target.app_id.clone())),
+            ConfigScope::User => layers.user.get(&(
+                target.tenant_id.clone(),
+                target.user_id.clone().unwrap_or_default(),
+                target.app_id.clone(),
+            )),
+        };
+        layer.cloned().unwrap_or_default()
+    }
+
     /// 清空**全部**缓存（跨实例广播收到变更时调用，TD-096）。
     pub fn invalidate_all(&self) {
         self.cache
