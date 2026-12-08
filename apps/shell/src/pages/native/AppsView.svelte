@@ -42,14 +42,32 @@
     if (registering) {
       return;
     }
-    if (newClientId.trim() === '' || newDisplayName.trim() === '') {
+    if (newDisplayName.trim() === '') {
       notice = { tone: 'danger', text: $i18n.t('apps.registerRequired') };
       return;
     }
     registering = true;
     try {
+      // ⚠️ clientId 留空 → **先自动建一个 OAuth 客户端**再注册应用。
+      //
+      // 契约里 `clientId` 是必填且必须指向已存在的客户端；新租户没有任何客户端，
+      // 让用户「先去别处建客户端再回来填 ID」是死路（他根本不知道该填什么）。
+      let clientId = newClientId.trim();
+      if (clientId === '') {
+        const created = (await props.client.post('/api/oauth/clients', {
+          name: newDisplayName.trim(),
+          clientType: 'confidential',
+          redirectUris: ['https://app.local/callback'],
+          allowedGrantTypes: ['authorization_code'],
+          allowedScopes: ['openid'],
+        })) as { clientId?: string };
+        clientId = created?.clientId ?? '';
+        if (clientId === '') {
+          throw new Error($i18n.t('apps.clientCreateFailed'));
+        }
+      }
       await createApp(props.client, {
-        clientId: newClientId.trim(),
+        clientId,
         displayName: newDisplayName.trim(),
         moduleId: newModuleId.trim() || undefined,
         launchUrl: newLaunchUrl.trim() || undefined,
@@ -160,7 +178,8 @@
     <div class="pb-form-grid">
       <label class="pb-field">
         <span>clientId</span>
-        <input class="pb-input" type="text" bind:value={newClientId} placeholder="client-A" />
+        <input class="pb-input" type="text" bind:value={newClientId} placeholder={$i18n.t('apps.clientIdOptional')} />
+        <small class="pb-hint">{$i18n.t('apps.clientIdHint')}</small>
       </label>
       <label class="pb-field">
         <span>{$i18n.t('common.colApp')}</span>

@@ -69,7 +69,7 @@
   "apps.pageDesc": "The workbench shows every registered app.",
   "apps.registered": "App registered",
   "apps.registerFailed": "Registration failed",
-  "apps.registerRequired": "clientId and display name are required",
+  "apps.registerRequired": "The display name is required",
   "apps.colIntegration": "Integration",
   "apps.moduleHint": "Module id (optional, ^[a-z][a-z0-9-]*$)",
   "apps.manifestNone": "Not connected",
@@ -886,5 +886,8 @@
   "tenants.empty": "No tenants yet",
   "tenants.emptyHint": "Use “New tenant” to create the first one",
   "tenants.searchHint": "Search by tenant ID or name",
-  "error.TENANT_SUSPENDED": "This tenant is suspended; contact the platform administrator"
+  "error.TENANT_SUSPENDED": "This tenant is suspended; contact the platform administrator",
+  "apps.clientIdOptional": "leave blank to auto-create",
+  "apps.clientIdHint": "When blank, an OAuth client is created automatically (confidential + authorization_code + openid).",
+  "apps.clientCreateFailed": "Failed to create the OAuth client automatically"
 }

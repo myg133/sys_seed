@@ -69,7 +69,7 @@
   "apps.pageDesc": "工作台展示全部已注册应用；导航只展示填写了入口地址的应用。",
   "apps.registered": "应用已注册",
   "apps.registerFailed": "注册失败",
-  "apps.registerRequired": "clientId 与展示名必填",
+  "apps.registerRequired": "展示名必填",
   "apps.colIntegration": "接入",
   "apps.moduleHint": "接入标识（可选，^[a-z][a-z0-9-]*$）",
   "apps.manifestNone": "未接入",
@@ -886,5 +886,8 @@
   "tenants.empty": "还没有租户",
   "tenants.emptyHint": "点右上角「新建租户」创建第一个",
   "tenants.searchHint": "搜索租户 ID 或名称",
-  "error.TENANT_SUSPENDED": "该租户已停用，请联系平台管理员"
+  "error.TENANT_SUSPENDED": "该租户已停用，请联系平台管理员",
+  "apps.clientIdOptional": "留空自动创建",
+  "apps.clientIdHint": "留空时会自动创建一个 OAuth 客户端（confidential + authorization_code + openid）。",
+  "apps.clientCreateFailed": "自动创建 OAuth 客户端失败"
 }
