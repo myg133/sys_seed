@@ -895,5 +895,7 @@
   "apps.provisionHint": "把下面这段贴到应用端的环境变量里。服务令牌的明文只在这里显示一次，关闭后无法再查看（需要时点「接入配置」重新生成）。",
   "apps.copy": "一键复制",
   "apps.copied": "已复制",
-  "apps.provisionFailed": "生成接入配置失败"
+  "apps.provisionFailed": "生成接入配置失败",
+  "apps.appIdLabel": "应用 ID（可选）",
+  "apps.appIdHint": "留空自动生成 app-<uuid>。要接外部模块（manifest）请填合法 slug（小写字母/数字/连字符，如 aibridge-anchnet）—— manifest 的 id 必须与它一致。"
 }

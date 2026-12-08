@@ -37,6 +37,7 @@
   let provisionCopied = $state(false);
   let provisioning = $state(false);
   let registering = $state(false);
+  let newAppId = $state('');
   let newClientId = $state('');
   let newDisplayName = $state('');
   let newModuleId = $state('');
@@ -73,6 +74,7 @@
         }
       }
       const app = await createApp(props.client, {
+        appId: newAppId.trim() || undefined,
         clientId,
         displayName: newDisplayName.trim(),
         moduleId: newModuleId.trim() || undefined,
@@ -80,6 +82,7 @@
         sortOrder: Number(newSortOrder) || 0,
       });
       registerOpen = false;
+      newAppId = '';
       newClientId = '';
       newDisplayName = '';
       newModuleId = '';
@@ -240,6 +243,11 @@
   onClose={() => (registerOpen = false)}
 >
     <div class="pb-form-grid">
+      <label class="pb-field">
+        <span>{$i18n.t('apps.appIdLabel')}</span>
+        <input class="pb-input" type="text" bind:value={newAppId} placeholder="aibridge-anchnet" />
+        <small class="pb-hint">{$i18n.t('apps.appIdHint')}</small>
+      </label>
       <label class="pb-field">
         <span>clientId</span>
         <input class="pb-input" type="text" bind:value={newClientId} placeholder={$i18n.t('apps.clientIdOptional')} />

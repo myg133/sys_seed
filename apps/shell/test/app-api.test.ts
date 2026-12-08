@@ -405,7 +405,12 @@ describe('请求体只带白名单 + 有值的字段', () => {
     expect(body).toEqual({ clientId: 'client-A', displayName: '差旅报销', sortOrder: 0 });
   });
 
-  it('PATCH 与 POST 同一白名单，且不发响应侧字段（scopes / appId / status 即使在输入里出现也不发）', () => {
+  it('POST 允许显式 appId（创建时可指定 slug）', () => {
+    const body = buildCreateBody({ appId: 'aibridge-anchnet', clientId: 'c', displayName: 'AI-Bridge' });
+    expect(body).toEqual({ appId: 'aibridge-anchnet', clientId: 'c', displayName: 'AI-Bridge' });
+  });
+
+  it('PATCH 不发 appId（id 不可变），也不发其它响应侧字段', () => {
     const input = {
       clientId: 'c',
       launchUrl: 'https://x.example/',
@@ -414,6 +419,7 @@ describe('请求体只带白名单 + 有值的字段', () => {
     };
     const body = buildPatchBody(input);
     expect(Object.keys(body).sort()).toEqual(['clientId', 'launchUrl']);
+    expect(body).not.toHaveProperty('appId');
   });
 
   it('sortOrder 非数字 / NaN 不发', () => {

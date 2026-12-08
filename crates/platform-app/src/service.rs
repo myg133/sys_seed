@@ -195,7 +195,15 @@ impl AppService {
             .insert_app(
                 ctx,
                 &NewApp {
-                    id: format!("{APP_ID_PREFIX}{}", uuid::Uuid::new_v4()),
+                    id: match body
+                        .app_id
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|value| !value.is_empty())
+                    {
+                        Some(value) => validate_app_id(value)?,
+                        None => format!("{APP_ID_PREFIX}{}", uuid::Uuid::new_v4()),
+                    },
                     client_id: client_id.clone(),
                     display_name,
                     description: body.description.clone(),
@@ -728,6 +736,28 @@ fn module_item(menu: &MenuSpec) -> NavigationItem {
 }
 
 /// 必填值：`None` / 空白 → `APP_INVALID_REQUEST`。
+/// 应用 ID 规则：`^[a-z][a-z0-9]*(-[a-z][a-z0-9]*)*$`，3–63 字符。
+///
+/// 与 manifest 校验器**同一套规则**：manifest 的 `id` 必须等于 appId，
+/// 配置键前缀是 `app.<id>.`；UUID 形式（`app-0e9c-1211-…`）会被拒。
+fn validate_app_id(value: &str) -> Result<String, ServiceError> {
+    let trimmed = value.trim();
+    let len_ok = (3..=63).contains(&trimmed.len());
+    let segments_ok = trimmed.split('-').all(|segment| {
+        let mut chars = segment.chars();
+        chars.next().is_some_and(|c| c.is_ascii_lowercase())
+            && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
+    });
+    if len_ok && segments_ok {
+        Ok(trimmed.to_string())
+    } else {
+        Err(AppError::InvalidRequest {
+            reason: "the app id must be a lowercase slug (a-z, 0-9, hyphen; each segment starts with a letter)",
+        }
+        .into())
+    }
+}
+
 fn required_value(value: Option<&str>, reason: &'static str) -> Result<String, ServiceError> {
     match value.map(str::trim) {
         Some(trimmed) if !trimmed.is_empty() => Ok(trimmed.to_string()),

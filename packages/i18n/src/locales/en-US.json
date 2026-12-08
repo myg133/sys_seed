@@ -895,5 +895,7 @@
   "apps.provisionHint": "Paste these into the application's environment. The service token is shown only once; close this dialog and it cannot be recovered (use “Credentials” to issue a new one).",
   "apps.copy": "Copy all",
   "apps.copied": "Copied",
-  "apps.provisionFailed": "Failed to build the credentials"
+  "apps.provisionFailed": "Failed to build the credentials",
+  "apps.appIdLabel": "App ID (optional)",
+  "apps.appIdHint": "Leave blank to auto-generate app-<uuid>. For external modules (manifest) provide a lowercase slug (e.g. aibridge-anchnet) — the manifest id must match it."
 }

@@ -193,6 +193,14 @@ impl From<AppRow> for AppAccessRow {
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CreateAppBody {
+    /// 应用 ID（可选）。留空 → `app-<uuid>`。
+    ///
+    /// ⚠️ 要接入外部模块（manifest）**必须**给合法 slug：
+    /// manifest 的 `id` 必须等于 appId，且规则是
+    /// `^[a-z][a-z0-9]*(-[a-z][a-z0-9]*)*$` —— `app-<uuid>` 里的 UUID 段
+    /// 可能数字开头，manifest 校验会拒绝。配置键前缀也是 `app.<appId>.`。
+    #[serde(default)]
+    pub app_id: Option<String>,
     /// 引用的 client（**必填**）。
     #[serde(default)]
     pub client_id: Option<String>,

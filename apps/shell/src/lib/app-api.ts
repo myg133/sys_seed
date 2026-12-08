@@ -250,6 +250,13 @@ export type NavigationItem = ModuleNavigationItem | AppNavigationItem;
 
 /** 建应用 / 改应用的输入（全部可选 —— `PATCH` 是任意子集）。 */
 export interface AppInput {
+  /**
+   * 应用 ID（可选，**只在创建时有效**）。留空 → `app-<uuid>`。
+   *
+   * ⚠️ 要接入外部模块（manifest）必须给合法 slug —— manifest 的 `id`
+   * 必须等于 appId，UUID 段以数字开头会被 manifest 校验拒绝。
+   */
+  readonly appId?: string;
   /** 所属 client（**建的时候必填**）。 */
   readonly clientId?: string;
   /** 展示名（建的时候必填）。 */
@@ -605,6 +612,16 @@ export function browserAppEnv(): AppPageEnv {
  * `sortOrder` 是数字 → `0` 是**合法值**，不能当空值丢掉。
  */
 export function buildCreateBody(input: AppInput): Record<string, unknown> {
+  const body = buildWritableFields(input);
+  // ⚠️ `appId` **只在创建时**发（PATCH 不能改 id）。
+  if (typeof input.appId === 'string' && input.appId !== '') {
+    body['appId'] = input.appId;
+  }
+  return body;
+}
+
+/** PATCH 与 POST 共用的白名单字段（**不含** `appId`：id 不可变）。 */
+function buildWritableFields(input: AppInput): Record<string, unknown> {
   const body: Record<string, unknown> = {};
   for (const field of APP_WRITABLE_FIELDS) {
     if (field === 'sortOrder') {
@@ -630,7 +647,7 @@ export function buildCreateBody(input: AppInput): Record<string, unknown> {
  * → 必须用 `DELETE /api/apps/{appId}/launch-url`。
  */
 export function buildPatchBody(input: AppInput): Record<string, unknown> {
-  return buildCreateBody(input);
+  return buildWritableFields(input);
 }
 
 /** 表格行（展示用的扁平结构）。 */
