@@ -601,6 +601,94 @@ impl IamService {
         self.store.list_idps(ctx).await.map_err(internal)
     }
 
+    /// 创建 IdP（需要 `iam:sso:write`）。
+    pub async fn create_idp(
+        &self,
+        ctx: &RequestContext,
+        user_id: &str,
+        body: &crate::sso::idps::IdpBody,
+    ) -> Result<crate::sso::idps::IdpView, IamError> {
+        self.require_sso_write(ctx, user_id).await?;
+        crate::sso::idps::validate_body(body, true)
+            .map_err(|reason| IamError::InvalidRequest { reason })?;
+        if !self.store.insert_idp(ctx, body).await.map_err(internal)? {
+            return Err(IamError::Conflict {
+                reason: "an idp with the same id already exists",
+            });
+        }
+        let id = body.id.as_deref().unwrap_or_default().trim().to_string();
+        self.store
+            .get_idp(ctx, &id)
+            .await
+            .map_err(internal)?
+            .ok_or(IamError::Internal {
+                reason: "the idp was not persisted".to_string(),
+            })
+    }
+
+    /// 更新 IdP（需要 `iam:sso:write`）。
+    pub async fn update_idp(
+        &self,
+        ctx: &RequestContext,
+        user_id: &str,
+        id: &str,
+        body: &crate::sso::idps::IdpBody,
+    ) -> Result<crate::sso::idps::IdpView, IamError> {
+        self.require_sso_write(ctx, user_id).await?;
+        crate::sso::idps::validate_body(body, false)
+            .map_err(|reason| IamError::InvalidRequest { reason })?;
+        if !self.store.update_idp(ctx, id, body).await.map_err(internal)? {
+            return Err(IamError::NotFound { resource: "idp" });
+        }
+        self.store
+            .get_idp(ctx, id)
+            .await
+            .map_err(internal)?
+            .ok_or(IamError::Internal {
+                reason: "the idp was not persisted".to_string(),
+            })
+    }
+
+    /// 删除 IdP（需要 `iam:sso:write`）。
+    pub async fn delete_idp(
+        &self,
+        ctx: &RequestContext,
+        user_id: &str,
+        id: &str,
+    ) -> Result<(), IamError> {
+        self.require_sso_write(ctx, user_id).await?;
+        if !self.store.delete_idp(ctx, id).await.map_err(internal)? {
+            return Err(IamError::NotFound { resource: "idp" });
+        }
+        Ok(())
+    }
+
+    /// 要求当前用户持有 `iam:sso:write`（未注入权限源 → 500，fail closed）。
+    async fn require_sso_write(
+        &self,
+        ctx: &RequestContext,
+        user_id: &str,
+    ) -> Result<(), IamError> {
+        let Some(provider) = self.permission_provider.get() else {
+            return Err(IamError::Internal {
+                reason: "the permission provider is not installed".to_string(),
+            });
+        };
+        let permissions = provider
+            .effective_permissions(ctx, user_id)
+            .await
+            .map_err(|_| IamError::Internal {
+                reason: "the permission provider failed".to_string(),
+            })?;
+        if permissions.iter().any(|code| code == "iam:sso:write") {
+            Ok(())
+        } else {
+            Err(IamError::InsufficientPermission {
+                reason: "iam:sso:write",
+            })
+        }
+    }
+
     /// 注入租户状态来源（REQ-023，**启动期一次**）。
     ///
     /// 注入后登录会拒绝已停用的租户（`403 TENANT_SUSPENDED`，**在验密之前**）。

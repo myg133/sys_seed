@@ -326,6 +326,43 @@ impl IamStore {
         crate::sso::idps::list_idps(&self.db, ctx).await
     }
 
+    /// 创建 IdP（id 冲突 → `false`）。
+    pub async fn insert_idp(
+        &self,
+        ctx: &RequestContext,
+        body: &crate::sso::idps::IdpBody,
+    ) -> Result<bool, platform_db::DbError> {
+        crate::sso::idps::insert_idp(&self.db, ctx, body).await
+    }
+
+    /// 更新 IdP（不存在 → `false`）。
+    pub async fn update_idp(
+        &self,
+        ctx: &RequestContext,
+        id: &str,
+        body: &crate::sso::idps::IdpBody,
+    ) -> Result<bool, platform_db::DbError> {
+        crate::sso::idps::update_idp(&self.db, ctx, id, body).await
+    }
+
+    /// 删除 IdP（不存在 → `false`）。
+    pub async fn delete_idp(
+        &self,
+        ctx: &RequestContext,
+        id: &str,
+    ) -> Result<bool, platform_db::DbError> {
+        crate::sso::idps::delete_idp(&self.db, ctx, id).await
+    }
+
+    /// 读一个 IdP。
+    pub async fn get_idp(
+        &self,
+        ctx: &RequestContext,
+        id: &str,
+    ) -> Result<Option<crate::sso::idps::IdpView>, platform_db::DbError> {
+        crate::sso::idps::get_idp(&self.db, ctx, id).await
+    }
+
     /// 表名（带 schema 前缀）。
     fn table(&self, name: &str) -> String {
         self.db.table(name)

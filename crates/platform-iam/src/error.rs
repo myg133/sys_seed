@@ -231,6 +231,16 @@ pub enum IamError {
         resource: &'static str,
     },
     /// 与当前状态冲突。
+    /// 权限不足（403）：需要某个权限点而当前用户没有。
+    InsufficientPermission {
+        /// 面向开发者的英文原因（缺哪个权限点）。
+        reason: &'static str,
+    },
+    /// 请求体不合法（字段缺失 / 格式错 / 该版本不支持的协议）。
+    InvalidRequest {
+        /// 面向开发者的英文原因。
+        reason: &'static str,
+    },
     Conflict {
         /// 面向开发者的英文原因。
         reason: &'static str,
@@ -327,6 +337,10 @@ impl IamError {
             Self::TenantContextMissing => code::TENANT_CONTEXT_MISSING,
             Self::Unauthenticated => code::UNAUTHENTICATED,
             Self::NotFound { .. } => code::NOT_FOUND,
+            Self::InsufficientPermission { .. } => {
+                platform_core::problem::CODE_INSUFFICIENT_PERMISSION
+            }
+            Self::InvalidRequest { .. } => platform_core::problem::CODE_INVALID_REQUEST,
             Self::Conflict { .. } => code::CONFLICT,
             Self::NotImplemented { .. } => code::NOT_IMPLEMENTED,
             Self::Internal { .. } => code::INTERNAL_ERROR,
@@ -373,6 +387,8 @@ impl IamError {
             Self::LoginRateLimited { .. } => StatusCode::TOO_MANY_REQUESTS,
             Self::TenantContextMissing => StatusCode::UNAUTHORIZED,
             Self::NotFound { .. } => StatusCode::NOT_FOUND,
+            Self::InsufficientPermission { .. } => StatusCode::FORBIDDEN,
+            Self::InvalidRequest { .. } => StatusCode::BAD_REQUEST,
             Self::Conflict { .. } => StatusCode::CONFLICT,
             Self::NotImplemented { .. } => StatusCode::NOT_IMPLEMENTED,
             Self::Internal { .. } => StatusCode::INTERNAL_SERVER_ERROR,
@@ -436,6 +452,10 @@ impl IamError {
             Self::TenantContextMissing => "the tenant context is missing".to_string(),
             Self::Unauthenticated => "authentication is required".to_string(),
             Self::NotFound { resource } => format!("the {resource} was not found"),
+            Self::InsufficientPermission { reason } => {
+                format!("the current role does not grant the permission `{reason}`")
+            }
+            Self::InvalidRequest { reason } => format!("the request is invalid: {reason}"),
             Self::Conflict { reason } => (*reason).to_string(),
             Self::NotImplemented { feature } => format!("{feature} is not implemented"),
             Self::Internal { reason } => format!("an internal error occurred: {reason}"),

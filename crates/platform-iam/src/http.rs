@@ -32,7 +32,7 @@ use axum::extract::{FromRequestParts, Path, Query, Request, State};
 use axum::http::{HeaderMap, Method, StatusCode, Uri, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{delete, get, post};
+use axum::routing::{delete, get, post, patch};
 use axum::{Json, Router};
 use platform_core::RequestContext;
 use serde::Serialize;
@@ -379,7 +379,8 @@ pub fn router<S2>(state: Arc<IamState>) -> Router<S2> {
         .route("/mfa/enroll", post(mfa_enroll))
         .route("/mfa/verify", post(mfa_verify))
         // 租户级 IdP 管理（ADR-0002 D3）：需要登录；写操作在下一轮接 `iam:sso:write`。
-        .route("/sso/idps", get(list_idps))
+        .route("/sso/idps", get(list_idps).post(create_idp))
+        .route("/sso/idps/{id}", patch(update_idp).delete(delete_idp))
         .layer(middleware::from_fn_with_state(state.clone(), idempotency))
         .layer(middleware::from_fn(tenant_context))
         .with_state(state)
@@ -394,6 +395,53 @@ async fn list_idps(
 ) -> Response {
     match state.service.list_idps(&ctx).await {
         Ok(rows) => Json(rows).into_response(),
+        Err(error) => problem_response(&error, &ctx, uri.path()),
+    }
+}
+
+/// 创建 IdP（`iam:sso:write`）。
+async fn create_idp(
+    State(state): State<Arc<IamState>>,
+    TenantContext(ctx): TenantContext,
+    uri: Uri,
+    auth: Authenticated,
+    Json(body): Json<crate::sso::idps::IdpBody>,
+) -> Response {
+    match state.service.create_idp(&ctx, &auth.user_id, &body).await {
+        Ok(view) => (StatusCode::CREATED, Json(view)).into_response(),
+        Err(error) => problem_response(&error, &ctx, uri.path()),
+    }
+}
+
+/// 更新 IdP（`iam:sso:write`）。
+async fn update_idp(
+    State(state): State<Arc<IamState>>,
+    TenantContext(ctx): TenantContext,
+    uri: Uri,
+    auth: Authenticated,
+    Path(id): Path<String>,
+    Json(body): Json<crate::sso::idps::IdpBody>,
+) -> Response {
+    match state
+        .service
+        .update_idp(&ctx, &auth.user_id, &id, &body)
+        .await
+    {
+        Ok(view) => Json(view).into_response(),
+        Err(error) => problem_response(&error, &ctx, uri.path()),
+    }
+}
+
+/// 删除 IdP（`iam:sso:write`）。
+async fn delete_idp(
+    State(state): State<Arc<IamState>>,
+    TenantContext(ctx): TenantContext,
+    uri: Uri,
+    auth: Authenticated,
+    Path(id): Path<String>,
+) -> Response {
+    match state.service.delete_idp(&ctx, &auth.user_id, &id).await {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
         Err(error) => problem_response(&error, &ctx, uri.path()),
     }
 }
