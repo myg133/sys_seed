@@ -19,7 +19,7 @@
 //! | `GET /contracts/external-module/{version}/` | 该版本索引（文件清单 + sha256） |
 //! | `GET /contracts/external-module/{version}/index.json` | 同上（显式文件名） |
 //! | `GET /contracts/external-module/{version}/<path>` | 该版本的文件 |
-//! | `GET /.well-known/external-module-contract` | 301 → stable 版本的 `index.json` |
+//! | `GET /.well-known/external-module-contract` | 308 → **固定地址** `index.json` |
 //!
 //! 未发布的版本（`/v9/`、`/latest/`）返回 **404 JSON**（`CONTRACT_VERSION_UNKNOWN`
 //! + `availableVersions`），**不会**落到前端 SPA 的 HTML。
@@ -63,6 +63,8 @@ pub struct ContractVersion {
     pub api_version: String,
     /// 版本入口文件（`v1.md`）。
     pub entry: String,
+    /// 版本描述（入口文件的首行标题，去掉 `#`）；空则省略。
+    pub description: Option<String>,
     /// 发布时间（入口文件的 mtime，RFC 3339）。
     pub released_at: Option<String>,
     /// 版本专属目录（存在时覆盖根目录同名文件）。
@@ -125,11 +127,10 @@ pub fn router(state: ContractsState) -> Router {
         // 旧地址只做重定向：契约内容**只在一个路径**下（不分裂成两处）。
         .route(
             "/.well-known/external-module-contract",
-            get(|State(state): State<Arc<ContractsState>>| async move {
-                let stable = state.stable.to_string();
-                axum::response::Redirect::permanent(&format!(
-                    "{DISCOVERY_PREFIX}/{stable}/index.json"
-                ))
+            // 版本说明**只有一份**，固定在 `{DISCOVERY_PREFIX}/index.json` ——
+            // 不能重定向到某个版本的目录里（否则「版本说明」又跟着版本走了）。
+            get(|| async {
+                axum::response::Redirect::permanent(&format!("{DISCOVERY_PREFIX}/index.json"))
             }),
         )
         // 版本发现。
@@ -157,6 +158,7 @@ async fn discovery(State(state): State<Arc<ContractsState>>) -> Response {
                 "version": version.version,
                 "apiVersion": version.api_version,
                 "entry": version.entry,
+                "description": version.description,
                 "index": format!("{}/index.json", version.base_url()),
                 "baseUrl": version.base_url(),
                 "releasedAt": version.released_at,
@@ -271,6 +273,18 @@ fn parse_version_entry(name: &str) -> Option<(u64, String)> {
     Some((number.parse().ok()?, format!("v{number}")))
 }
 
+/// 入口文件首行的 `# 标题`（去掉井号与空白）。
+fn read_entry_description(path: &Path) -> Option<String> {
+    let text = std::fs::read_to_string(path).ok()?;
+    text.lines()
+        .next()
+        .map(str::trim)
+        .and_then(|line| line.strip_prefix('#'))
+        .map(str::trim)
+        .filter(|title| !title.is_empty())
+        .map(str::to_string)
+}
+
 fn read_trimmed(path: &Path) -> Option<String> {
     std::fs::read_to_string(path)
         .ok()
@@ -325,10 +339,12 @@ fn scan_versions(root: &Path) -> Vec<ContractVersion> {
                 has_overlay.then_some(overlay_path.as_path()),
                 &all_versions,
             );
+            let description = read_entry_description(&root.join(&entry));
             ContractVersion {
                 version,
                 api_version,
                 entry,
+                description,
                 released_at,
                 overlay: has_overlay.then_some(overlay_path),
                 index,
@@ -549,6 +565,13 @@ mod tests {
             .filter_map(|item| item["version"].as_str())
             .collect();
         assert_eq!(versions, vec!["v2", "v1"], "新的在前：{body}");
+        // 版本说明里要有描述（入口文件首行标题）与 path。
+        assert_eq!(value["versions"][0]["description"], "v2", "{body}");
+        assert_eq!(value["versions"][0]["entry"], "v2.md", "{body}");
+
+        // 固定地址的旧别名必须指向**版本发现**，不能指进某个版本目录。
+        let (status, _) = get(app.clone(), "/.well-known/external-module-contract").await;
+        assert_eq!(status, StatusCode::PERMANENT_REDIRECT);
 
         // v1 的清单里不能出现 v2 的正文。
         let (status, body) = get(app.clone(), "/contracts/external-module/v1/index.json").await;

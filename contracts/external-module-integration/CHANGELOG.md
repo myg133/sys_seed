@@ -7,8 +7,10 @@
 - 契约根下每个 `v<N>.md` 就是一个已发布版本；
 - 可选的 `vN/` 目录在该版本视图中覆盖根目录同名文件；
 - 根目录 `stable` 文件指定稳定版本（缺省取最高版本）；
-- `GET /contracts/external-module/index.json` 列出全部版本（新的在前），
-  每项带 `apiVersion` / `entry` / `index` / `baseUrl` / `releasedAt`；
+- `GET /contracts/external-module/index.json` 是**版本说明的唯一固定入口**，
+  列出全部版本（新的在前），每项带 `apiVersion` / `entry` / `description` /
+  `index` / `baseUrl` / `releasedAt`；
+- `/.well-known/external-module-contract` 308 到该固定入口（不再指向版本目录）；
 - 未知版本 → 404 JSON（`CONTRACT_VERSION_UNKNOWN` + `availableVersions`）；
 - 各版本索引隔离：`v1` 视图不会列出 `v2.md`。
 
