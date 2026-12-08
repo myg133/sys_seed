@@ -1,9 +1,14 @@
 //! 外部模块契约的**在线发布**（固定地址，供接入方 / agent 直接访问）。
 //!
+//! **所有内容都在同一个路径下**（契约正文、说明文档、schema、示例、索引）：
+//!
 //! | 端点 | 内容 |
 //! |---|---|
-//! | `GET /.well-known/external-module-contract` | index.json（版本、文件清单、sha256） |
-//! | `GET /contracts/external-module/v1/<path>` | 契约文件（v1.md / schema/ / openapi/ …） |
+//! | `GET /contracts/external-module/v1/` | 契约索引（版本 + 文件清单 + sha256） |
+//! | `GET /contracts/external-module/v1/index.json` | 同上（显式文件名，便于脚本取） |
+//! | `GET /contracts/external-module/v1/<path>` | 契约文件（v1.md / INTEGRATION-GUIDE.md / schema/ …） |
+//!
+//! `/.well-known/external-module-contract` 只做 **301 重定向** 到 `index.json`（兼容旧地址）。
 //!
 //! # 为什么要有固定地址
 //!
@@ -63,8 +68,21 @@ impl ContractsState {
 /// 构造路由（由装配层 merge 到根）。
 pub fn router(state: ContractsState) -> Router {
     Router::new()
-        .route("/.well-known/external-module-contract", get(index))
-        .route("/contracts/external-module/v1/{*path}", get(file))
+        // 旧地址只做重定向：契约内容**只在一个路径**下（不分裂成两处）。
+        .route(
+            "/.well-known/external-module-contract",
+            get(|| async {
+                axum::response::Redirect::permanent(&format!("{PUBLIC_PREFIX}/index.json"))
+            }),
+        )
+        // 不带尾斜杠也进同一入口（避免「两个看起来像目录的地址返回不同东西」）。
+        .route(
+            PUBLIC_PREFIX,
+            get(|| async { axum::response::Redirect::permanent(&format!("{PUBLIC_PREFIX}/")) }),
+        )
+        .route(&format!("{PUBLIC_PREFIX}/"), get(index))
+        .route(&format!("{PUBLIC_PREFIX}/index.json"), get(index))
+        .route(&format!("{PUBLIC_PREFIX}/{{*path}}"), get(file))
         .with_state(Arc::new(state))
 }
 
