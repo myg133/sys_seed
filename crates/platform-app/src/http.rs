@@ -91,6 +91,10 @@ struct Ctx {
     ctx: RequestContext,
     /// 调用方请求的原始路径。
     instance: String,
+    /// 当前会话的认证上下文（装配层中间件注入；未注入 = `None`）。
+    ///
+    /// 应用级认证策略按它判定；带策略的应用在 `None` 时**一律拒绝**（fail closed）。
+    session: Option<crate::model::SessionAuth>,
 }
 
 impl<S: Send + Sync> axum::extract::FromRequestParts<S> for Ctx {
@@ -106,7 +110,15 @@ impl<S: Send + Sync> axum::extract::FromRequestParts<S> for Ctx {
             .cloned()
             .unwrap_or_else(RequestContext::new);
         let instance = original_path(&parts.extensions, "/api/apps");
-        Ok(Ctx { ctx, instance })
+        let session = parts
+            .extensions
+            .get::<crate::model::SessionAuth>()
+            .cloned();
+        Ok(Ctx {
+            ctx,
+            instance,
+            session,
+        })
     }
 }
 
@@ -327,7 +339,7 @@ async fn fill_workspace_status(state: &AppState, view: &mut crate::model::Worksp
     );
 }
 
-async fn list_apps(State(state): State<Arc<AppState>>, Ctx { ctx, instance }: Ctx) -> Response {
+async fn list_apps(State(state): State<Arc<AppState>>, Ctx { ctx, instance, .. }: Ctx) -> Response {
     match state.service.list_apps(&ctx).await {
         Ok(mut rows) => {
             fill_manifest_status(&state, &mut rows).await;
@@ -340,7 +352,7 @@ async fn list_apps(State(state): State<Arc<AppState>>, Ctx { ctx, instance }: Ct
 /// 注册应用 → **201 CREATED**。
 async fn create_app(
     State(state): State<Arc<AppState>>,
-    Ctx { ctx, instance }: Ctx,
+    Ctx { ctx, instance, .. }: Ctx,
     ApiJson(body): ApiJson<CreateAppBody>,
 ) -> Response {
     // 接入标识先校验：非法就不建应用（避免建完再回滚）。
@@ -400,7 +412,7 @@ async fn create_app(
 async fn get_app(
     State(state): State<Arc<AppState>>,
     Path(app_id): Path<String>,
-    Ctx { ctx, instance }: Ctx,
+    Ctx { ctx, instance, .. }: Ctx,
 ) -> Response {
     match state.service.get_app(&ctx, &app_id).await {
         Ok(mut view) => {
@@ -415,7 +427,7 @@ async fn get_app(
 async fn update_app(
     State(state): State<Arc<AppState>>,
     Path(app_id): Path<String>,
-    Ctx { ctx, instance }: Ctx,
+    Ctx { ctx, instance, .. }: Ctx,
     ApiJson(body): ApiJson<UpdateAppBody>,
 ) -> Response {
     match state.service.update_app(&ctx, &app_id, &body).await {
@@ -428,7 +440,7 @@ async fn update_app(
 async fn delete_app(
     State(state): State<Arc<AppState>>,
     Path(app_id): Path<String>,
-    Ctx { ctx, instance }: Ctx,
+    Ctx { ctx, instance, .. }: Ctx,
 ) -> Response {
     match state.service.delete_app(&ctx, &app_id).await {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
@@ -440,7 +452,7 @@ async fn delete_app(
 async fn clear_launch_url(
     State(state): State<Arc<AppState>>,
     Path(app_id): Path<String>,
-    Ctx { ctx, instance }: Ctx,
+    Ctx { ctx, instance, .. }: Ctx,
 ) -> Response {
     match state.service.clear_launch_url(&ctx, &app_id).await {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
@@ -453,7 +465,7 @@ async fn clear_launch_url(
 // ---------------------------------------------------------------------------
 
 /// 工作台清单。
-async fn workspace(State(state): State<Arc<AppState>>, Ctx { ctx, instance }: Ctx) -> Response {
+async fn workspace(State(state): State<Arc<AppState>>, Ctx { ctx, instance, .. }: Ctx) -> Response {
     match state.service.workspace(&ctx).await {
         Ok(mut view) => {
             fill_workspace_status(&state, &mut view).await;
@@ -464,7 +476,7 @@ async fn workspace(State(state): State<Arc<AppState>>, Ctx { ctx, instance }: Ct
 }
 
 /// 最近访问。
-async fn recent(State(state): State<Arc<AppState>>, Ctx { ctx, instance }: Ctx) -> Response {
+async fn recent(State(state): State<Arc<AppState>>, Ctx { ctx, instance, .. }: Ctx) -> Response {
     match state.service.recent(&ctx).await {
         Ok(mut rows) => {
             fill_manifest_status(&state, &mut rows).await;
@@ -475,7 +487,7 @@ async fn recent(State(state): State<Arc<AppState>>, Ctx { ctx, instance }: Ctx) 
 }
 
 /// 常用应用。
-async fn frequent(State(state): State<Arc<AppState>>, Ctx { ctx, instance }: Ctx) -> Response {
+async fn frequent(State(state): State<Arc<AppState>>, Ctx { ctx, instance, .. }: Ctx) -> Response {
     match state.service.frequent(&ctx).await {
         Ok(mut rows) => {
             fill_manifest_status(&state, &mut rows).await;
@@ -486,7 +498,7 @@ async fn frequent(State(state): State<Arc<AppState>>, Ctx { ctx, instance }: Ctx
 }
 
 /// 导航项下发。
-async fn navigation(State(state): State<Arc<AppState>>, Ctx { ctx, instance }: Ctx) -> Response {
+async fn navigation(State(state): State<Arc<AppState>>, Ctx { ctx, instance, .. }: Ctx) -> Response {
     match state.service.navigation(&ctx).await {
         Ok(view) => Json(view).into_response(),
         Err(error) => service_problem_response(&error, &ctx, instance.as_str()),
@@ -497,9 +509,17 @@ async fn navigation(State(state): State<Arc<AppState>>, Ctx { ctx, instance }: C
 async fn record_access(
     State(state): State<Arc<AppState>>,
     Path(app_id): Path<String>,
-    Ctx { ctx, instance }: Ctx,
+    Ctx {
+        ctx,
+        instance,
+        session,
+    }: Ctx,
 ) -> Response {
-    match state.service.record_access(&ctx, &app_id).await {
+    match state
+        .service
+        .record_access(&ctx, &app_id, session.as_ref())
+        .await
+    {
         Ok(recorded) => Json(recorded).into_response(),
         Err(error) => service_problem_response(&error, &ctx, instance.as_str()),
     }

@@ -521,12 +521,25 @@ impl AppService {
         &self,
         ctx: &RequestContext,
         app_id: &str,
+        session: Option<&crate::model::SessionAuth>,
     ) -> Result<crate::model::AccessRecorded, ServiceError> {
         let app = self.require_app(ctx, app_id).await?;
         // 在册但 **hidden** 的应用**不可**记访问 —— 「不在册 / 不可见」的应用
         // 不该出现在最近 / 常用里（D268 的「只返回在册且 active」）。
         if app.status != status::ACTIVE {
             return Err(AppError::NotFound.into());
+        }
+        // 应用级认证策略（ADR-0002 D6 阶段 3）：不满足就不允许「打开」。
+        if crate::model::SessionAuth::required_by(&app) {
+            let Some(session) = session else {
+                return Err(AppError::AccessDenied {
+                    reason: "the session authentication context is missing",
+                }
+                .into());
+            };
+            session
+                .check(&app)
+                .map_err(|reason| AppError::AccessDenied { reason })?;
         }
         let row = self
             .store

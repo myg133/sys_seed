@@ -714,7 +714,7 @@ async fn serve() -> Result<(), Failure> {
     let app = if let Some((iam, checker, permissions)) = oauth_iam {
         let oauth_state = build_oauth_state(
             &config,
-            iam,
+            iam.clone(),
             config_service.clone(),
             audit_sink.clone(),
             checker,
@@ -745,7 +745,7 @@ async fn serve() -> Result<(), Failure> {
     let app = if let Some((iam, checker)) = app_iam.clone() {
         let app_state = build_app_state(
             &config,
-            iam,
+            iam.clone(),
             config_service.clone(),
             audit_sink.clone(),
             checker,
@@ -753,7 +753,15 @@ async fn serve() -> Result<(), Failure> {
             oauth_service.clone(),
         )
         .await?;
-        let app = app.nest("/api/apps", platform_app::http::router(app_state));
+        // 应用级认证策略（阶段 3）：把会话的 auth_provider / idp_id / MFA 状态
+        // 注入请求扩展，`platform-app` 在「打开应用」时据此判定。
+        let app_router = platform_app::http::router(app_state).layer(
+            axum::middleware::from_fn_with_state(
+                platform_server::app_session::AppSessionState { iam: iam.clone() },
+                platform_server::app_session::inject_session_auth,
+            ),
+        );
+        let app = app.nest("/api/apps", app_router);
         tracing::info!("应用接入已启用：/api/apps/*（注册表 / 工作台 / 最近 / 导航）");
         app
     } else {

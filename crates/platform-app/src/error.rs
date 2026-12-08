@@ -51,6 +51,8 @@ pub mod code {
     pub const LAUNCH_URL_INVALID: &str = "APP_LAUNCH_URL_INVALID";
     /// `icon_url` 的 scheme 非法。
     pub const ICON_URL_INVALID: &str = "APP_ICON_URL_INVALID";
+    /// 应用级认证策略拒绝（阶段 3）。
+    pub const ACCESS_DENIED: &str = "APP_ACCESS_DENIED";
     /// 缺必填字段 / 类型错 / 字段长度非法。
     pub const INVALID_REQUEST: &str = "APP_INVALID_REQUEST";
 }
@@ -87,6 +89,13 @@ pub enum AppError {
     LaunchUrlInvalid,
     /// `icon_url` 的 scheme 非法。
     IconUrlInvalid,
+    /// 应用级认证策略拒绝（阶段 3）。
+    ///
+    /// `reason` 是**固定的 ASCII 短语**（说明缺哪一项），不含任何请求值。
+    AccessDenied {
+        /// 面向开发者的英文原因。
+        reason: &'static str,
+    },
     /// 请求非法（缺必填 / 类型错 / 长度非法）。
     ///
     /// `reason` 是**固定的 ASCII 短语**，**不得**含任何请求值。
@@ -105,6 +114,7 @@ impl AppError {
             Self::ClientInvalid { .. } => code::CLIENT_INVALID,
             Self::LaunchUrlInvalid => code::LAUNCH_URL_INVALID,
             Self::IconUrlInvalid => code::ICON_URL_INVALID,
+            Self::AccessDenied { .. } => code::ACCESS_DENIED,
             Self::InvalidRequest { .. } => code::INVALID_REQUEST,
         }
     }
@@ -118,6 +128,7 @@ impl AppError {
             | Self::LaunchUrlInvalid
             | Self::IconUrlInvalid
             | Self::InvalidRequest { .. } => StatusCode::BAD_REQUEST,
+            Self::AccessDenied { .. } => StatusCode::FORBIDDEN,
         }
     }
 
@@ -138,6 +149,9 @@ impl AppError {
             }
             Self::IconUrlInvalid => {
                 "the icon url must be an absolute https url (http is not allowed)".to_string()
+            }
+            Self::AccessDenied { reason } => {
+                format!("the app cannot be opened with the current session: {reason}")
             }
             Self::InvalidRequest { reason } => format!("the app request is invalid: {reason}"),
         }

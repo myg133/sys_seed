@@ -113,6 +113,17 @@ pub struct LoginRequest {
     pub mfa_code: Option<String>,
 }
 
+/// 当前会话的认证上下文（应用级认证策略的判据）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SessionAuthInfo {
+    /// 登录来源：`local` / `oidc` / `oauth2` / `ldap`。
+    pub auth_provider: String,
+    /// 本次登录使用的 IdP（本地登录为空）。
+    pub idp_id: Option<String>,
+    /// 用户是否已启用 MFA。
+    pub mfa_enabled: bool,
+}
+
 /// LDAP 登录请求。
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -1834,6 +1845,39 @@ impl IamService {
 
         let location = self.sso_callback_ticket_location(&ticket);
         Ok((tenant, binding.user, claims.sub, location))
+    }
+
+    /// 当前会话的认证上下文（应用级认证策略用，ADR-0002 D6 阶段 3）。
+    ///
+    /// 返回 `None` = 会话不存在 / 已撤销 —— 调用方按 **fail closed** 处理。
+    pub async fn session_auth(
+        &self,
+        ctx: &RequestContext,
+        session_id: &str,
+    ) -> Result<Option<SessionAuthInfo>, IamError> {
+        let Some(session) = self
+            .store
+            .find_session(ctx, session_id)
+            .await
+            .map_err(internal)?
+        else {
+            return Ok(None);
+        };
+        if session.revoked_at.is_some() {
+            return Ok(None);
+        }
+        let mfa_enabled = self
+            .store
+            .find_user_by_id(ctx, &session.user_id)
+            .await
+            .map_err(internal)?
+            .map(|user| user.mfa_enabled)
+            .unwrap_or(false);
+        Ok(Some(SessionAuthInfo {
+            auth_provider: session.auth_provider,
+            idp_id: session.idp_id,
+            mfa_enabled,
+        }))
     }
 
     /// 用一次性 ticket 换会话（P4）。

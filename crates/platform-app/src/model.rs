@@ -109,6 +109,49 @@ platform_db::tenant_row!(AppRow {
     require_mfa: "require_mfa",
 });
 
+/// 当前会话的认证上下文（由装配层的中间件注入请求扩展）。
+///
+/// 应用级认证策略（`require_sso` / `allowed_idp_ids` / `require_mfa`）按它判定。
+/// **没有它**（未注入 / 令牌无法解析）时，带策略的应用一律拒绝（fail closed）。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SessionAuth {
+    /// 登录来源：`local` / `oidc` / `oauth2` / `ldap`。
+    pub auth_provider: String,
+    /// 本次登录使用的 IdP（本地登录为空）。
+    pub idp_id: Option<String>,
+    /// 用户是否已启用 MFA。
+    pub mfa_enabled: bool,
+}
+
+impl SessionAuth {
+    /// 该会话是否满足应用的认证策略（纯函数，便于单测）。
+    ///
+    /// 判定顺序：SSO → IdP 白名单 → MFA；返回的第一个不满足项。
+    pub fn check(&self, app: &AppRow) -> Result<(), &'static str> {
+        if app.require_sso && self.auth_provider == "local" {
+            return Err("the app requires an sso session");
+        }
+        if !app.allowed_idp_ids.is_empty() {
+            let allowed = self
+                .idp_id
+                .as_deref()
+                .is_some_and(|id| app.allowed_idp_ids.iter().any(|item| item == id));
+            if !allowed {
+                return Err("the session idp is not allowed for this app");
+            }
+        }
+        if app.require_mfa && !self.mfa_enabled {
+            return Err("the app requires a user with mfa enabled");
+        }
+        Ok(())
+    }
+
+    /// 该应用是否有任何策略（没有任何策略 → 不需要会话上下文）。
+    pub fn required_by(app: &AppRow) -> bool {
+        app.require_sso || app.require_mfa || !app.allowed_idp_ids.is_empty()
+    }
+}
+
 /// `platform_app.access_count` 的**当前值**（UPSERT 后的累加结果）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AccessCountRow {
@@ -511,6 +554,64 @@ mod tests {
             allowed_idp_ids: Vec::new(),
             require_mfa: false,
         }
+    }
+
+    #[test]
+    fn session_auth_enforces_app_policies() {
+        let mut app = sample_row();
+        // 没有策略 → 不需要会话上下文。
+        assert!(!SessionAuth::required_by(&app));
+        assert!(SessionAuth::default().check(&app).is_ok());
+
+        app.require_sso = true;
+        assert!(SessionAuth::required_by(&app));
+        let local = SessionAuth {
+            auth_provider: "local".to_string(),
+            idp_id: None,
+            mfa_enabled: false,
+        };
+        assert_eq!(
+            local.check(&app).unwrap_err(),
+            "the app requires an sso session"
+        );
+        let sso = SessionAuth {
+            auth_provider: "oidc".to_string(),
+            idp_id: Some("corp".to_string()),
+            mfa_enabled: false,
+        };
+        assert!(sso.check(&app).is_ok());
+
+        // IdP 白名单。
+        app.require_sso = false;
+        app.allowed_idp_ids = vec!["corp".to_string()];
+        assert!(sso.check(&app).is_ok());
+        let other = SessionAuth {
+            auth_provider: "oidc".to_string(),
+            idp_id: Some("gitlab".to_string()),
+            mfa_enabled: false,
+        };
+        assert_eq!(
+            other.check(&app).unwrap_err(),
+            "the session idp is not allowed for this app"
+        );
+        assert_eq!(
+            local.check(&app).unwrap_err(),
+            "the session idp is not allowed for this app"
+        );
+
+        // MFA。
+        app.allowed_idp_ids.clear();
+        app.require_mfa = true;
+        assert_eq!(
+            sso.check(&app).unwrap_err(),
+            "the app requires a user with mfa enabled"
+        );
+        let mfa = SessionAuth {
+            auth_provider: "oidc".to_string(),
+            idp_id: None,
+            mfa_enabled: true,
+        };
+        assert!(mfa.check(&app).is_ok());
     }
 
     /// 响应体字段名是 **camelCase**（契约 C13）。
