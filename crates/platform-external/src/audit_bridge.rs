@@ -46,6 +46,9 @@ pub fn to_core_event(event: &AuditEvent) -> CoreAuditEvent {
         "_traceId".to_string(),
         Value::String(event.trace_id_or_event_id().to_string()),
     );
+    // 审计表没有「来源模块」列 —— 把 module 一起落进 `_module`，
+    // 让查询侧能区分平台事件与外部事件。
+    extras.insert("_module".to_string(), Value::String(event.module.clone()));
     if let Some(code) = &event.error_code {
         extras.insert("_errorCode".to_string(), Value::String(code.clone()));
     }
@@ -132,7 +135,7 @@ mod tests {
                 r#type: "user".into(),
                 user_id: "u1".into(),
             }),
-            action: "config.update".into(),
+            action: "demo.config.update".into(),
             resource: Some(crate::audit_ingest::Resource {
                 r#type: "app".into(),
                 id: "hello".into(),
@@ -180,7 +183,7 @@ mod tests {
     fn success_maps_action_and_trace() {
         let core = to_core_event(&event("success"));
         assert_eq!(core.tenant_id, "t1");
-        assert_eq!(core.action, "config.update");
+        assert_eq!(core.action, "demo.config.update");
         assert_eq!(core.object_type, "app");
         assert_eq!(core.object_id.as_deref(), Some("hello"));
         assert_eq!(core.actor_id.as_deref(), Some("u1"));
@@ -193,7 +196,7 @@ mod tests {
     #[test]
     fn failure_gets_suffix_and_error_code() {
         let core = to_core_event(&event("failure"));
-        assert_eq!(core.action, "config.update.failed");
+        assert_eq!(core.action, "demo.config.update.failed");
         assert_eq!(
             core.after.as_ref().unwrap()["_errorCode"],
             serde_json::json!("CONFIG_TYPE_MISMATCH")
@@ -211,7 +214,7 @@ mod tests {
             .unwrap();
         assert_eq!(count, 2);
         let actions = sink.actions.lock().unwrap();
-        assert_eq!(actions[0].1, "config.update");
-        assert_eq!(actions[1].1, "config.update.failed");
+        assert_eq!(actions[0].1, "demo.config.update");
+        assert_eq!(actions[1].1, "demo.config.update.failed");
     }
 }

@@ -193,6 +193,33 @@ impl std::error::Error for IngestError {}
 const CODE_BATCH: &str = "AUDIT_BATCH_TOO_LARGE";
 const CODE_EVENT_ID: &str = "AUDIT_EVENT_ID_INVALID";
 const CODE_REQUIRED: &str = "AUDIT_EVENT_FIELD_MISSING";
+const CODE_ACTION_RESERVED: &str = "AUDIT_ACTION_RESERVED";
+
+/// **平台保留的 action 前缀**（外部模块不得使用）。
+///
+/// 平台自己的审计事件与外部事件写进同一张 `platform_audit_log`，表里没有
+/// 「来源模块」列 —— 不设保留点的话，外部模块上报 `iam.login.succeeded`
+/// 就能冒充平台登录事件（审计查询里两者无法区分）。
+///
+/// 外部模块的 action 请用 `<module>.<domain>.<verb>`（如 `aibridge.site.update`）。
+pub const RESERVED_ACTION_PREFIXES: &[&str] = &[
+    "app.",
+    "audit.",
+    "config.",
+    "iam.",
+    "key.",
+    "login.",
+    "logout.",
+    "mfa.",
+    "notify.",
+    "oauth.",
+    "org.",
+    "rbac.",
+    "sso.",
+    "storage.",
+    "tenant.",
+    "user.",
+];
 const CODE_RESULT: &str = "AUDIT_RESULT_INVALID";
 const CODE_ERROR_CODE: &str = "AUDIT_ERROR_CODE_MISSING";
 const CODE_SENSITIVE: &str = "AUDIT_SENSITIVE_PAYLOAD_REJECTED";
@@ -327,6 +354,21 @@ fn validate(event: &AuditEvent) -> Option<(&'static str, String)> {
         }
     }
 
+    // 平台保留动作（外部不得冒充平台自身的审计点）。
+    if let Some(prefix) = RESERVED_ACTION_PREFIXES
+        .iter()
+        .find(|prefix| event.action.starts_with(**prefix))
+    {
+        return Some((
+            CODE_ACTION_RESERVED,
+            format!(
+                "action `{}` uses the platform-reserved prefix `{prefix}`; \
+                 use `<module>.<domain>.<verb>` instead",
+                event.action
+            ),
+        ));
+    }
+
     // 可选字段：**给了**才校验。
     if let Some((kind, user)) = event.actor_parts() {
         if kind != "user" && kind != "system" {
@@ -418,7 +460,7 @@ mod tests {
                 r#type: "user".to_string(),
                 user_id: "u1".to_string(),
             }),
-            action: "config.update".to_string(),
+            action: "demo.config.update".to_string(),
             resource: Some(Resource {
                 r#type: "app".to_string(),
                 id: "demo".to_string(),
@@ -495,6 +537,33 @@ mod tests {
         let result = service.ingest(vec![minimal]).unwrap();
         assert_eq!(result.accepted, vec!["e-min"]);
         assert!(result.rejected.is_empty(), "{:?}", result.rejected);
+    }
+
+    #[test]
+    fn platform_reserved_action_prefixes_are_rejected() {
+        let service = AuditIngestService::default();
+        for action in ["iam.login.succeeded", "config.update", "rbac.role.granted"] {
+            let mut bad = event("e-reserved");
+            bad.action = action.to_string();
+            let result = service.ingest(vec![bad]).unwrap();
+            assert_eq!(
+                result.rejected[0].code, CODE_ACTION_RESERVED,
+                "{action} 必须被拒绝"
+            );
+        }
+
+        // 业务动作（不在保留前缀里）照常接受。
+        let mut ok = event("e-ok");
+        ok.action = "aibridge.site.update".to_string();
+        let result = service.ingest(vec![ok]).unwrap();
+        assert_eq!(result.accepted, vec!["e-ok"]);
+    }
+
+    #[test]
+    fn module_is_carried_into_the_audit_record() {
+        let core = crate::audit_bridge::to_core_event(&event("e-mod"));
+        let after = core.after.expect("after 必须有值");
+        assert_eq!(after["_module"], "demo");
     }
 
     #[test]

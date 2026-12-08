@@ -144,7 +144,7 @@ mod tests {
             "module": "demo",
             "tenantId": "t1",
             "actor": { "type": "user", "userId": "u1" },
-            "action": "config.update",
+            "action": "demo.config.update",
             "resource": { "type": "app", "id": "demo" },
             "result": "success",
             "traceId": "tr1"
@@ -255,7 +255,7 @@ mod tests {
         assert_eq!(body["accepted"], serde_json::json!(["e1", "e2"]));
         assert_eq!(
             *sink.actions.lock().unwrap(),
-            vec!["config.update".to_string(), "config.update".to_string()]
+            vec!["demo.config.update".to_string(), "demo.config.update".to_string()]
         );
     }
 
