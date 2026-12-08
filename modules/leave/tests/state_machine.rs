@@ -10,7 +10,9 @@
 //! ```
 
 use leave::entity::Status;
-use leave::service::{CODE_INVALID_TRANSITION, Decision, LeaveError, decide_from, submit_from};
+use leave::service::{
+    CODE_INVALID_TRANSITION, Decision, LeaveError, decide_from, may_decide, submit_from,
+};
 use time::OffsetDateTime;
 
 /// 合法流转的判定：必须是**目标状态**，不是「没报错」。
@@ -154,4 +156,12 @@ fn approved_and_rejected_are_the_only_terminal_states() {
     }
     assert!(!Status::Draft.is_terminal());
     assert!(!Status::Pending.is_terminal());
+}
+
+/// 职责分离：申请人不能审批自己的单（TD-094）。
+#[test]
+fn the_applicant_cannot_decide_their_own_request() {
+    assert!(!may_decide("u-1", Some("u-1")), "自己批自己必须被拒绝");
+    assert!(may_decide("u-1", Some("u-2")), "别人批可以");
+    assert!(may_decide("u-1", None), "没有调用者（系统）不在此规则范围内");
 }

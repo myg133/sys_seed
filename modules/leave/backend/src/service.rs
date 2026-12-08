@@ -171,6 +171,8 @@ pub enum LeaveError {
     Storage(anyhow::Error),
     /// 审计写不进去 → 500（**不得**吞掉审计失败）。
     Audit(String),
+    /// 申请人自己审批自己的单（职责分离）→ 403。
+    SelfDecisionForbidden,
 }
 
 impl LeaveError {
@@ -183,6 +185,7 @@ impl LeaveError {
             LeaveError::Storage(_) | LeaveError::Audit(_) => {
                 platform_core::problem::CODE_INTERNAL_ERROR
             }
+            LeaveError::SelfDecisionForbidden => "LEAVE_SELF_DECISION_FORBIDDEN",
         }
     }
 
@@ -193,6 +196,7 @@ impl LeaveError {
             LeaveError::NotFound => 404,
             LeaveError::InvalidInput(_) => 422,
             LeaveError::Storage(_) | LeaveError::Audit(_) => 500,
+            LeaveError::SelfDecisionForbidden => 403,
         }
     }
 
@@ -207,8 +211,16 @@ impl LeaveError {
             LeaveError::InvalidInput(field) => format!("the field `{field}` is invalid"),
             LeaveError::Storage(error) => format!("the data access layer failed: {error}"),
             LeaveError::Audit(error) => format!("the audit sink failed: {error}"),
+            LeaveError::SelfDecisionForbidden => {
+                "the applicant cannot decide their own leave request".to_string()
+            }
         }
     }
+}
+
+/// 谁可以审批：申请人**不能**批自己的单（职责分离 / 四眼原则）。
+pub fn may_decide(applicant_id: &str, actor: Option<&str>) -> bool {
+    actor.map_or(true, |user| user != applicant_id)
 }
 
 /// 状态机：`submit` 动作。
@@ -356,6 +368,10 @@ impl LeaveService {
         decision: Decision,
     ) -> Result<LeaveRequest, LeaveError> {
         let current = self.load(ctx, id).await?;
+        // 职责分离：申请人不能审批自己的单（TD-094）。
+        if !may_decide(&current.applicant_id, ctx.user_id()) {
+            return Err(LeaveError::SelfDecisionForbidden);
+        }
         let next = decide_from(current.status, decision)?;
         let now = OffsetDateTime::now_utc();
         let decided_by = ctx.user_id().map(str::to_string);
