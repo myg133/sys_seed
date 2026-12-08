@@ -1950,6 +1950,9 @@ PostgreSQL 里显式事务内的 `SET` 也会被 `ROLLBACK` 回滚，
 - **要做需要什么**: `decide` 增加 `applicant_id != decided_by` 校验（可配置开关），
   并补一条反例测试。
 - **优先级**: P3（规格未要求；加它会改变 AC-S-189 的计数表预期）
+- **状态**: ✅ **已修**（2026-12-09，提交 `32bca7b`）
+  - `decide` 入口拒绝申请人自批 → 403 `LEAVE_SELF_DECISION_FORBIDDEN`；
+  - 判定为纯函数 `may_decide`，含 3 条断言。
 
 ---
 
