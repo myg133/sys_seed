@@ -32,6 +32,7 @@ pub mod bridge;
 pub mod config;
 pub mod idps;
 pub mod ldap;
+pub mod oauth2;
 pub mod oidc;
 pub mod ticket;
 
@@ -51,6 +52,8 @@ pub enum AuthProvider {
     Oidc,
     /// LDAP bind 登录。
     Ldap,
+    /// 纯 OAuth2（非 OIDC）单点登录（ADR-0002 D6 阶段 2）。
+    OAuth2,
 }
 
 impl AuthProvider {
@@ -60,6 +63,7 @@ impl AuthProvider {
             Self::Local => "local",
             Self::Oidc => "oidc",
             Self::Ldap => "ldap",
+            Self::OAuth2 => "oauth2",
         }
     }
 }
@@ -101,6 +105,10 @@ pub struct SsoProviderView {
 pub const OIDC_AUTHORIZE_PATH: &str = "/api/iam/sso/oidc/authorize";
 /// OIDC 的回调端点路径。
 pub const OIDC_CALLBACK_PATH: &str = "/api/iam/sso/oidc/callback";
+/// OAuth2（非 OIDC）的发起端点路径（ADR-0002 D6 阶段 2）。
+pub const OAUTH2_AUTHORIZE_PATH: &str = "/api/iam/sso/oauth2/authorize";
+/// OAuth2（非 OIDC）的回调端点路径。
+pub const OAUTH2_CALLBACK_PATH: &str = "/api/iam/sso/oauth2/callback";
 /// LDAP 的登录端点路径。
 pub const LDAP_LOGIN_PATH: &str = "/api/iam/sso/ldap/login";
 /// provider 列表端点路径。

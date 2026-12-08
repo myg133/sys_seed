@@ -123,9 +123,9 @@ pub fn validate_body(body: &IdpBody, require_id: bool) -> Result<(), &'static st
     if body.name.trim().is_empty() {
         return Err("the idp name is required");
     }
-    if body.protocol != "oidc" && body.protocol != "ldap" {
-        // 阶段 1 只交付 OIDC / LDAP；OAuth2 / SAML 在后续阶段（ADR-0002 D3/D5）。
-        return Err("only oidc and ldap are supported in this release");
+    if body.protocol != "oidc" && body.protocol != "ldap" && body.protocol != "oauth2" {
+        // 阶段 2 交付 OAuth2；SAML 仍待决策（ADR-0002 D5）。
+        return Err("only oidc, oauth2 and ldap are supported in this release");
     }
     if require_id {
         let Some(id) = body.id.as_deref().map(str::trim).filter(|v| !v.is_empty()) else {
@@ -147,6 +147,21 @@ pub fn validate_body(body: &IdpBody, require_id: bool) -> Result<(), &'static st
             let redirect = string_field(&body.config, "redirectUri")?;
             if !is_http_url(redirect) {
                 return Err("sso.oidc.redirectUri must be an absolute http(s) url");
+            }
+        }
+        "oauth2" => {
+            // 纯 OAuth2 没有 discovery 文档 → 三个端点都必须显式配齐。
+            for key in ["authorizationEndpoint", "tokenEndpoint", "userinfoEndpoint"] {
+                let value = string_field(&body.config, key)?;
+                if !is_http_url(value) {
+                    return Err("the oauth2 endpoints must be absolute http(s) urls");
+                }
+            }
+            if string_field(&body.config, "clientId")?.trim().is_empty() {
+                return Err("the oauth2 clientId is required");
+            }
+            if !is_http_url(string_field(&body.config, "redirectUri")?) {
+                return Err("the oauth2 redirectUri must be an absolute http(s) url");
             }
         }
         "ldap" => {

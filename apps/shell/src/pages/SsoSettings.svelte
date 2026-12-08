@@ -47,6 +47,9 @@
   let ldapUrl = $state('');
   let baseDn = $state('');
   let userSearchFilter = $state('(uid={username})');
+  let authorizationEndpoint = $state('');
+  let tokenEndpoint = $state('');
+  let userinfoEndpoint = $state('');
   let domains = $state('');
 
   async function reload(): Promise<void> {
@@ -74,21 +77,35 @@
     ldapUrl = '';
     baseDn = '';
     userSearchFilter = '(uid={username})';
+    authorizationEndpoint = '';
+    tokenEndpoint = '';
+    userinfoEndpoint = '';
     domains = '';
   }
 
   function buildConfig(): Record<string, unknown> {
-    return protocol === 'oidc'
-      ? {
-          issuer: issuer.trim(),
-          clientId: clientId.trim(),
-          redirectUri: redirectUri.trim(),
-        }
-      : {
-          url: ldapUrl.trim(),
-          baseDn: baseDn.trim(),
-          userSearchFilter: userSearchFilter.trim(),
-        };
+    if (protocol === 'oidc') {
+      return {
+        issuer: issuer.trim(),
+        clientId: clientId.trim(),
+        redirectUri: redirectUri.trim(),
+      };
+    }
+    if (protocol === 'oauth2') {
+      // 纯 OAuth2 没有 discovery 文档 → 三个端点都要显式填。
+      return {
+        authorizationEndpoint: authorizationEndpoint.trim(),
+        tokenEndpoint: tokenEndpoint.trim(),
+        userinfoEndpoint: userinfoEndpoint.trim(),
+        clientId: clientId.trim(),
+        redirectUri: redirectUri.trim(),
+      };
+    }
+    return {
+      url: ldapUrl.trim(),
+      baseDn: baseDn.trim(),
+      userSearchFilter: userSearchFilter.trim(),
+    };
   }
 
   function buildBody(): IdpInput {
@@ -124,7 +141,12 @@
     error = '';
     try {
       await updateIdp(props.client, row.id, {
-        protocol: row.protocol === 'ldap' ? 'ldap' : 'oidc',
+        protocol:
+          row.protocol === 'ldap'
+            ? 'ldap'
+            : row.protocol === 'oauth2'
+              ? 'oauth2'
+              : 'oidc',
         name: row.name,
         enabled: !row.enabled,
         config: row.config,
@@ -196,6 +218,7 @@
       {$i18n.t('sso.settings.protocol')}
       <select bind:value={protocol}>
         <option value="oidc">OIDC</option>
+        <option value="oauth2">OAuth2</option>
         <option value="ldap">LDAP</option>
       </select>
     </label>
@@ -219,6 +242,27 @@
       <label>
         Redirect URI
         <input bind:value={redirectUri} placeholder="https://…/api/iam/sso/oidc/callback" required />
+      </label>
+    {:else if protocol === 'oauth2'}
+      <label>
+        Authorization endpoint
+        <input bind:value={authorizationEndpoint} placeholder="https://provider/oauth/authorize" required />
+      </label>
+      <label>
+        Token endpoint
+        <input bind:value={tokenEndpoint} placeholder="https://provider/oauth/token" required />
+      </label>
+      <label>
+        Userinfo endpoint
+        <input bind:value={userinfoEndpoint} placeholder="https://provider/oauth/userinfo" required />
+      </label>
+      <label>
+        Client ID
+        <input bind:value={clientId} required />
+      </label>
+      <label>
+        Redirect URI
+        <input bind:value={redirectUri} placeholder="https://…/api/iam/sso/oauth2/callback" required />
       </label>
     {:else}
       <label>

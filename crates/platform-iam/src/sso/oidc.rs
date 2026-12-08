@@ -184,6 +184,25 @@ impl OidcHttpClient {
         self.send(request).await
     }
 
+    /// GET 一个 JSON 文档，带 `Authorization: Bearer`（OAuth2 的 userinfo）。
+    pub async fn get_json_bearer(
+        &self,
+        url: &str,
+        access_token: &str,
+    ) -> Result<(u16, Option<serde_json::Value>), TransportError> {
+        let request = http::Request::builder()
+            .method("GET")
+            .uri(url)
+            .header(http::header::ACCEPT, "application/json")
+            .header(
+                http::header::AUTHORIZATION,
+                format!("Bearer {access_token}"),
+            )
+            .body(Full::new(Bytes::new()))
+            .map_err(|_| TransportError::Unreachable)?;
+        self.send(request).await
+    }
+
     /// POST 一个表单（`application/x-www-form-urlencoded`）。
     pub async fn post_form(
         &self,

@@ -478,6 +478,8 @@ pub fn sso_router<S2>(state: Arc<IamState>) -> Router<S2> {
         .route("/sso/providers", get(sso_providers))
         .route("/sso/oidc/authorize", get(sso_authorize))
         .route("/sso/oidc/callback", get(sso_callback))
+        .route("/sso/oauth2/authorize", get(sso_oauth2_authorize))
+        .route("/sso/oauth2/callback", get(sso_oauth2_callback))
         .route("/sso/ldap/login", post(sso_ldap_login))
         .route("/sso/exchange", post(sso_exchange))
         .layer(middleware::from_fn(tenant_context))
@@ -579,6 +581,75 @@ async fn sso_callback(
         Ok(location) => redirect(&location),
         // ⚠️ 失败**不返回 JSON**：回调是浏览器顶层导航的落点，
         // 返回 JSON 会让用户停在错误页、连登录页都回不去（rev 3.1 / P4 失败分支）。
+        Err(error) => callback_error_redirect(&state.service, &error),
+    }
+}
+
+/// 发起 OAuth2 授权（阶段 2）：`?idpId=` 指定用哪个 IdP。
+async fn sso_oauth2_authorize(
+    State(state): State<Arc<IamState>>,
+    TenantContext(ctx): TenantContext,
+    uri: Uri,
+    Query(query): Query<std::collections::HashMap<String, String>>,
+) -> Response {
+    let query_tenant = query
+        .get("tenant")
+        .map(String::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    let tenant = query_tenant
+        .map(str::to_string)
+        .or_else(|| ctx.tenant_id().map(str::to_string));
+    let Some(tenant) = tenant else {
+        return problem_response(&IamError::TenantContextMissing, &ctx, uri.path());
+    };
+    let ctx = ctx.with_tenant(tenant);
+
+    let Some(idp_id) = query
+        .get("idpId")
+        .or_else(|| query.get("idp_id"))
+        .map(String::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    else {
+        return problem_response(&IamError::SsoProviderNotConfigured, &ctx, uri.path());
+    };
+
+    match state.service.begin_oauth2_authorize(&ctx, idp_id).await {
+        Ok(location) => redirect(&location),
+        Err(error) => problem_response(&error, &ctx, uri.path()),
+    }
+}
+
+/// OAuth2 回调（阶段 2）：结构与 OIDC 回调一致，失败也 302 回前端。
+async fn sso_oauth2_callback(
+    State(state): State<Arc<IamState>>,
+    TenantContext(ctx): TenantContext,
+    headers: HeaderMap,
+    Query(query): Query<std::collections::HashMap<String, String>>,
+) -> Response {
+    let code = query
+        .get("code")
+        .map(String::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    let state_param = query
+        .get("state")
+        .map(String::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    let (Some(code), Some(state_param)) = (code, state_param) else {
+        return callback_error_redirect(&state.service, &IamError::SsoOidcCallbackParamMissing);
+    };
+
+    let meta = request_meta(&headers);
+    let header_tenant = ctx.tenant_id();
+    match state
+        .service
+        .complete_oauth2_callback(header_tenant, code, state_param, &meta)
+        .await
+    {
+        Ok(location) => redirect(&location),
         Err(error) => callback_error_redirect(&state.service, &error),
     }
 }

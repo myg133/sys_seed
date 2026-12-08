@@ -11,7 +11,7 @@ import type { ApiClient } from '@base/sdk';
 export const SSO_IDPS_PATH = '/api/iam/sso/idps';
 
 /** 阶段 1 支持的协议。 */
-export type IdpProtocol = 'oidc' | 'ldap';
+export type IdpProtocol = 'oidc' | 'oauth2' | 'ldap';
 
 /** 一个 IdP（与后端 `IdpView` 同形）。 */
 export interface IdpView {

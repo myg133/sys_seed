@@ -67,9 +67,12 @@ use crate::sso::config::{
     SsoConfigSource,
 };
 use crate::sso::ldap::{self, SsoLdapClient};
+use crate::sso::oauth2::{self, OAuth2Settings};
 use crate::sso::oidc::{self, OidcRuntime, PROVIDER as OIDC_PROVIDER};
 use crate::sso::ticket;
-use crate::sso::{AuthProvider, LDAP_LOGIN_PATH, OIDC_AUTHORIZE_PATH, SsoProviderView};
+use crate::sso::{
+    AuthProvider, LDAP_LOGIN_PATH, OAUTH2_AUTHORIZE_PATH, OIDC_AUTHORIZE_PATH, SsoProviderView,
+};
 use crate::store::{self, IamStore, RefreshRecord, STATUS_ACTIVE, SessionRecord, UserRecord};
 use crate::totp;
 
@@ -1238,6 +1241,48 @@ impl IamService {
         })
     }
 
+    /// 从 `platform_tenant_idp` 读一条 OAuth2 设置（阶段 2）。
+    async fn oauth2_settings_from_idp(
+        &self,
+        ctx: &RequestContext,
+        idp_id: &str,
+    ) -> Result<OAuth2Settings, IamError> {
+        let row = self
+            .store
+            .get_idp(ctx, idp_id)
+            .await
+            .map_err(internal)?
+            .ok_or(IamError::SsoProviderNotConfigured)?;
+        if row.protocol != "oauth2" || !row.enabled {
+            return Err(IamError::SsoProviderNotConfigured);
+        }
+        let config = row.config.clone();
+        let field = |key: &str| {
+            config
+                .get(key)
+                .and_then(|value| value.as_str())
+                .unwrap_or_default()
+                .to_string()
+        };
+        let non_empty = |raw: String, fallback: &str| {
+            if raw.trim().is_empty() {
+                fallback.to_string()
+            } else {
+                raw
+            }
+        };
+        Ok(OAuth2Settings {
+            client_id: field("clientId"),
+            scopes: non_empty(field("scopes"), "email profile"),
+            redirect_uri: field("redirectUri"),
+            authorization_endpoint: field("authorizationEndpoint"),
+            token_endpoint: field("tokenEndpoint"),
+            userinfo_endpoint: field("userinfoEndpoint"),
+            email_field: non_empty(field("emailField"), "email"),
+            subject_field: non_empty(field("subjectField"), "sub"),
+        })
+    }
+
     /// 该租户第一个启用的 IdP（按 `priority`、`id` 升序）。
     ///
     /// 表读不出来时返回 `None`（调用方回退旧的 `sso.*` 配置）——
@@ -1271,6 +1316,13 @@ impl IamService {
                             "oidc" => (
                                 Some(format!(
                                     "{OIDC_AUTHORIZE_PATH}?tenant={tenant}&idpId={}",
+                                    idp.id
+                                )),
+                                None,
+                            ),
+                            "oauth2" => (
+                                Some(format!(
+                                    "{OAUTH2_AUTHORIZE_PATH}?tenant={tenant}&idpId={}",
                                     idp.id
                                 )),
                                 None,
@@ -1375,6 +1427,188 @@ impl IamService {
             &nonce,
             &challenge,
         ))
+    }
+
+    /// 发起 OAuth2 授权（ADR-0002 D6 阶段 2）。
+    ///
+    /// 复用 `platform_iam_oidc_state`（`provider = oauth2:<idpId>`）：
+    /// state / PKCE / 过期与 OIDC 完全同一套，回调按前缀分流。
+    pub async fn begin_oauth2_authorize(
+        &self,
+        ctx: &RequestContext,
+        idp_id: &str,
+    ) -> Result<String, IamError> {
+        let settings = self.oauth2_settings_from_idp(ctx, idp_id).await?;
+        let state = oidc::random_token();
+        let verifier = oidc::new_code_verifier();
+        let challenge = oidc::code_challenge(&verifier);
+
+        let record = store::OidcStateRecord {
+            state: state.clone(),
+            tenant_id: ctx
+                .tenant_id()
+                .ok_or(IamError::TenantContextMissing)?
+                .to_string(),
+            provider: format!("{}:{idp_id}", oauth2::PROVIDER),
+            nonce: String::new(),
+            code_verifier: verifier,
+            code_challenge: challenge.clone(),
+            redirect_uri: settings.redirect_uri.clone(),
+            created_at: OffsetDateTime::now_utc(),
+            expires_at: OffsetDateTime::now_utc() + oidc::OIDC_STATE_TTL,
+            consumed_at: None,
+        };
+        self.store
+            .insert_oidc_state(ctx, &record)
+            .await
+            .map_err(internal)?;
+
+        Ok(oauth2::authorization_url(&settings, &state, &challenge))
+    }
+
+    /// 完成 OAuth2 回调：换 token → userinfo → 绑定 → 建会话 → 落 ticket。
+    ///
+    /// ⚠️ 与 OIDC 的尾段（绑定 / 会话 / ticket / 审计）**结构相同**，
+    /// 区别只在「怎么拿到 subject + email」。为避免动到已稳定的 OIDC 路径，
+    /// 这里保持一份独立实现；后续若两条路径继续加东西，应提取公共骨架。
+    pub async fn complete_oauth2_callback(
+        &self,
+        header_tenant: Option<&str>,
+        code: &str,
+        state: &str,
+        meta: &RequestMeta,
+    ) -> Result<String, IamError> {
+        let outcome = self.do_oauth2_callback(header_tenant, code, state, meta).await;
+        match &outcome {
+            Ok((tenant, user, sub, _session_id)) => {
+                self.record_sso_success("oauth2", sub, &user.id, Some(tenant), meta);
+            }
+            Err(error) => {
+                self.record_sso_failure("oauth2", error.code(), header_tenant, meta);
+            }
+        }
+        let tenant = match &outcome {
+            Ok((tenant, _user, _sub, _session_id)) => Some(tenant.clone()),
+            Err(_error) => header_tenant.map(|tenant| tenant.to_string()),
+        };
+        if let Some(tenant) = tenant {
+            let ctx = RequestContext::new().with_tenant(tenant.clone());
+            let event = match &outcome {
+                Ok((_tenant, user, _sub, _session_id)) => login_event(
+                    &tenant,
+                    Some(&user.id),
+                    true,
+                    true,
+                    &meta.ip,
+                    &meta.user_agent,
+                ),
+                Err(_error) => login_event(&tenant, None, false, true, &meta.ip, &meta.user_agent),
+            };
+            self.record_audit(&ctx, event).await?;
+        } else {
+            tracing::warn!(
+                "an OAuth2 login audit event was produced but the tenant is unknown; \
+                 the event is NOT persisted"
+            );
+        }
+        outcome.map(|(_, _, _, location)| location)
+    }
+
+    #[allow(clippy::type_complexity)]
+    async fn do_oauth2_callback(
+        &self,
+        header_tenant: Option<&str>,
+        code: &str,
+        state: &str,
+        meta: &RequestMeta,
+    ) -> Result<(String, UserRecord, String, String), IamError> {
+        // 1) 读 state（不带租户过滤；回调时还没有权威租户来源）。
+        let record = self
+            .store
+            .find_oidc_state(state)
+            .await
+            .map_err(internal)?
+            .ok_or(IamError::SsoOidcStateInvalid)?;
+        if record.consumed_at.is_some() {
+            return Err(IamError::SsoOidcStateInvalid);
+        }
+        if record.expires_at <= OffsetDateTime::now_utc() {
+            return Err(IamError::SsoOidcStateExpired);
+        }
+        let idp_id = record
+            .provider
+            .strip_prefix(&format!("{}:", oauth2::PROVIDER))
+            .map(str::to_string)
+            .ok_or(IamError::SsoOidcStateInvalid)?;
+
+        // 2) 租户归属。
+        let tenant = oidc::resolve_callback_tenant(header_tenant, &record.tenant_id)?;
+        let ctx = RequestContext::new().with_tenant(tenant.clone());
+
+        // 3) 该 IdP 的设置（enforce / jit 仍取平台级 sso.*）。
+        let settings = self.oauth2_settings_from_idp(&ctx, &idp_id).await?;
+        let config = self.require_sso_config(&ctx).await?;
+
+        // 4) 原子消费。
+        let consumed = self
+            .store
+            .consume_oidc_state(&tenant, state)
+            .await
+            .map_err(internal)?;
+        if consumed == 0 {
+            return Err(IamError::SsoOidcStateInvalid);
+        }
+
+        // 5) PKCE。
+        if oidc::code_challenge(&record.code_verifier) != record.code_challenge {
+            return Err(IamError::SsoOidcPkceMismatch);
+        }
+
+        // 6) 换 token → userinfo。
+        let http = self.sso.oidc.http()?;
+        let client_secret = self.sso.client_secret_for(Some(&idp_id));
+        let access_token = oauth2::exchange_access_token(
+            &http,
+            &settings,
+            &client_secret,
+            code,
+            &record.code_verifier,
+        )
+        .await?;
+        let info = oauth2::fetch_userinfo(&http, &settings, &access_token).await?;
+
+        // 7) 绑定 / JIT。
+        let binding = binding::resolve(
+            &self.store,
+            &ctx,
+            &config,
+            oauth2::PROVIDER,
+            &info.subject,
+            info.email.as_deref(),
+            info.name.as_deref(),
+        )
+        .await?;
+        if binding.user.status != STATUS_ACTIVE {
+            return Err(IamError::AccountDisabled);
+        }
+
+        // 8) 会话 + 一次性 ticket。
+        let session = self
+            .create_session(&ctx, &tenant, &binding.user, meta, AuthProvider::OAuth2)
+            .await?;
+        let ticket = ticket::new_ticket();
+        ticket::issue(&self.store, &ctx, &ticket, &binding.user.id, &session.id).await?;
+
+        if binding.created_user || binding.created_link {
+            self.sso.recorder().record(&SsoAuditEvent::new(
+                sso_audit::EVENT_LINK_CREATED,
+                SsoAuditPayload::link_created(oauth2::PROVIDER, &info.subject, &binding.user.id)
+                    .with_tenant(&tenant),
+            ));
+        }
+
+        let location = self.sso_callback_ticket_location(&ticket);
+        Ok((tenant, binding.user, info.subject, location))
     }
 
     /// 完成 OIDC 回调：校验 → 换 token → 验签 → 绑定 → 建会话 → 落 ticket。
