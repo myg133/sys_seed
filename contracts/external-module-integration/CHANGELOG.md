@@ -1,5 +1,33 @@
 # CHANGELOG — external-module-integration
 
+## 2026-12-09 契约反馈 v4（收尾两项）
+
+### OpenAPI 的 `revision` 类型
+
+`platform-api.openapi.yaml` 的 `ConfigResponse.revision` 由 `string` 改为 **`integer`**，
+并补上 `etag` 字段（与响应头同值）。按 OpenAPI 生成客户端的接入方此前会解析失败。
+
+> 事件/审计信封里的 `revision` **仍是字符串**（不透明标识），两类不要互相转换。
+
+### 版本发现端点
+
+新增 `GET /contracts/external-module/index.json`：
+
+```json
+{
+  "contract": "external-module-integration",
+  "stable": "v1",
+  "versions": [
+    { "version": "v1", "apiVersion": "1.0.0",
+      "index": "/contracts/external-module/v1/index.json",
+      "baseUrl": "/contracts/external-module/v1" }
+  ]
+}
+```
+
+未发布的版本路径（`/v2/`、`/latest/`）由 **404 JSON** 接管
+（`CONTRACT_VERSION_UNKNOWN` + `availableVersions`），不再落到 SPA 返回 HTML 200。
+
 ## 2026-12-08 契约反馈处理（AI-Bridge 联调）
 
 来源：`BA/contracts/external-module-integration/feedback-2026-12-08-aibridge.md`。

@@ -228,9 +228,13 @@ components:
   schemas:
     ConfigResponse:
       type: object
-      required: [revision, items]
+      required: [revision, etag, items]
       properties:
-        revision: { type: string, example: 't:42' }
+        # 契约 §9.6：配置读响应的 revision 是**整数**（写入计数）。
+        # 事件/审计信封里的 revision 才是不透明字符串（见 ConfigChangedEvent / AuditEvent）。
+        revision: { type: integer, example: 42 }
+        # 内容摘要（与响应头 etag 同值）；客户端按哪种读都行。
+        etag: { type: string, example: 'W/"9f2c41d0b7e3a851"' }
         items:
           type: array
           items:
