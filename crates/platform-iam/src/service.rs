@@ -1594,7 +1594,14 @@ impl IamService {
 
         // 8) 会话 + 一次性 ticket。
         let session = self
-            .create_session(&ctx, &tenant, &binding.user, meta, AuthProvider::OAuth2)
+            .create_session(
+                &ctx,
+                &tenant,
+                &binding.user,
+                meta,
+                AuthProvider::OAuth2,
+                Some(&idp_id),
+            )
             .await?;
         let ticket = ticket::new_ticket();
         ticket::issue(&self.store, &ctx, &ticket, &binding.user.id, &session.id).await?;
@@ -1805,7 +1812,14 @@ impl IamService {
 
         // 9) 会话（`auth_provider = oidc`）+ 一次性 ticket。
         let session = self
-            .create_session(&ctx, &tenant, &binding.user, meta, AuthProvider::Oidc)
+            .create_session(
+                &ctx,
+                &tenant,
+                &binding.user,
+                meta,
+                AuthProvider::Oidc,
+                idp_id.as_deref(),
+            )
             .await?;
         let ticket = ticket::new_ticket();
         ticket::issue(&self.store, &ctx, &ticket, &binding.user.id, &session.id).await?;
@@ -1974,7 +1988,14 @@ impl IamService {
         self.record_attempt(ctx, meta, &req.username, true).await?;
 
         let session = self
-            .create_session(ctx, tenant, &binding.user, meta, AuthProvider::Ldap)
+            .create_session(
+                ctx,
+                tenant,
+                &binding.user,
+                meta,
+                AuthProvider::Ldap,
+                req.idp_id.as_deref(),
+            )
             .await?;
         if binding.created_user || binding.created_link {
             self.sso.recorder().record(&SsoAuditEvent::new(
@@ -2084,6 +2105,7 @@ impl IamService {
             user_agent: meta.user_agent.clone(),
             family_id: Uuid::new_v4().to_string(),
             auth_provider: AuthProvider::Local.as_str().to_string(),
+            idp_id: None,
             created_at: OffsetDateTime::now_utc(),
             last_used_at: OffsetDateTime::now_utc(),
             revoked_at: None,
@@ -2130,6 +2152,7 @@ impl IamService {
         user: &UserRecord,
         meta: &RequestMeta,
         provider: AuthProvider,
+        idp_id: Option<&str>,
     ) -> Result<SessionRecord, IamError> {
         let session = SessionRecord {
             id: Uuid::new_v4().to_string(),
@@ -2140,6 +2163,7 @@ impl IamService {
             user_agent: meta.user_agent.clone(),
             family_id: Uuid::new_v4().to_string(),
             auth_provider: provider.as_str().to_string(),
+            idp_id: idp_id.map(str::to_string),
             created_at: OffsetDateTime::now_utc(),
             last_used_at: OffsetDateTime::now_utc(),
             revoked_at: None,

@@ -82,6 +82,12 @@ pub struct AppRow {
     pub created_by: String,
     /// 外部模块接入标识（空 = 纯工作台应用）。
     pub module_id: Option<String>,
+    /// 只允许 SSO 会话（ADR-0002 D6 阶段 3）。
+    pub require_sso: bool,
+    /// 允许的 IdP id；空 = 不限制。
+    pub allowed_idp_ids: Vec<String>,
+    /// 要求用户已启用 MFA。
+    pub require_mfa: bool,
 }
 
 platform_db::tenant_row!(AppRow {
@@ -98,6 +104,9 @@ platform_db::tenant_row!(AppRow {
     created_at: "created_at",
     created_by: "created_by",
     module_id: "module_id",
+    require_sso: "require_sso",
+    allowed_idp_ids: "allowed_idp_ids",
+    require_mfa: "require_mfa",
 });
 
 /// `platform_app.access_count` 的**当前值**（UPSERT 后的累加结果）。
@@ -143,6 +152,12 @@ pub struct AppAccessRow {
     pub created_by: String,
     /// 外部模块接入标识。
     pub module_id: Option<String>,
+    /// 只允许 SSO 会话（阶段 3）。
+    pub require_sso: bool,
+    /// 允许的 IdP id（空 = 不限制）。
+    pub allowed_idp_ids: Vec<String>,
+    /// 要求用户已启用 MFA。
+    pub require_mfa: bool,
 }
 
 platform_db::tenant_row!(AppAccessRow {
@@ -159,6 +174,9 @@ platform_db::tenant_row!(AppAccessRow {
     created_at: "created_at",
     created_by: "created_by",
     module_id: "module_id",
+    require_sso: "require_sso",
+    allowed_idp_ids: "allowed_idp_ids",
+    require_mfa: "require_mfa",
 });
 
 impl From<AppRow> for AppAccessRow {
@@ -177,6 +195,9 @@ impl From<AppRow> for AppAccessRow {
             created_at: row.created_at,
             created_by: row.created_by,
             module_id: row.module_id,
+            require_sso: row.require_sso,
+            allowed_idp_ids: row.allowed_idp_ids,
+            require_mfa: row.require_mfa,
         }
     }
 }
@@ -219,6 +240,15 @@ pub struct CreateAppBody {
     /// 入口 URL。
     #[serde(default)]
     pub launch_url: Option<String>,
+    /// 只允许 SSO 会话（阶段 3）。
+    #[serde(default)]
+    pub require_sso: Option<bool>,
+    /// 允许的 IdP id（空数组 = 不限制）。
+    #[serde(default)]
+    pub allowed_idp_ids: Option<Vec<String>>,
+    /// 要求用户已启用 MFA。
+    #[serde(default)]
+    pub require_mfa: Option<bool>,
     /// 接入标识（`external-module-integration` 的 `moduleId`）。
     ///
     /// 填了就按它生成一份 manifest 草稿；不填就是纯工作台应用。
@@ -256,6 +286,15 @@ pub struct UpdateAppBody {
     /// 新的入口 URL（**不能**用 `null` 表达「置空」—— 见 D283）。
     #[serde(default)]
     pub launch_url: Option<String>,
+    /// 只允许 SSO 会话。
+    #[serde(default)]
+    pub require_sso: Option<bool>,
+    /// 允许的 IdP id（空数组 = 不限制）。
+    #[serde(default)]
+    pub allowed_idp_ids: Option<Vec<String>>,
+    /// 要求用户已启用 MFA。
+    #[serde(default)]
+    pub require_mfa: Option<bool>,
     /// 新的排序。
     #[serde(default)]
     pub sort_order: Option<i32>,
@@ -295,6 +334,12 @@ pub struct AppView {
     /// 外部模块接入标识（空 = 纯工作台应用）。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub module_id: Option<String>,
+    /// 只允许 SSO 会话（阶段 3）。
+    pub require_sso: bool,
+    /// 允许的 IdP id（空 = 不限制）。
+    pub allowed_idp_ids: Vec<String>,
+    /// 要求用户已启用 MFA。
+    pub require_mfa: bool,
     /// 该接入标识的 manifest 状态（`active` / `draft` / `rejected`）；未接入时不输出。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub manifest_status: Option<String>,
@@ -372,7 +417,8 @@ pub struct NavigationView {
 /// 查询 `platform_app` 的 13 列（**唯一**一份列清单，避免两处漂移）。
 pub(crate) fn app_columns() -> &'static str {
     "id, tenant_id, client_id, display_name, description, category, icon_url, \
-     launch_url, sort_order, status, created_at, created_by, module_id"
+     launch_url, sort_order, status, created_at, created_by, module_id, \
+     require_sso, allowed_idp_ids, require_mfa"
 }
 
 /// 由行 + client 的 `allowed_scopes` 组装响应体。
@@ -389,6 +435,9 @@ pub(crate) fn view_of(row: &AppRow, scopes: Vec<String>) -> AppView {
         status: row.status.clone(),
         scopes,
         module_id: row.module_id.clone(),
+        require_sso: row.require_sso,
+        allowed_idp_ids: row.allowed_idp_ids.clone(),
+        require_mfa: row.require_mfa,
         manifest_status: None,
         created_at: platform_core::extension::audit::format_timestamp_micros_utc(&row.created_at),
         created_by: row.created_by.clone(),
@@ -426,6 +475,9 @@ pub(crate) fn view_of_access(row: &AppAccessRow, scopes: Vec<String>) -> AppView
         status: row.status.clone(),
         scopes,
         module_id: row.module_id.clone(),
+        require_sso: row.require_sso,
+        allowed_idp_ids: row.allowed_idp_ids.clone(),
+        require_mfa: row.require_mfa,
         manifest_status: None,
         created_at: platform_core::extension::audit::format_timestamp_micros_utc(&row.created_at),
         created_by: row.created_by.clone(),
@@ -455,6 +507,9 @@ mod tests {
                 .assume_utc(),
             created_by: "u-perm-app@example.com".to_string(),
             module_id: None,
+            require_sso: false,
+            allowed_idp_ids: Vec::new(),
+            require_mfa: false,
         }
     }
 
@@ -620,6 +675,9 @@ mod tests {
             status: status::ACTIVE.to_string(),
             scopes: Vec::new(),
             module_id: None,
+            require_sso: false,
+            allowed_idp_ids: Vec::new(),
+            require_mfa: false,
             manifest_status: None,
             created_at: "2026-11-30T00:00:00Z".to_string(),
             created_by: "u1".to_string(),

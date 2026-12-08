@@ -61,6 +61,12 @@ pub struct NewApp {
     pub created_by: String,
     /// 外部模块接入标识。
     pub module_id: Option<String>,
+    /// 只允许 SSO 会话（阶段 3）。
+    pub require_sso: bool,
+    /// 允许的 IdP id（空 = 不限制）。
+    pub allowed_idp_ids: Vec<String>,
+    /// 要求用户已启用 MFA。
+    pub require_mfa: bool,
 }
 
 /// 应用的可选改动（`None` = 不改）。
@@ -83,6 +89,12 @@ pub struct AppUpdate {
     pub sort_order: Option<i32>,
     /// 新的状态。
     pub status: Option<String>,
+    /// 只允许 SSO 会话。
+    pub require_sso: Option<bool>,
+    /// 允许的 IdP id（空数组 = 不限制）。
+    pub allowed_idp_ids: Option<Vec<String>>,
+    /// 要求用户已启用 MFA。
+    pub require_mfa: Option<bool>,
 }
 
 impl AppUpdate {
@@ -95,6 +107,9 @@ impl AppUpdate {
             && self.launch_url.is_none()
             && self.sort_order.is_none()
             && self.status.is_none()
+            && self.require_sso.is_none()
+            && self.allowed_idp_ids.is_none()
+            && self.require_mfa.is_none()
     }
 }
 
@@ -124,8 +139,9 @@ impl AppStore {
         let query = TenantQuery::new(format!(
             "INSERT INTO {table} \
              (tenant_id, id, client_id, display_name, description, category, icon_url, \
-              launch_url, sort_order, status, created_at, created_by, module_id) \
-             VALUES ({{tenant}}, ?, ?, ?, ?, ?, ?, ?, ?, ?, now(), ?, ?) \
+              launch_url, sort_order, status, created_at, created_by, module_id, \
+              require_sso, allowed_idp_ids, require_mfa) \
+             VALUES ({{tenant}}, ?, ?, ?, ?, ?, ?, ?, ?, ?, now(), ?, ?, ?, ?, ?) \
              RETURNING {columns}",
             table = self.db.table(APP_TABLE),
             columns = app_columns()
@@ -140,7 +156,10 @@ impl AppStore {
         .bind(i64::from(app.sort_order))
         .bind(app.status.clone())
         .bind(app.created_by.clone())
-        .bind(app.module_id.clone());
+        .bind(app.module_id.clone())
+        .bind(app.require_sso)
+        .bind(app.allowed_idp_ids.clone())
+        .bind(app.require_mfa);
         self.db.fetch_one(ctx, &query).await
     }
 
@@ -200,7 +219,10 @@ impl AppStore {
                icon_url     = COALESCE(?, icon_url), \
                launch_url   = COALESCE(?, launch_url), \
                sort_order   = COALESCE(?, sort_order), \
-               status       = COALESCE(?, status) \
+               status       = COALESCE(?, status), \
+               require_sso  = COALESCE(?, require_sso), \
+               allowed_idp_ids = COALESCE(?, allowed_idp_ids), \
+               require_mfa  = COALESCE(?, require_mfa) \
              WHERE tenant_id = {{tenant}} AND id = ? \
              RETURNING {columns}",
             table = self.db.table(APP_TABLE),
@@ -213,6 +235,9 @@ impl AppStore {
         .bind(update.launch_url.clone())
         .bind(update.sort_order.map(i64::from))
         .bind(update.status.clone())
+        .bind(update.require_sso)
+        .bind(update.allowed_idp_ids.clone())
+        .bind(update.require_mfa)
         .bind(app_id.to_string());
         self.db.fetch_optional(ctx, &query).await
     }
@@ -524,10 +549,11 @@ mod tests {
 
     /// join 用的列清单带表别名（**12 列一个不少**）。
     #[test]
-    fn the_prefixed_column_list_has_thirteen_entries() {
+    fn the_prefixed_column_list_covers_every_app_column() {
         let columns = prefixed_columns("a");
         let entries: Vec<&str> = columns.split(", ").collect();
-        assert_eq!(entries.len(), 13, "13 列一个不少：{columns}");
+        // 列数跟着 `app_columns()` 走（阶段 3 加了 3 个认证策略列）。
+        assert_eq!(entries.len(), 16, "16 列一个不少：{columns}");
         assert!(entries.iter().all(|entry| entry.starts_with("a.")));
     }
 }

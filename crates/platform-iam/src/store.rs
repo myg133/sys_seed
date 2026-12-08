@@ -154,6 +154,8 @@ pub struct SessionRecord {
     /// ⚠️ 加了 struct 字段就**必须**同时把它加进两条 SELECT ——
     /// `tenant_row!` 按列名 `try_get`，漏了是**运行期**报列不存在（不是编译错）。
     pub auth_provider: String,
+    /// 本次登录使用的 IdP（`local` 为空；阶段 3 的 `allowed_idp_ids` 用它判定）。
+    pub idp_id: Option<String>,
     /// 创建时间。
     pub created_at: OffsetDateTime,
     /// 最近活跃时间。
@@ -171,6 +173,7 @@ platform_db::tenant_row!(SessionRecord {
     user_agent: "user_agent",
     family_id: "family_id",
     auth_provider: "auth_provider",
+    idp_id: "idp_id",
     created_at: "created_at",
     last_used_at: "last_used_at",
     revoked_at: "revoked_at",
@@ -637,8 +640,8 @@ impl IamStore {
     ) -> DbResult<()> {
         let query = TenantQuery::new(format!(
             "INSERT INTO {table} \
-             (tenant_id, id, user_id, device_label, ip, user_agent, family_id, auth_provider) \
-             VALUES ({{tenant}}, ?, ?, ?, ?, ?, ?, ?)",
+             (tenant_id, id, user_id, device_label, ip, user_agent, family_id, auth_provider, idp_id) \
+             VALUES ({{tenant}}, ?, ?, ?, ?, ?, ?, ?, ?)",
             table = self.table(SESSION_TABLE)
         ))
         .bind(session.id.clone())
@@ -647,7 +650,8 @@ impl IamStore {
         .bind(session.ip.clone())
         .bind(session.user_agent.clone())
         .bind(session.family_id.clone())
-        .bind(session.auth_provider.clone());
+        .bind(session.auth_provider.clone())
+        .bind(session.idp_id.clone());
         self.db.execute(ctx, &query).await?;
         Ok(())
     }
@@ -660,7 +664,7 @@ impl IamStore {
     ) -> DbResult<Vec<SessionRecord>> {
         let query = TenantQuery::new(format!(
             "SELECT id, tenant_id, user_id, device_label, ip, user_agent, family_id, \
-             auth_provider, created_at, last_used_at, revoked_at FROM {table} \
+             auth_provider, idp_id, created_at, last_used_at, revoked_at FROM {table} \
              WHERE tenant_id = {{tenant}} AND user_id = ? AND revoked_at IS NULL \
              ORDER BY last_used_at DESC",
             table = self.table(SESSION_TABLE)
@@ -677,7 +681,7 @@ impl IamStore {
     ) -> DbResult<Option<SessionRecord>> {
         let query = TenantQuery::new(format!(
             "SELECT id, tenant_id, user_id, device_label, ip, user_agent, family_id, \
-             auth_provider, created_at, last_used_at, revoked_at FROM {table} \
+             auth_provider, idp_id, created_at, last_used_at, revoked_at FROM {table} \
              WHERE tenant_id = {{tenant}} AND id = ?",
             table = self.table(SESSION_TABLE)
         ))

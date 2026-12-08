@@ -235,6 +235,9 @@ impl AppService {
                     sort_order: body.sort_order.unwrap_or(0),
                     status: status::ACTIVE.to_string(),
                     created_by: ctx.user_id().unwrap_or_default().to_string(),
+                    require_sso: body.require_sso.unwrap_or(false),
+                    allowed_idp_ids: body.allowed_idp_ids.clone().unwrap_or_default(),
+                    require_mfa: body.require_mfa.unwrap_or(false),
                     module_id: body
                         .module_id
                         .as_deref()
@@ -347,6 +350,9 @@ impl AppService {
             launch_url,
             sort_order: body.sort_order,
             status: next_status,
+            require_sso: body.require_sso,
+            allowed_idp_ids: body.allowed_idp_ids.clone(),
+            require_mfa: body.require_mfa,
         };
         if update.is_empty() {
             // 空 PATCH → 不发 UPDATE，直接回当前值（幂等）。

@@ -56,6 +56,10 @@ pub enum BindValue {
     Float(f64),
     /// 可空文本（`None` → SQL `NULL`）。
     NullableText(Option<String>),
+    /// 可空布尔（`None` → SQL `NULL`；`COALESCE(?, col)` 的「不改」语义）。
+    NullableBool(Option<bool>),
+    /// 可空文本数组（`None` → SQL `NULL`）。
+    NullableTextArray(Option<Vec<String>>),
     /// 时间点（`timestamptz`）。
     ///
     /// 契约 C13：一律 UTC 存储 —— `OffsetDateTime` 带偏移，绑定时按 UTC 归一。
@@ -133,6 +137,18 @@ impl From<time::OffsetDateTime> for BindValue {
 impl From<Option<String>> for BindValue {
     fn from(value: Option<String>) -> Self {
         Self::NullableText(value)
+    }
+}
+
+impl From<Option<bool>> for BindValue {
+    fn from(value: Option<bool>) -> Self {
+        Self::NullableBool(value)
+    }
+}
+
+impl From<Option<Vec<String>>> for BindValue {
+    fn from(value: Option<Vec<String>>) -> Self {
+        Self::NullableTextArray(value)
     }
 }
 
