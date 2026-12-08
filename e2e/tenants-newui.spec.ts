@@ -71,3 +71,20 @@ test('租户管理：列表可见 + 新建租户 + 停用', async ({ page }) => 
   const problem = (await denied.json()) as { code?: string };
   expect(problem.code).toBe('TENANT_SUSPENDED');
 });
+
+test('租户管理入口只对 platform-ops 可见（其他租户的管理员看不到）', async ({ page }) => {
+  // tenant-a 的内部管理员**也有** `platform:tenant:read`（内置角色 = 注册表全集），
+  // 如果只按权限点判断，入口会出现在所有租户里 —— 点进去后端 404。
+  await page.goto('/login?shell=ball');
+  await page.getByLabel('租户').fill('tenant-a');
+  await page.getByLabel('用户名').fill('admin@example.com');
+  await page.getByLabel('密码').fill('Tr0ub4dor&3xKq');
+  await page.getByRole('button', { name: '登录' }).click();
+  await expect(page.locator('.pb-app')).toBeVisible({ timeout: 20_000 });
+
+  const ball = page.locator('[data-testid="fnav-ball"]');
+  await ball.click();
+  await expect(page.locator('.pb-fnav-row[data-view="files"]')).toBeVisible();
+  // 菜单数据源（navGroups）已按租户过滤 → DOM 里任何位置都不该有 tenants 入口
+  await expect(page.locator('[data-view="tenants"]')).toHaveCount(0);
+});

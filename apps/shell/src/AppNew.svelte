@@ -199,6 +199,14 @@
       labelKey: string;
       icon: IconName;
       permission: string | null;
+      /**
+       * 只对这个租户可见（平台运维级入口用）。
+       *
+       * ⚠️ 权限点不足以区分：内置 `platform-admin` 的权限是**注册表全集**，
+       * 于是每个租户的管理员都有 `platform:tenant:read` —— 只看权限点会让
+       * 所有租户都看到「租户管理」，点进去后端 404（只有 `platform-ops` 能用）。
+       */
+      tenant?: string;
     }[];
   }[] = [
     {
@@ -229,7 +237,7 @@
         { id: 'audit', labelKey: 'nav.audit', icon: 'receipt', permission: 'audit:events:read' },
         { id: 'notify', labelKey: 'nav.notify', icon: 'bell', permission: 'notify:template:read' },
         { id: 'files', labelKey: 'nav.files', icon: 'folder', permission: 'storage:file:read' },
-        { id: 'tenants', labelKey: 'nav.tenants', icon: 'shield', permission: 'platform:tenant:read' },
+        { id: 'tenants', labelKey: 'nav.tenants', icon: 'shield', permission: 'platform:tenant:read', tenant: 'platform-ops' },
       ],
     },
     {
@@ -253,7 +261,11 @@
     MENU.map((group) => ({
       title: $i18n.t(group.titleKey),
       items: group.items
-        .filter((item) => item.permission === null || has(item.permission))
+        .filter(
+          (item) =>
+            (item.permission === null || has(item.permission)) &&
+            (item.tenant === undefined || session?.tenantId === item.tenant),
+        )
         .map((item) => ({
           id: item.id,
           label: $i18n.t(item.labelKey),
@@ -299,6 +311,10 @@
       return true;
     }
     if (session === null) {
+      return false;
+    }
+    // 平台运维入口按**租户**收口：权限点是注册表全集，区分不了租户。
+    if (route === 'tenants' && session.tenantId !== 'platform-ops') {
       return false;
     }
     const need = ROUTE_PERMISSION[route];
