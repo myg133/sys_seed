@@ -254,7 +254,7 @@
     {
       titleKey: 'nav.groupDev',
       items: [
-        { id: 'oauth', labelKey: 'nav.oauth', icon: 'key', permission: 'oauth:client:read' },
+        { id: 'oauth', labelKey: 'nav.oauth', icon: 'key', permission: 'oauth:client:read', globalRole: 'platform-ops' },
         { id: 'config', labelKey: 'nav.config', icon: 'sliders', permission: 'config:platform:read' },
       ],
     },
@@ -326,6 +326,10 @@
     }
     // 平台运维入口按**租户**收口：权限点是注册表全集，区分不了租户。
     if (route === 'tenants' && !hasGlobalRole('platform-ops')) {
+      return false;
+    }
+    // OAuth 客户端是控制面资源（ADR-0002 D4）。
+    if (route === 'oauth' && !hasGlobalRole('platform-ops')) {
       return false;
     }
     const need = ROUTE_PERMISSION[route];

@@ -55,27 +55,13 @@
     }
     registering = true;
     try {
-      // ⚠️ clientId 留空 → **先自动建一个 OAuth 客户端**再注册应用。
+      // ⚠️ `clientId` 留空 → **后端自动建**（ADR-0002 D4）。
       //
-      // 契约里 `clientId` 是必填且必须指向已存在的客户端；新租户没有任何客户端，
-      // 让用户「先去别处建客户端再回来填 ID」是死路（他根本不知道该填什么）。
-      let clientId = newClientId.trim();
-      if (clientId === '') {
-        const created = (await props.client.post('/api/oauth/clients', {
-          name: newDisplayName.trim(),
-          clientType: 'confidential',
-          redirectUris: ['https://app.local/callback'],
-          allowedGrantTypes: ['authorization_code'],
-          allowedScopes: ['openid'],
-        })) as { clientId?: string };
-        clientId = created?.clientId ?? '';
-        if (clientId === '') {
-          throw new Error($i18n.t('apps.clientCreateFailed'));
-        }
-      }
+      // OAuth 客户端已收口到控制面：租户管理员不再直接调 OAuth 管理端点，
+      // 由服务端在注册应用时创建（`AppService::create_client_for_app`）。
       const app = await createApp(props.client, {
         appId: newAppId.trim() || undefined,
-        clientId,
+        clientId: newClientId.trim() || undefined,
         displayName: newDisplayName.trim(),
         moduleId: newModuleId.trim() || undefined,
         launchUrl: newLaunchUrl.trim() || undefined,

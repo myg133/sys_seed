@@ -61,6 +61,10 @@ pub struct AppService {
     checker: Arc<dyn PermissionChecker>,
     /// 登录令牌校验（装配层注入）。
     tokens: Arc<dyn TokenVerifier>,
+    /// OAuth 服务（ADR-0002 D4）：注册应用时**自动创建** client。
+    ///
+    /// 未注入时 `clientId` 仍是必填（老部署 / 单测不受影响）。
+    oauth: Option<Arc<platform_oauth::service::OAuthService>>,
 }
 
 impl std::fmt::Debug for AppService {
@@ -86,7 +90,15 @@ impl AppService {
             manifests,
             checker,
             tokens,
+            oauth: None,
         }
+    }
+
+    /// 注入 OAuth 服务（ADR-0002 D4）：`clientId` 留空时由服务端自动建 client。
+    #[must_use]
+    pub fn with_oauth(mut self, oauth: Arc<platform_oauth::service::OAuthService>) -> Self {
+        self.oauth = Some(oauth);
+        self
     }
 
     /// 验登录令牌 → 已认证主体。
@@ -119,9 +131,19 @@ impl AppService {
         body: &CreateAppBody,
     ) -> Result<AppView, ServiceError> {
         // ① 必填 / 类型 ------------------------------------------------------
-        let client_id = required_value(body.client_id.as_deref(), "the client id is required")?;
         let display_name =
             required_value(body.display_name.as_deref(), "the display name is required")?;
+        // ⚠️ `clientId` 可留空：ADR-0002 D4 把 OAuth 客户端收口到控制面后，
+        // 租户管理员不再需要（也不应该）直接调 OAuth 管理端点 —— 由服务端代建。
+        let client_id = match body
+            .client_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+        {
+            Some(value) => value.to_string(),
+            None => self.create_client_for_app(ctx, &display_name).await?,
+        };
         let category = match body.category.as_deref().map(str::trim) {
             Some(value) if !value.is_empty() => value.to_string(),
             _ => "general".to_string(),
@@ -601,6 +623,40 @@ impl AppService {
             .await
             .map_err(|error| internal("the app could not be read", error))?
             .ok_or_else(|| AppError::NotFound.into())
+    }
+
+    /// 为应用自动创建一个 OAuth 客户端（ADR-0002 D4）。
+    ///
+    /// 默认 `confidential` + 授权码 + `openid`；回调是占位地址
+    /// （应用真实回调由接入方在 OAuth 管理页修改）。
+    async fn create_client_for_app(
+        &self,
+        ctx: &RequestContext,
+        display_name: &str,
+    ) -> Result<String, ServiceError> {
+        let Some(oauth) = self.oauth.as_ref() else {
+            return Err(AppError::InvalidRequest {
+                reason: "the client id is required",
+            }
+            .into());
+        };
+        let created = oauth
+            .register_client(
+                ctx,
+                &platform_oauth::service::RegisterClientRequest {
+                    name: display_name.to_string(),
+                    client_type: "confidential".to_string(),
+                    redirect_uris: vec!["https://app.local/callback".to_string()],
+                    allowed_grant_types: vec!["authorization_code".to_string()],
+                    allowed_scopes: vec!["openid".to_string()],
+                    backchannel_logout_uri: None,
+                    frontchannel_logout_uri: None,
+                    expires_in_seconds: None,
+                },
+            )
+            .await
+            .map_err(|error| internal("the oauth client could not be created", error))?;
+        Ok(created.client_id)
     }
 
     /// client 必须**存在且可用**（`active` 且未过期）→ 否则 `APP_CLIENT_INVALID`。

@@ -49,12 +49,26 @@ use crate::protocol::ProtocolError;
 use crate::service::{AuthenticatedUser, PreviewRequest, RegisterClientRequest};
 
 /// HTTP 层共享的状态。
+/// 全局角色检查（ADR-0002 D4）：OAuth 客户端是**控制面**资源。
+///
+/// 由装配层注入（查 `platform_user_global_role`）—— platform-oauth 不认识平台表。
+/// 未注入 → 保持旧行为（只按 `oauth:client:*` 权限点判断，向后兼容）。
+pub trait PlatformOperator: Send + Sync {
+    /// 该用户是否持有 `platform-ops` 全局角色。
+    fn is_operator<'a>(
+        &'a self,
+        user_id: &'a str,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = bool> + Send + 'a>>;
+}
+
 #[derive(Clone)]
 pub struct OAuthState {
     /// 业务服务。
     pub service: Arc<crate::service::OAuthService>,
     /// 权限判定器（鉴权层从请求扩展里取）。
     pub checker: Arc<dyn PermissionChecker>,
+    /// 全局角色检查（ADR-0002 D4）；未注入 = 不检查（仅权限点）。
+    pub operator: Option<Arc<dyn PlatformOperator>>,
     /// 权限判定的**异步刷新**接缝。
     ///
     /// ⚠️ **不能省**：`PermissionChecker::has` 是**纯缓存查询**
@@ -260,7 +274,12 @@ pub fn router<S2>(state: Arc<OAuthState>) -> Router<S2> {
         .route(
             "/clients/{client_id}",
             delete(delete_client).route_layer(authz::require_client_delete()),
-        );
+        )
+        // ADR-0002 D4：所有 client 管理操作只允许平台运维（未注入 operator 时放行）。
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            require_operator,
+        ));
 
     // 授权记录（用户会话 + **逐端点**的权限点）。
     //
@@ -324,6 +343,47 @@ pub fn metadata_router<S2>(state: Arc<OAuthState>) -> Router<S2> {
 /// 用户会话中间件：验登录令牌 → 写入租户 / 用户上下文 → 注入权限判定器。
 ///
 /// **必须**跑在 `require_permission` 之前 —— 它是路由级层的**外层**。
+/// 控制面校验：OAuth 客户端管理只允许持有 `platform-ops` 全局角色的用户。
+///
+/// ⚠️ 跑在 `authenticate` **之后**（`clients` 子路由层的顺序，见 `router`），
+/// 所以能拿到已注入的 `RequestContext`。未注入 operator → 不检查（向后兼容）。
+async fn require_operator(
+    State(state): State<Arc<OAuthState>>,
+    request: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> Response {
+    let Some(operator) = state.operator.as_ref() else {
+        return next.run(request).await;
+    };
+    let Some(ctx) = request
+        .extensions()
+        .get::<RequestContext>()
+        .cloned()
+    else {
+        return problem_response(&ProblemDetails::unauthenticated(
+            &RequestContext::new(),
+            request.uri().path(),
+        ));
+    };
+    let allowed = match ctx.user_id() {
+        Some(user_id) => operator.is_operator(user_id).await,
+        None => false,
+    };
+    if !allowed {
+        // 404：不暴露端点存在性（与租户管理同款）。
+        return problem_response(&ProblemDetails::from_context(
+            platform_core::problem::CODE_NOT_FOUND,
+            platform_core::titles::title_of_code(platform_core::problem::CODE_NOT_FOUND),
+            404,
+            "the requested resource was not found",
+            &ctx,
+            request.uri().path(),
+            None,
+        ));
+    }
+    next.run(request).await
+}
+
 async fn authenticate(
     State(state): State<Arc<OAuthState>>,
     mut request: Request,

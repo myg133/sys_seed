@@ -709,6 +709,8 @@ async fn serve() -> Result<(), Failure> {
     // ⚠️ **IAM 没配 → 不提供 `/api/oauth/*`**（与 `/api/org/*` 同款口径）：
     //    OAuth 令牌与登录令牌**共用同一套 ES256 密钥集**（D198）→ 没有 IAM
     //    就没有可签发的密钥，也没有可验的登录会话。
+    // ADR-0002 D4：注册应用时由服务端自动建 client —— 需要 oauth service 的句柄。
+    let mut oauth_service: Option<Arc<platform_oauth::service::OAuthService>> = None;
     let app = if let Some((iam, checker, permissions)) = oauth_iam {
         let oauth_state = build_oauth_state(
             &config,
@@ -719,6 +721,7 @@ async fn serve() -> Result<(), Failure> {
             permissions,
         )
         .await?;
+        oauth_service = Some(oauth_state.service.clone());
         let app = app
             .nest(
                 "/api/oauth",
@@ -747,6 +750,7 @@ async fn serve() -> Result<(), Failure> {
             audit_sink.clone(),
             checker,
             external_registrar.clone(),
+            oauth_service.clone(),
         )
         .await?;
         let app = app.nest("/api/apps", platform_app::http::router(app_state));
@@ -1190,8 +1194,19 @@ async fn build_oauth_state(
     let refresher: Arc<dyn platform_core::extension::permission::PermissionRefresher> =
         checker.clone();
 
+    // ADR-0002 D4：client 管理只允许平台运维（全局角色）。
+    let platform = platform_db::PlatformDb::connect(
+        &config.database_url,
+        platform_db::DbOptions::default(),
+    )
+    .await
+    .map_err(|err| Failure::Runtime(format!("OAuth 控制面校验连接失败：{err}")))?;
+    let operator: Arc<dyn platform_oauth::http::PlatformOperator> =
+        Arc::new(PlatformOAuthOperator { platform });
+
     Ok(Arc::new(platform_oauth::http::OAuthState {
         service,
+        operator: Some(operator),
         checker: checker as Arc<dyn PermissionChecker>,
         refresher,
     }))
@@ -1461,6 +1476,35 @@ impl platform_iam::service::TenantStatusSource for PlatformTenantStatusSource {
                     false
                 }
             }
+        })
+    }
+}
+
+/// OAuth 客户端的控制面校验（ADR-0002 D4）。
+///
+/// OAuth 客户端是平台级资源：只有持有 `platform-ops` 全局角色的用户能管理。
+#[derive(Debug, Clone)]
+struct PlatformOAuthOperator {
+    platform: platform_db::PlatformDb,
+}
+
+impl platform_oauth::http::PlatformOperator for PlatformOAuthOperator {
+    fn is_operator<'a>(
+        &'a self,
+        user_id: &'a str,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = bool> + Send + 'a>> {
+        let platform = self.platform.clone();
+        Box::pin(async move {
+            let query = platform_db::PlatformQuery::new(
+                "SELECT role_code FROM platform_user_global_role \
+                 WHERE user_id = ? AND role_code = 'platform-ops'",
+            )
+            .bind(user_id.to_string());
+            platform
+                .fetch_optional::<(String,)>(&query)
+                .await
+                .map(|row| row.is_some())
+                .unwrap_or(false)
         })
     }
 }
@@ -1909,6 +1953,7 @@ async fn build_app_state(
     audit_sink: Arc<dyn platform_core::extension::audit::AuditSink>,
     checker: Arc<platform_rbac::RbacChecker>,
     registrar: Option<Arc<dyn platform_external::PermissionRegistrar>>,
+    oauth: Option<Arc<platform_oauth::service::OAuthService>>,
 ) -> Result<Arc<platform_app::http::AppState>, Failure> {
     // 数据访问走 `platform-db` 的租户作用域入口（**不得**直连池）。
     let tenant_db =
@@ -1925,14 +1970,19 @@ async fn build_app_state(
     let draft_store = platform_external::PgManifestStore::new(tenant_db.clone());
     let status_store = draft_store.clone();
 
-    let service = Arc::new(platform_app::service::AppService::new(
+    let mut service = platform_app::service::AppService::new(
         Arc::new(platform_app::store::AppStore::new(tenant_db)),
         Arc::new(PlatformAppConfigSource::new(config_service)),
         audit_sink,
         Arc::new(manifests),
         checker.clone() as Arc<dyn PermissionChecker>,
         Arc::new(AppIamTokenVerifier::new(iam)),
-    ));
+    );
+    // ADR-0002 D4：注册应用时自动建 OAuth 客户端（租户管理员不直接调 OAuth 管理端点）。
+    if let Some(oauth) = oauth {
+        service = service.with_oauth(oauth);
+    }
+    let service = Arc::new(service);
 
     // ⚠️ `refresher` 与 `checker` 是**同一个** `RbacChecker`（它同时实现两个 trait）——
     // 少了 `refresher`，用户第一次打受保护的端点必然 403（TD-047）。

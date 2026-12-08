@@ -11,8 +11,8 @@ import { expect, test, type Page } from '@playwright/test';
 async function login(page: Page): Promise<void> {
   await page.goto('/login?shell=ball');
   await page.getByLabel('租户').fill('aibridge');
-  await page.getByLabel('用户名').fill('admin@aibridge.local');
-  await page.getByLabel('密码').fill('Aibridge!2026');
+  await page.getByLabel('用户名').fill('mayg@anchnet.com');
+  await page.getByLabel('密码').fill('123456789012');
   await page.getByRole('button', { name: '登录' }).click();
   await expect(page.locator('.pb-app')).toBeVisible({ timeout: 20_000 });
 }
