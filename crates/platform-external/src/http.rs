@@ -28,7 +28,7 @@ use platform_core::extension::audit::{AuditEvent as CoreAuditEvent, AuditSink};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::app_config::{AppConfigService, ConfigTarget};
+use crate::app_config::{AppConfigService, ConfigTarget, EffectiveConfig};
 use crate::app_token::AppPrincipal;
 use crate::config::ConfigScope;
 use crate::events::{EventBus, EventType};
@@ -216,7 +216,7 @@ async fn get_effective(
 
     let target = ConfigTarget::new(app_id, tenant);
     let config = state.service.effective(&target);
-    let etag = format!("W/\"{}\"", config.revision);
+    let etag = config_etag(&config);
     if not_modified(&headers, &etag) {
         return (StatusCode::NOT_MODIFIED, [("etag", etag)]).into_response();
     }
@@ -267,7 +267,7 @@ async fn get_user_effective(
 
     let target = ConfigTarget::new(app_id, tenant).with_user(user_id);
     let config = state.service.effective(&target);
-    let etag = format!("W/\"{}\"", config.revision);
+    let etag = config_etag(&config);
     if not_modified(&headers, &etag) {
         return (StatusCode::NOT_MODIFIED, [("etag", etag)]).into_response();
     }
@@ -461,6 +461,25 @@ fn config_json(config: crate::app_config::EffectiveConfig) -> Value {
 }
 
 /// `If-None-Match` 命中（支持 `*` 与逗号列表）。
+/// 配置的 ETag：**内容摘要**，不是 revision。
+///
+/// revision 是进程内单调计数，重启归零；若用 revision 做 ETag，重启后
+/// 客户端带着旧 ETag 来会拿到 304，而内容可能已经变了（契约 §9.6 要求
+/// ETag 必须随内容变化）。内容摘要还有一个好处：不同 revision、相同
+/// 内容的响应 ETag 一致，客户端的 304 语义更准确。
+fn config_etag(config: &EffectiveConfig) -> String {
+    use std::collections::hash_map::DefaultHasher;
+    use std::hash::{Hash, Hasher};
+
+    let mut hasher = DefaultHasher::new();
+    for (key, item) in &config.items {
+        key.hash(&mut hasher);
+        item.value.to_string().hash(&mut hasher);
+        format!("{:?}", item.source).hash(&mut hasher);
+    }
+    format!("W/\"{:016x}\"", hasher.finish())
+}
+
 fn not_modified(headers: &HeaderMap, etag: &str) -> bool {
     let Some(raw) = headers
         .get("if-none-match")
@@ -914,6 +933,28 @@ mod tests {
             .and_then(|value| value.to_str().ok())
             .map(str::to_string);
         (status, etag)
+    }
+
+    #[test]
+    fn etag_tracks_content_not_revision() {
+        let s = service();
+        let target = ConfigTarget::new("demo", "t1");
+        let before = s.effective(&target);
+
+        // revision 变了、内容没变 → ETag 不变（重启后 revision 归零也不会误发 304）。
+        let mut same_content = before.clone();
+        same_content.revision = before.revision + 99;
+        assert_eq!(config_etag(&before), config_etag(&same_content));
+
+        // 内容变了 → ETag 必须变。
+        s.write(
+            &target,
+            ConfigScope::Tenant,
+            &[("app.demo.mode".into(), json!("act"))],
+        )
+        .unwrap();
+        let after = s.effective(&target);
+        assert_ne!(config_etag(&before), config_etag(&after));
     }
 
     #[tokio::test]

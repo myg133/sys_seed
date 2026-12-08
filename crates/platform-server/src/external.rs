@@ -211,6 +211,7 @@ fn mount_user_routes(app: Router, deps: &ExternalDeps) -> Router {
             DualAuthState {
                 verifier: deps.verifier.clone(),
                 tokens: deps.tokens.clone(),
+                refresher: deps.refresher.clone(),
             },
             authenticate_any,
         ));
@@ -301,6 +302,7 @@ async fn inject_caller(
 struct DualAuthState {
     verifier: Arc<dyn TokenVerifier>,
     tokens: Arc<AppTokenService>,
+    refresher: Arc<dyn PermissionRefresher>,
 }
 
 /// 配置端点的双凭据：`sat.` 前缀走服务令牌，其余走用户 JWT。
@@ -332,6 +334,19 @@ async fn authenticate_any(
 
     match state.verifier.verify(&token) {
         Ok(verified) => {
+            // 与 `inject_caller` 同理：`PermissionChecker::has` 只查缓存，
+            // 这里不刷新的话，用户第一次读/写配置必然 403。
+            let ctx = RequestContext::new()
+                .with_tenant(verified.tenant_id.clone())
+                .with_user(verified.user_id.clone());
+            if let Err(error) = state.refresher.ensure_fresh(&ctx).await {
+                tracing::warn!(%error, "刷新权限缓存失败，按 fail closed 处理");
+                return problem(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "INTERNAL_ERROR",
+                    "permission refresh failed",
+                );
+            }
             request.extensions_mut().insert(Caller::new(
                 verified.tenant_id,
                 Some(verified.user_id),

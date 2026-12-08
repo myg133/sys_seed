@@ -54,7 +54,7 @@
         }
       }
     },
-    "dependencies": { "type": "array", "items": { "type": "string" } },
+    "dependencies": { "type": "array", "default": [], "items": { "type": "string" } },
     "config": { "$ref": "./config.schema.json" },
     "tenantScoped": {
       "type": "object",
@@ -81,6 +81,7 @@
         "businessPath": { "enum": ["gateway", "none"] },
         "routes": {
           "type": "array",
+          "default": [],
           "items": {
             "type": "object",
             "required": ["path", "methods", "permission"],
@@ -97,6 +98,7 @@
     "admin": { "$ref": "./admin.schema.json" },
     "errorCodes": {
       "type": "array",
+      "default": [],
       "items": {
         "type": "object",
         "required": ["code", "httpStatus", "messageKey"],

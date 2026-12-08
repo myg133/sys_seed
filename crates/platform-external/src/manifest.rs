@@ -352,8 +352,25 @@ pub struct RuntimeSpec {
     #[serde(default = "default_business_path")]
     pub business_path: BusinessPath,
     /// 对外暴露的路径清单。
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(
+        default,
+        deserialize_with = "null_as_default",
+        skip_serializing_if = "Vec::is_empty"
+    )]
     pub routes: Vec<RuntimeRoute>,
+}
+
+/// 把显式的 `null` 当成「未提供」。
+///
+/// `#[serde(default)]` 只覆盖字段缺失；接入方（尤其是代码生成的客户端）
+/// 经常把可选数组写成 `"routes": null`，裸 `Vec<T>` 会直接 422。
+/// 契约的宽松原则：可选字段的 `null` 与缺失等价。
+fn null_as_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Default + serde::Deserialize<'de>,
+{
+    Ok(Option::<T>::deserialize(deserializer)?.unwrap_or_default())
 }
 
 fn default_reachability() -> Reachability {
@@ -483,16 +500,16 @@ pub struct ExternalManifest {
     #[serde(default = "default_enabled")]
     pub enabled: bool,
     /// 能力声明（原样保留，未知能力告警而非解析失败）。
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_as_default")]
     pub capabilities: Vec<String>,
     /// 权限点。
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_as_default")]
     pub permissions: Vec<PermissionSpec>,
     /// 菜单。
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_as_default")]
     pub menus: Vec<MenuSpec>,
     /// 依赖的其它模块 ID。
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_as_default")]
     pub dependencies: Vec<String>,
     /// 配置 descriptor，键为 `app.<id>.<name>`。
     #[serde(default)]
@@ -504,7 +521,7 @@ pub struct ExternalManifest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub admin: Option<AdminSpec>,
     /// 错误码。
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_as_default")]
     pub error_codes: Vec<ErrorCodeSpec>,
     /// 租户作用域。
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1553,5 +1570,38 @@ fn is_db_identifier(value: &str) -> bool {
             chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
         }
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn explicit_null_optional_arrays_are_tolerated() {
+        // 代码生成的客户端常把「没有值」写成 null —— 与缺失等价（契约宽松原则）。
+        let value = json!({
+            "id": "demo",
+            "name": "Demo",
+            "version": "1.0.0",
+            "capabilities": null,
+            "permissions": null,
+            "menus": null,
+            "dependencies": null,
+            "errorCodes": null,
+            "runtime": {
+                "kind": "remote",
+                "baseUrl": "http://127.0.0.1:9001",
+                "routes": null
+            }
+        });
+        let manifest: ExternalManifest =
+            serde_json::from_value(value).expect("null 可选数组应被容忍");
+        assert!(manifest.capabilities.is_empty());
+        assert!(manifest.permissions.is_empty());
+        assert!(manifest.error_codes.is_empty());
+        let runtime = manifest.runtime.expect("runtime 应保留");
+        assert!(runtime.routes.is_empty());
     }
 }

@@ -25,7 +25,7 @@ use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, patch, post};
+use axum::routing::get;
 use axum::Router;
 use platform_core::problem::{CODE_INVALID_REQUEST, CODE_NOT_FOUND, ProblemDetails, problem_response};
 use platform_core::RequestContext;
