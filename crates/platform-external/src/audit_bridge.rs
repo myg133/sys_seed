@@ -13,40 +13,52 @@ use crate::audit_ingest::AuditEvent;
 
 /// 把接收事件转成 core 审计事件。
 pub fn to_core_event(event: &AuditEvent) -> CoreAuditEvent {
+    let failed = event.result_or_success() == "failure";
     let mut action = event.action.clone();
-    if event.result == "failure" {
+    if failed {
         action.push_str(".failed");
     }
 
     let mut core = CoreAuditEvent::new(
         event.tenant_id.clone(),
         action,
-        event.resource.r#type.clone(),
+        event.resource_type().to_string(),
     );
-    if event.actor.r#type == "user" && !event.actor.user_id.trim().is_empty() {
-        core = core.with_actor(event.actor.user_id.clone());
+    if let Some((kind, user)) = event.actor_parts() {
+        if kind == "user" && !user.trim().is_empty() {
+            core = core.with_actor(user.to_string());
+        }
     }
-    if !event.resource.id.trim().is_empty() {
-        core = core.with_object_id(event.resource.id.clone());
+    if let Some(id) = event.resource_id() {
+        core = core.with_object_id(id.to_string());
     }
     if let Some(before) = &event.before {
         core = core.with_before(before.clone());
     }
 
-    let mut after = event
-        .after
-        .clone()
-        .unwrap_or_else(|| Value::Object(Map::new()));
-    if let Some(object) = after.as_object_mut() {
-        object.insert(
-            "_traceId".to_string(),
-            Value::String(event.trace_id.clone()),
-        );
-        if let Some(code) = &event.error_code {
-            object.insert("_errorCode".to_string(), Value::String(code.clone()));
+    // core 事件没有 traceId / errorCode / result / payload —— 统一放进 `after`
+    // 的 `_` 前缀键（不丢信息，也不和业务字段撞名）。
+    let mut extras = Map::new();
+    if let Some(object) = event.after.as_ref().and_then(Value::as_object) {
+        extras = object.clone();
+    }
+    extras.insert(
+        "_traceId".to_string(),
+        Value::String(event.trace_id_or_event_id().to_string()),
+    );
+    if let Some(code) = &event.error_code {
+        extras.insert("_errorCode".to_string(), Value::String(code.clone()));
+    }
+    if let Some(payload) = &event.payload {
+        extras.insert("_payload".to_string(), payload.clone());
+    }
+    if let Some(after) = &event.after {
+        if !after.is_object() {
+            // `after` 不是对象（数组/标量）：原样保留，避免被 object 化吞掉。
+            extras.insert("_after".to_string(), after.clone());
         }
     }
-    core = core.with_after(after);
+    core = core.with_after(Value::Object(extras));
 
     if let Some(ip) = &event.source_ip {
         core = core.with_ip(ip.clone());
@@ -116,28 +128,52 @@ mod tests {
             occurred_at: "2026-11-29T00:00:00Z".into(),
             module: "hello".into(),
             tenant_id: "t1".into(),
-            actor: crate::audit_ingest::Actor {
+            actor: Some(crate::audit_ingest::Actor {
                 r#type: "user".into(),
                 user_id: "u1".into(),
-            },
+            }),
             action: "config.update".into(),
-            resource: crate::audit_ingest::Resource {
+            resource: Some(crate::audit_ingest::Resource {
                 r#type: "app".into(),
                 id: "hello".into(),
-            },
-            result: result.into(),
+            }),
+            result: Some(result.into()),
             error_code: if result == "failure" {
                 Some("CONFIG_TYPE_MISMATCH".into())
             } else {
                 None
             },
-            trace_id: "tr1".into(),
+            trace_id: Some("tr1".into()),
             source_ip: Some("10.0.0.1".into()),
             changed_keys: vec!["app.hello.mode".into()],
             before: None,
             after: Some(serde_json::json!({"app.hello.mode": "assist"})),
             revision: Some("2".into()),
+            payload: None,
         }
+    }
+
+    #[test]
+    fn payload_is_kept_under_an_underscore_key() {
+        let mut with_payload = event("success");
+        with_payload.payload = Some(serde_json::json!({"latencyMs": 12}));
+        let core = to_core_event(&with_payload);
+        let after = core.after.expect("after 必须有值");
+        assert_eq!(after["_payload"]["latencyMs"], 12);
+        assert_eq!(after["_traceId"], "tr1");
+    }
+
+    #[test]
+    fn missing_optional_fields_get_safe_defaults() {
+        let mut minimal = event("success");
+        minimal.actor = None;
+        minimal.resource = None;
+        minimal.trace_id = None;
+        let core = to_core_event(&minimal);
+        assert_eq!(core.object_type, "unknown");
+        assert!(core.actor_id.is_none());
+        let after = core.after.expect("after 必须有值");
+        assert_eq!(after["_traceId"], "e1", "traceId 缺省用 eventId");
     }
 
     #[test]

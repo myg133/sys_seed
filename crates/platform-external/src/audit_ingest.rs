@@ -51,19 +51,23 @@ pub struct AuditEvent {
     pub module: String,
     /// 租户 ID。
     pub tenant_id: String,
-    /// 操作者。
-    pub actor: Actor,
+    /// 操作者（可选；缺省视为系统调用）。
+    #[serde(default)]
+    pub actor: Option<Actor>,
     /// `<resource>.<verb>`。
     pub action: String,
-    /// 资源。
-    pub resource: Resource,
-    /// `success` / `failure`。
-    pub result: String,
+    /// 资源（可选；缺省为 `unknown`）。
+    #[serde(default)]
+    pub resource: Option<Resource>,
+    /// `success` / `failure`（可选；缺省 `success`）。
+    #[serde(default)]
+    pub result: Option<String>,
     /// 失败时的错误码。
     #[serde(default)]
     pub error_code: Option<String>,
-    /// 链路 ID。
-    pub trace_id: String,
+    /// 链路 ID（可选；缺省用 `eventId`）。
+    #[serde(default)]
+    pub trace_id: Option<String>,
     /// 来源 IP（可选）。
     #[serde(default)]
     pub source_ip: Option<String>,
@@ -79,6 +83,48 @@ pub struct AuditEvent {
     /// 配置 revision（可选）。
     #[serde(default)]
     pub revision: Option<String>,
+    /// **自由业务载荷**（可选）：平台只存储、不解析。
+    ///
+    /// 结构化字段表达「谁、对什么、做了什么」；接入方自己的业务细节
+    /// （耗时、变更摘要、上游响应码……）放这里，不用为了塞进 `before/after`
+    /// 而扭曲语义。
+    #[serde(default)]
+    pub payload: Option<Value>,
+}
+
+impl AuditEvent {
+    /// 结果（缺省 `success`）。
+    pub fn result_or_success(&self) -> &str {
+        self.result.as_deref().unwrap_or("success")
+    }
+
+    /// 链路 ID（缺省用 `eventId`）。
+    pub fn trace_id_or_event_id(&self) -> &str {
+        self.trace_id.as_deref().unwrap_or(self.event_id.as_str())
+    }
+
+    /// 资源类型（缺省 `unknown`）。
+    pub fn resource_type(&self) -> &str {
+        self.resource
+            .as_ref()
+            .map(|resource| resource.r#type.as_str())
+            .unwrap_or("unknown")
+    }
+
+    /// 资源 ID（缺失或空 → `None`）。
+    pub fn resource_id(&self) -> Option<&str> {
+        self.resource
+            .as_ref()
+            .map(|resource| resource.id.as_str())
+            .filter(|id| !id.trim().is_empty())
+    }
+
+    /// 操作者（`type`, `userId`）。
+    pub fn actor_parts(&self) -> Option<(&str, &str)> {
+        self.actor
+            .as_ref()
+            .map(|actor| (actor.r#type.as_str(), actor.user_id.as_str()))
+    }
 }
 
 /// 操作者。
@@ -268,32 +314,33 @@ fn reject(event_id: &str, code: &'static str, message: impl Into<String>) -> Rej
 }
 
 fn validate(event: &AuditEvent) -> Option<(&'static str, String)> {
+    // 最小必填集（5 个）：谁对什么做了什么之外，其余全都可以省略。
     for (name, value) in [
+        ("eventId", event.event_id.as_str()),
         ("occurredAt", event.occurred_at.as_str()),
         ("module", event.module.as_str()),
         ("tenantId", event.tenant_id.as_str()),
         ("action", event.action.as_str()),
-        ("traceId", event.trace_id.as_str()),
-        ("actor.userId", event.actor.user_id.as_str()),
-        ("resource.type", event.resource.r#type.as_str()),
-        ("resource.id", event.resource.id.as_str()),
     ] {
         if value.trim().is_empty() {
             return Some((CODE_REQUIRED, format!("{name} is empty")));
         }
     }
 
-    if event.actor.r#type != "user" && event.actor.r#type != "system" {
-        return Some((
-            CODE_REQUIRED,
-            format!(
-                "actor.type must be user or system, got {}",
-                event.actor.r#type
-            ),
-        ));
+    // 可选字段：**给了**才校验。
+    if let Some((kind, user)) = event.actor_parts() {
+        if kind != "user" && kind != "system" {
+            return Some((
+                CODE_REQUIRED,
+                format!("actor.type must be user or system, got {kind}"),
+            ));
+        }
+        if user.trim().is_empty() {
+            return Some((CODE_REQUIRED, "actor.userId is empty".into()));
+        }
     }
 
-    match event.result.as_str() {
+    match event.result_or_success() {
         "success" => {}
         "failure" => {
             if event.error_code.as_deref().unwrap_or("").trim().is_empty() {
@@ -306,6 +353,14 @@ fn validate(event: &AuditEvent) -> Option<(&'static str, String)> {
                 format!("result must be success or failure, got {other}"),
             ));
         }
+    }
+
+    if event
+        .trace_id
+        .as_deref()
+        .is_some_and(|trace| trace.chars().count() > 128)
+    {
+        return Some((CODE_REQUIRED, "traceId is longer than 128 characters".into()));
     }
 
     if event.changed_keys.len() > MAX_CHANGED_KEYS {
@@ -359,23 +414,24 @@ mod tests {
             occurred_at: "2026-11-28T06:20:11Z".to_string(),
             module: "demo".to_string(),
             tenant_id: "t1".to_string(),
-            actor: Actor {
+            actor: Some(Actor {
                 r#type: "user".to_string(),
                 user_id: "u1".to_string(),
-            },
+            }),
             action: "config.update".to_string(),
-            resource: Resource {
+            resource: Some(Resource {
                 r#type: "app".to_string(),
                 id: "demo".to_string(),
-            },
-            result: "success".to_string(),
+            }),
+            result: Some("success".to_string()),
             error_code: None,
-            trace_id: "trace-1".to_string(),
+            trace_id: Some("trace-1".to_string()),
             source_ip: None,
             changed_keys: vec!["app.demo.mode".to_string()],
             before: None,
             after: None,
             revision: Some("1".to_string()),
+            payload: None,
         }
     }
 
@@ -416,10 +472,36 @@ mod tests {
     }
 
     #[test]
+    fn minimal_envelope_without_optional_fields_is_accepted() {
+        let service = AuditIngestService::default();
+        let minimal = AuditEvent {
+            event_id: "e-min".to_string(),
+            occurred_at: "2026-12-08T00:00:00Z".to_string(),
+            module: "demo".to_string(),
+            tenant_id: "t1".to_string(),
+            action: "note.created".to_string(),
+            actor: None,
+            resource: None,
+            result: None,
+            error_code: None,
+            trace_id: None,
+            source_ip: None,
+            changed_keys: Vec::new(),
+            before: None,
+            after: None,
+            revision: None,
+            payload: Some(serde_json::json!({"noteId": "n1"})),
+        };
+        let result = service.ingest(vec![minimal]).unwrap();
+        assert_eq!(result.accepted, vec!["e-min"]);
+        assert!(result.rejected.is_empty(), "{:?}", result.rejected);
+    }
+
+    #[test]
     fn failure_requires_error_code() {
         let service = AuditIngestService::default();
         let mut bad = event("e1");
-        bad.result = "failure".to_string();
+        bad.result = Some("failure".to_string());
         let result = service.ingest(vec![bad]).unwrap();
         assert_eq!(result.rejected[0].code, CODE_ERROR_CODE);
     }
