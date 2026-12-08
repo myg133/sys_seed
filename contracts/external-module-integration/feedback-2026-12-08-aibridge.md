@@ -218,6 +218,44 @@ manifest 不需要重复声明。`aibridge:config:*` 挂在另一个应用 `aibr
 
 ---
 
+## v4 澄清（2026-12-09）：两项已修
+
+### A. OpenAPI 的 `revision` 类型
+
+`platform-api.openapi.yaml` 的 `ConfigResponse.revision` 已由 `string` 改为 **`integer`**，
+并补上 `etag` 字段（与响应头同值）。按 OpenAPI 生成客户端的接入方此前会在解码处失败。
+
+> 事件/审计信封里的 `revision` **仍是字符串**（不透明标识，见 §8.1、§9.10）。
+> 两类不要互相转换。
+
+### B. 版本发现端点
+
+```http
+GET /contracts/external-module/index.json
+```
+
+```json
+{
+  "contract": "external-module-integration",
+  "stable": "v1",
+  "versions": [
+    { "version": "v1", "apiVersion": "1.0.0",
+      "index": "/contracts/external-module/v1/index.json",
+      "baseUrl": "/contracts/external-module/v1" }
+  ]
+}
+```
+
+- 未发布版本路径（`/v2/`、`/latest/`）现在返回 **404 JSON**：
+  `{"code":"CONTRACT_VERSION_UNKNOWN","availableVersions":["v1"],"index":"…"}`
+  —— 不再被 SPA 接管成 HTML 200。
+- `/.well-known/external-module-contract` 仍 301 到 v1 的 `index.json`。
+
+验证：`/v2/`、`/latest/v1.md` → 404 JSON；`/v1/v1.md` → 200；
+`/workbench` 等 SPA 路由不受影响。提交 `9decd1f`。
+
+---
+
 ## 平台侧待办（已更新）
 
 | 项 | 状态 |
