@@ -236,11 +236,11 @@ async fn get_effective(
     (
         StatusCode::OK,
         [
-            ("etag", etag),
+            ("etag", etag.clone()),
             ("cache-control", format!("private, max-age={ttl}")),
             ("x-base-config-ttl", ttl.to_string()),
         ],
-        Json(config_json(config)),
+        Json(config_json(config, &etag)),
     )
         .into_response()
 }
@@ -287,11 +287,11 @@ async fn get_user_effective(
     (
         StatusCode::OK,
         [
-            ("etag", etag),
+            ("etag", etag.clone()),
             ("cache-control", format!("private, max-age={ttl}")),
             ("x-base-config-ttl", ttl.to_string()),
         ],
-        Json(config_json(config)),
+        Json(config_json(config, &etag)),
     )
         .into_response()
 }
@@ -484,7 +484,7 @@ async fn record_config_audit(
         .map_err(|error| format!("{error:?}"))
 }
 
-fn config_json(config: crate::app_config::EffectiveConfig) -> Value {
+fn config_json(config: crate::app_config::EffectiveConfig, etag: &str) -> Value {
     let items: Vec<Value> = config
         .items
         .into_iter()
@@ -496,7 +496,9 @@ fn config_json(config: crate::app_config::EffectiveConfig) -> Value {
             })
         })
         .collect();
-    json!({ "revision": config.revision, "items": items })
+    // 契约 §9.6 的示例把 `etag` 写在 body 里；header 也带（304 协商用）。
+    // 两处必须是同一个值 —— 客户端按哪种读都行。
+    json!({ "revision": config.revision, "etag": etag, "items": items })
 }
 
 /// `If-None-Match` 命中（支持 `*` 与逗号列表）。
@@ -1007,6 +1009,16 @@ mod tests {
         let (status, echoed) = fetch(app.clone(), Some(&etag)).await;
         assert_eq!(status, StatusCode::NOT_MODIFIED);
         assert_eq!(echoed.as_deref(), Some(etag.as_str()));
+
+        // 契约示例把 etag 也放在 body 里 —— 与 header 同值。
+        let (status, body) = get(
+            app.clone(),
+            "/api/config/apps/demo",
+            Caller::new("t1", Some("admin".into()), vec![]),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body["etag"], etag.as_str());
 
         // 写入后 revision 变了，旧 ETag 不能再命中。
         let response = app
