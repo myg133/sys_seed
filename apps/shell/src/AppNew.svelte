@@ -160,9 +160,9 @@
   const ROUTE_PERMISSION: Record<RouteId, string | null> = {
     login: null,
     workbench: null,
-    inbox: null,
+    inbox: 'leave:request:read',
     leave: 'leave:request:read',
-    sandbox: null,
+    sandbox: 'sandbox:demo:read',
     org: 'org:org-node:read',
     rbac: 'rbac:role:read',
     apps: 'app:registry:read',
@@ -213,14 +213,14 @@
       titleKey: 'nav.groupOverview',
       items: [
         { id: 'workbench', labelKey: 'nav.workbench', icon: 'grid', permission: null },
-        { id: 'inbox', labelKey: 'nav.inbox', icon: 'inbox', permission: null },
+        { id: 'inbox', labelKey: 'nav.inbox', icon: 'inbox', permission: 'leave:request:read' },
       ],
     },
     {
       titleKey: 'nav.groupBusiness',
       items: [
         { id: 'leave', labelKey: 'nav.leave', icon: 'calendar', permission: 'leave:request:read' },
-        { id: 'sandbox', labelKey: 'nav.sandbox', icon: 'flask', permission: null },
+        { id: 'sandbox', labelKey: 'nav.sandbox', icon: 'flask', permission: 'sandbox:demo:read' },
       ],
     },
     {
