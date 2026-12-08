@@ -1,5 +1,20 @@
 # CHANGELOG — external-module-integration
 
+## 2026-12-09 审计接入：最小信封 + 自由载荷
+
+原设计的 11 个必填字段把接入方的审计模型绑死在平台形状上（缺一个就 422，
+AI-Bridge 踩过）。改为：
+
+- **必填只留 5 个**：`eventId` / `occurredAt` / `module` / `tenantId` / `action`；
+- `actor` / `resource` / `result` / `traceId` 变为**可选**，平台补安全默认值；
+- 新增 **`payload`**（任意 JSON 对象）：业务细节的自由载荷，平台只存不解析，
+  落库到 `after._payload`；
+- `action` 命名规范明确为 `<domain>.<verb>`（小写点分），**不设白名单** ——
+  平台不会因为不认识的业务动作拒绝事件。
+
+兼容：旧客户端照旧传全字段，行为不变。
+
+
 ## 2026-12-09 契约版本真正可发布
 
 此前版本是**硬编码 `v1`** —— 加 `v2.md` 不会出现在任何地方。现在改为目录驱动：
