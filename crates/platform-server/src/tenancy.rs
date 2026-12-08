@@ -145,6 +145,23 @@ impl TenantAdminService {
         Self { platform, tenant }
     }
 
+    /// 该用户是否持有 `platform-ops` 全局角色（ADR-0002 D2）。
+    ///
+    /// ⚠️ 查询失败 → `false`（fail closed）：平台表临时读不到时宁可不放行。
+    pub async fn is_operator(&self, user_id: &str) -> bool {
+        self.platform
+            .fetch_optional::<(String,)>(
+                &PlatformQuery::new(
+                    "SELECT role_code FROM platform_user_global_role \
+                     WHERE user_id = ? AND role_code = 'platform-ops'",
+                )
+                .bind(user_id.to_string()),
+            )
+            .await
+            .map(|row| row.is_some())
+            .unwrap_or(false)
+    }
+
     /// 列出全部租户（按创建时间倒序）。
     pub async fn list(&self) -> Result<Vec<TenantRow>, platform_db::DbError> {
         self.platform
@@ -491,8 +508,9 @@ async fn authenticate(
         return unauthenticated(&ctx, &instance);
     };
 
-    // ⚠️ 先判租户：非 `platform-ops` 一律 404（不暴露端点存在性）。
-    if user.tenant_id != PLATFORM_OPS_TENANT {
+    // ⚠️ 先判**全局角色**（ADR-0002 D2）：平台运维由角色授予，与租户无关。
+    // 没有角色一律 404（不暴露端点存在性）。
+    if !state.service.is_operator(&user.user_id).await {
         return not_found(&ctx, &instance);
     }
     ctx = ctx.with_tenant(user.tenant_id.clone());
@@ -566,7 +584,7 @@ async fn list_tenants(
     State(state): State<Arc<TenancyState>>,
     Extension(ctx): Extension<RequestContext>,
 ) -> Response {
-    if platform_guard(&ctx).is_err() {
+    if platform_guard(&state, &ctx).await.is_err() {
         return not_found(&ctx, "/api/platform/tenants");
     }
     match state.service.list().await {
@@ -580,7 +598,7 @@ async fn create_tenant(
     Extension(ctx): Extension<RequestContext>,
     Json(body): Json<CreateTenantBody>,
 ) -> Response {
-    if platform_guard(&ctx).is_err() {
+    if platform_guard(&state, &ctx).await.is_err() {
         return not_found(&ctx, "/api/platform/tenants");
     }
     match state.service.create(&body).await {
@@ -598,7 +616,7 @@ async fn get_tenant(
     Extension(ctx): Extension<RequestContext>,
     Path(tenant_id): Path<String>,
 ) -> Response {
-    if platform_guard(&ctx).is_err() {
+    if platform_guard(&state, &ctx).await.is_err() {
         return not_found(&ctx, "/api/platform/tenants");
     }
     match state.service.get(&tenant_id).await {
@@ -614,7 +632,7 @@ async fn update_tenant(
     Path(tenant_id): Path<String>,
     Json(body): Json<UpdateTenantBody>,
 ) -> Response {
-    if platform_guard(&ctx).is_err() {
+    if platform_guard(&state, &ctx).await.is_err() {
         return not_found(&ctx, "/api/platform/tenants");
     }
     match state.service.set_status(&tenant_id, &body.status).await {
@@ -623,9 +641,14 @@ async fn update_tenant(
     }
 }
 
-fn platform_guard(ctx: &RequestContext) -> Result<(), TenancyError> {
-    match ctx.tenant_id() {
-        Some(PLATFORM_OPS_TENANT) => Ok(()),
-        _ => Err(TenancyError::NotFound),
+/// 中间件之后的**二次校验**（防中间件配置漂移时静默放大权限）。
+async fn platform_guard(state: &TenancyState, ctx: &RequestContext) -> Result<(), TenancyError> {
+    let Some(user_id) = ctx.user_id() else {
+        return Err(TenancyError::NotFound);
+    };
+    if state.service.is_operator(user_id).await {
+        Ok(())
+    } else {
+        Err(TenancyError::NotFound)
     }
 }
