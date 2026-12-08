@@ -1,5 +1,33 @@
 # CHANGELOG — external-module-integration
 
+## 2026-12-08 契约反馈处理（AI-Bridge 联调）
+
+来源：`BA/contracts/external-module-integration/feedback-2026-12-08-aibridge.md`。
+
+### P0-1 ETag 改为内容摘要
+
+`etag` 原为 `W/"<revision>"`。revision 是**进程内**计数，平台重启后归零，
+客户端带旧 ETag 会拿到 304 而读不到新配置（TTL 兜底随之失效）。
+
+- 实现：`config_etag()` 对整个有效值的键/值/来源取哈希，同内容 → 同 ETag。
+- 契约 §9.6 增加「变更判定：以事件为准，ETag 只省流量」：收到 `config.changed`
+  必须无视 TTL/ETag 全量拉取；重启/重连后首次拉取不要带 `If-None-Match`。
+
+### P0-2 / P0-3 审计接入字段
+
+- §8.1 补全必需字段清单（`actor{type,userId}`、`traceId` 均必填），附录 B 给出
+  422 的判定顺序与重试语义：`422` = 字段问题，修好后重发可成功，**不属于永久失败**。
+
+### 契约内部不一致
+
+- `revision` 类型：配置读响应是**整数**，审计/事件信封里的 `revision` 是**不透明字符串**。
+  两者语义不同，已在 §8.1、§9.6、§9.10 明确标注，不要互相比较。
+- `runtime.routes: null`：可选数组的显式 `null` 与缺失等价（§9.11「可选字段与 null」），
+  服务端反序列化已容忍；`manifest.schema.json` 给 `routes` / `dependencies` / `errorCodes`
+  加了 `"default": []`。
+- 权限点 module 段（§6）：平台按 `<appId>:config:read|write` 判权，manifest 无需重复声明；
+  若声明，前缀必须等于 `appId`。
+
 ## v1 注册应用生成草稿（2026-11-29）
 
 消除「工作台注册应用」与「外部模块接入」之间的割裂。
