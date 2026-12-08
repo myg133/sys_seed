@@ -68,6 +68,8 @@ pub struct AppConfigState {
     pub authorizer: Option<Arc<dyn ConfigAuthorizer>>,
     /// 审计 sink；注入后写入成功会落一条 `config.update` / `user.config.update`。
     pub audit: Option<Arc<dyn AuditSink>>,
+    /// 持久化存储；注入后写入**先落库再生效**（未注入时退化为纯内存）。
+    pub store: Option<Arc<crate::app_config_store::PgExternalConfigStore>>,
 }
 
 impl AppConfigState {
@@ -78,7 +80,17 @@ impl AppConfigState {
             bus: None,
             authorizer: None,
             audit: None,
+            store: None,
         }
+    }
+
+    /// 注入持久化存储：写配置时先落库，成功后才改内存。
+    pub fn with_store(
+        mut self,
+        store: Arc<crate::app_config_store::PgExternalConfigStore>,
+    ) -> Self {
+        self.store = Some(store);
+        self
     }
 
     /// 注入事件总线：写入成功自动发 `config.changed` / `config.user.changed`。
@@ -354,7 +366,34 @@ async fn put_entries(
         .map(|entry| (entry.key, entry.value))
         .collect();
 
-    match state.service.write(&target, scope, &entries) {
+    // 先校验（键/类型/scope），再落库，最后才改内存 —— 库写失败时内存不变，
+    // 不会出现「接口报错但配置已经改了」。
+    let keys = match state.service.validate_write(&target, scope, &entries) {
+        Ok(keys) => keys,
+        Err(err) => return problem(StatusCode::BAD_REQUEST, err.code, err.message),
+    };
+
+    if let Some(store) = &state.store {
+        let ctx = RequestContext::new().with_tenant(caller.tenant_id.clone());
+        if let Err(error) = store
+            .upsert(
+                &ctx,
+                scope,
+                target.app_id.as_str(),
+                target.user_id.as_deref(),
+                &entries,
+            )
+            .await
+        {
+            return problem(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "CONFIG_PERSIST_FAILED",
+                format!("配置未保存（持久化失败）：{error}"),
+            );
+        }
+    }
+
+    match state.service.apply_write(&target, scope, &entries, keys) {
         Ok(change) => {
             // 契约 §10 + D157：变更必须进审计；写不进去就不能假装成功。
             // 配置已经生效（存储层无事务回滚），所以只能报 500 并说清楚。

@@ -26,7 +26,8 @@ use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
-use crate::config::{ConfigDescriptor, ConfigScope, merge_layers};
+pub use crate::config::ConfigScope;
+use crate::config::{ConfigDescriptor, merge_layers};
 
 /// 默认缓存 TTL（契约 §9.12：默认 120 秒）。
 pub const DEFAULT_TTL: Duration = Duration::from_secs(120);
@@ -111,6 +112,23 @@ pub struct EffectiveConfig {
     pub items: BTreeMap<String, EffectiveItem>,
     /// 当前 TTL（供响应头/调用方参考）。
     pub ttl: Duration,
+}
+
+/// 一条待装载的持久化配置行（[`AppConfigService::hydrate`] 的输入）。
+#[derive(Debug, Clone, PartialEq)]
+pub struct HydratedRow {
+    /// 层。
+    pub scope: ConfigScope,
+    /// 租户（`platform` 层为空串）。
+    pub tenant_id: String,
+    /// 用户（`platform` / `tenant` 层为空串）。
+    pub user_id: String,
+    /// 应用。
+    pub app_id: String,
+    /// 完整配置键。
+    pub key: String,
+    /// 值。
+    pub value: Value,
 }
 
 /// 一次配置写入。
@@ -324,6 +342,20 @@ impl AppConfigService {
         scope: ConfigScope,
         entries: &[(String, Value)],
     ) -> Result<ConfigChange, AppConfigError> {
+        let keys = self.validate_write(target, scope, entries)?;
+        self.apply_write(target, scope, entries, keys)
+    }
+
+    /// 只校验，不落内存（返回排序后的键）。
+    ///
+    /// 持久化装配用它把「先落库、后生效」拆开：库写失败时内存不变，
+    /// 不会出现「接口报错但配置已经改了」。
+    pub fn validate_write(
+        &self,
+        target: &ConfigTarget,
+        scope: ConfigScope,
+        entries: &[(String, Value)],
+    ) -> Result<Vec<String>, AppConfigError> {
         if scope == ConfigScope::User && target.user_id.is_none() {
             return Err(AppConfigError::new(
                 CODE_TARGET,
@@ -337,6 +369,25 @@ impl AppConfigService {
             keys.push(key.clone());
         }
         keys.sort();
+        Ok(keys)
+    }
+
+    /// 应用一次**已经通过 [`Self::validate_write`]** 的写入。
+    ///
+    /// 直接调用会绕过键/类型校验 —— 只有装配层在「落库成功之后」才该用它。
+    pub fn apply_write(
+        &self,
+        target: &ConfigTarget,
+        scope: ConfigScope,
+        entries: &[(String, Value)],
+        keys: Vec<String>,
+    ) -> Result<ConfigChange, AppConfigError> {
+        if scope == ConfigScope::User && target.user_id.is_none() {
+            return Err(AppConfigError::new(
+                CODE_TARGET,
+                "user scope requires a user target",
+            ));
+        }
 
         {
             let mut layers = self.layers.write().unwrap_or_else(|e| e.into_inner());
@@ -389,6 +440,36 @@ impl AppConfigService {
             changed_keys: keys,
             revision,
         })
+    }
+
+    /// 用持久化的行装载三层数据（启动时调用）。
+    ///
+    /// 不改变 revision 语义：装载发生在服务开始接受请求之前，
+    /// 此时进程内还没有任何客户端拿到过 ETag。
+    pub fn hydrate(&self, rows: &[HydratedRow]) {
+        let mut layers = self.layers.write().unwrap_or_else(|e| e.into_inner());
+        for row in rows {
+            let slot = match row.scope {
+                ConfigScope::Platform => {
+                    layers.platform.entry(row.app_id.clone()).or_default()
+                }
+                ConfigScope::Tenant => layers
+                    .tenant
+                    .entry((row.tenant_id.clone(), row.app_id.clone()))
+                    .or_default(),
+                ConfigScope::User => layers
+                    .user
+                    .entry((
+                        row.tenant_id.clone(),
+                        row.user_id.clone(),
+                        row.app_id.clone(),
+                    ))
+                    .or_default(),
+            };
+            slot.insert(row.key.clone(), row.value.clone());
+        }
+        drop(layers);
+        self.cache.lock().unwrap_or_else(|e| e.into_inner()).clear();
     }
 
     /// 清空某个目标的缓存（用于外部写入后的失效）。
@@ -579,6 +660,89 @@ mod tests {
 
     fn target() -> ConfigTarget {
         ConfigTarget::new("demo", "t1").with_user("u1")
+    }
+
+    #[test]
+    fn hydrate_restores_all_layers() {
+        let s = service();
+        s.hydrate(&[
+            HydratedRow {
+                scope: ConfigScope::Platform,
+                tenant_id: String::new(),
+                user_id: String::new(),
+                app_id: "demo".into(),
+                key: "app.demo.max".into(),
+                value: json!(20),
+            },
+            HydratedRow {
+                scope: ConfigScope::Tenant,
+                tenant_id: "t1".into(),
+                user_id: String::new(),
+                app_id: "demo".into(),
+                key: "app.demo.max".into(),
+                value: json!(30),
+            },
+            HydratedRow {
+                scope: ConfigScope::User,
+                tenant_id: "t1".into(),
+                user_id: "u1".into(),
+                app_id: "demo".into(),
+                key: "app.demo.mode".into(),
+                value: json!("act"),
+            },
+        ]);
+
+        let config = s.effective(&target());
+        assert_eq!(config.items["app.demo.max"].value, json!(30));
+        assert_eq!(config.items["app.demo.max"].source, SourceLayer::Tenant);
+        assert_eq!(config.items["app.demo.mode"].value, json!("act"));
+        assert_eq!(config.items["app.demo.mode"].source, SourceLayer::User);
+    }
+
+    #[test]
+    fn validate_then_apply_matches_write() {
+        let direct = service();
+        direct
+            .write(
+                &target(),
+                ConfigScope::Tenant,
+                &[("app.demo.max".into(), json!(40))],
+            )
+            .unwrap();
+
+        let split = service();
+        let keys = split
+            .validate_write(
+                &target(),
+                ConfigScope::Tenant,
+                &[("app.demo.max".into(), json!(40))],
+            )
+            .unwrap();
+        split
+            .apply_write(
+                &target(),
+                ConfigScope::Tenant,
+                &[("app.demo.max".into(), json!(40))],
+                keys,
+            )
+            .unwrap();
+
+        assert_eq!(direct.effective(&target()), split.effective(&target()));
+    }
+
+    #[test]
+    fn validate_write_rejects_without_touching_layers() {
+        let s = service();
+        assert!(
+            s.validate_write(
+                &target(),
+                ConfigScope::Tenant,
+                &[("app.demo.unknown".into(), json!(1))],
+            )
+            .is_err()
+        );
+        // 未通过校验 → 内存里没有留下任何东西。
+        assert_eq!(s.effective(&target()).items["app.demo.max"].value, json!(10));
     }
 
     #[test]

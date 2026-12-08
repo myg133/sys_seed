@@ -118,6 +118,7 @@ fn app(granted: &[&'static str]) -> Router {
             audit_sink: Arc::new(NoopAudit),
             rate_limiter: None,
             registrar: None,
+            config_store: None,
         },
     )
 }
@@ -329,6 +330,7 @@ fn service_app() -> (Router, Arc<AppTokenService>) {
             audit_sink: Arc::new(NoopAudit),
             rate_limiter: None,
             registrar: None,
+            config_store: None,
         },
     );
     (app, tokens)
@@ -471,6 +473,7 @@ fn hot_app(limiter: Option<Arc<dyn ServiceRateLimiter>>) -> (Router, Arc<AppToke
             audit_sink: Arc::new(NoopAudit),
             rate_limiter: limiter,
             registrar: None,
+            config_store: None,
         },
     );
     (app, tokens)
@@ -744,6 +747,7 @@ async fn manifest_activation_registers_builtin_permissions() {
             audit_sink: Arc::new(NoopAudit),
             rate_limiter: None,
             registrar: Some(registrar.clone()),
+            config_store: None,
         },
     );
 

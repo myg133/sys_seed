@@ -47,7 +47,8 @@ use platform_external::manifest_http::{ManifestHttpState, ManifestListener};
 use platform_external::rbac_http::RbacHttpState;
 use platform_external::service_limit::{ServiceRateLimiter, operation_of};
 use platform_external::token_http::{AppAdminAuthorizer, TokenHttpState};
-use platform_external::{AppConfigService, PgAppTokenStore};
+use platform_external::app_config::HydratedRow;
+use platform_external::{AppConfigService, PgAppTokenStore, PgExternalConfigStore};
 use platform_external::{
     ExternalManifest, ManifestBundle, ManifestRegistry, ManifestStatus, PermissionRegistrar,
     PgManifestStore, app_config_permissions, manifest_hash,
@@ -80,6 +81,8 @@ pub struct ExternalDeps {
     pub rate_limiter: Option<Arc<dyn ServiceRateLimiter>>,
     /// 外部应用内置权限点的登记器（RBAC 实现，未配置 IAM 时为空）。
     pub registrar: Option<Arc<dyn PermissionRegistrar>>,
+    /// 应用配置的持久化层（写入先落库再生效）。
+    pub config_store: Option<Arc<PgExternalConfigStore>>,
 }
 
 /// 从数据库装载已激活的 manifest，构造装配输入。
@@ -133,6 +136,8 @@ pub async fn build_deps(
         "外部模块配置与 manifest 已装载"
     );
 
+    let active_app_ids: Vec<String> = registry.active_app_ids();
+
     // 已激活的应用要把内置权限点补齐：否则管理员手上没有 `<app>:config:write`，
     // 签发服务令牌会一直 403（接入卡在第一步）。
     if let Some(registrar) = &registrar {
@@ -144,13 +149,26 @@ pub async fn build_deps(
         }
     }
 
+    // 应用配置的持久化：启动时把已写入的覆盖装回内存，否则重启即回默认值
+    // （契约 §9.1「平台是唯一持久化」）。
+    let config_store = Arc::new(PgExternalConfigStore::new(db.clone()));
+    let config = Arc::new(AppConfigService::new(descriptors));
+    match load_persisted_config(&config_store, &config, &db, &active_app_ids).await {
+        Ok(count) => tracing::info!(rows = count, "应用配置已装载"),
+        Err(error) => {
+            // 配置读不到不能静默放过：宁可带着空配置启动并留下告警，
+            // 也不要让应用以为自己的覆盖不存在。
+            tracing::warn!(%error, "应用配置装载失败，已写入的覆盖本次不可见");
+        }
+    }
+
     let token_store: Arc<dyn TokenStore> = Arc::new(PgAppTokenStore::new(db.clone()));
     let rate_limiter: Arc<dyn ServiceRateLimiter> = Arc::new(PlatformRateLimiter {
         inner: platform_observability::pg_rate_limiter(db),
     });
 
     Ok(ExternalDeps {
-        config: Arc::new(AppConfigService::new(descriptors)),
+        config,
         manifests: Arc::new(RwLock::new(registry)),
         events: Arc::new(EventBus::default()),
         audit: Arc::new(AuditIngestService::default()),
@@ -162,7 +180,73 @@ pub async fn build_deps(
         registrar,
         refresher,
         manifest_store: Some(store),
+        config_store: Some(config_store),
     })
+}
+
+/// 把已持久化的应用配置装回内存（platform 行 + 每个租户的 tenant/user 行）。
+///
+/// RLS 要求租户上下文，所以租户行只能逐租户读；租户清单来自 `platform_tenant`
+/// （平台表，无 RLS）。
+async fn load_persisted_config(
+    store: &PgExternalConfigStore,
+    config: &AppConfigService,
+    db: &platform_db::TenantDb,
+    app_ids: &[String],
+) -> Result<usize, String> {
+    use platform_db::TenantQuery;
+
+    let platform_ctx = RequestContext::new().with_tenant("platform");
+    let tenants_query = TenantQuery::new(
+        "SELECT tenant_id FROM platform_tenant WHERE {tenant} IS NOT NULL ORDER BY tenant_id",
+    );
+    let tenants: Vec<(String,)> = db
+        .fetch_all(&platform_ctx, &tenants_query)
+        .await
+        .map_err(|error| error.to_string())?;
+
+    let mut rows = Vec::new();
+    for app_id in app_ids {
+        for row in store
+            .load_platform(&platform_ctx, app_id)
+            .await
+            .map_err(|error| error.to_string())?
+        {
+            rows.push(HydratedRow {
+                scope: ConfigScope::Platform,
+                tenant_id: String::new(),
+                user_id: String::new(),
+                app_id: row.app_id,
+                key: row.key,
+                value: row.value,
+            });
+        }
+        for (tenant_id,) in &tenants {
+            let ctx = RequestContext::new().with_tenant(tenant_id.clone());
+            for row in store
+                .load_tenant(&ctx, app_id)
+                .await
+                .map_err(|error| error.to_string())?
+            {
+                let scope = if row.user_id.is_empty() {
+                    ConfigScope::Tenant
+                } else {
+                    ConfigScope::User
+                };
+                rows.push(HydratedRow {
+                    scope,
+                    tenant_id: tenant_id.clone(),
+                    user_id: row.user_id,
+                    app_id: row.app_id,
+                    key: row.key,
+                    value: row.value,
+                });
+            }
+        }
+    }
+    let count = rows.len();
+    config.hydrate(&rows);
+    Ok(count)
 }
 
 /// 挂载全部外部模块路由。
@@ -183,10 +267,13 @@ fn mount_user_routes(app: Router, deps: &ExternalDeps) -> Router {
     // `admin` 描述是前端渲染管理页用的（用户令牌），与 manifest 的推/拉分开挂。
     let admin_state =
         ManifestHttpState::new(deps.manifests.clone()).with_authorizer(config_authorizer.clone());
-    let config = AppConfigState::new(deps.config.clone())
+    let mut config = AppConfigState::new(deps.config.clone())
         .with_bus(deps.events.clone())
         .with_audit_sink(deps.audit_sink.clone())
         .with_authorizer(config_authorizer);
+    if let Some(store) = &deps.config_store {
+        config = config.with_store(store.clone());
+    }
     let tokens = TokenHttpState::new(deps.tokens.clone()).with_authorizer(token_authorizer);
 
     // ⚠️ layer 只能盖在我们自己的路由上：先 merge 成一个独立 Router 再套中间件，
