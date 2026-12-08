@@ -108,8 +108,23 @@ pub async fn build_deps(
     for row in &active {
         descriptors.extend(row.bundle.manifest.config.clone());
         // 历史数据可能通不过当前校验：跳过并留痕，不阻断启动。
-        if let Err(error) = registry.publish(row.bundle.clone()) {
-            tracing::warn!(app = %row.bundle.app_id, %error, "已激活 manifest 未能装载");
+        match registry.publish(row.bundle.clone()) {
+            Ok(_) => {
+                // ⚠️ `publish` 只把版本登记为 **draft** —— 启动装载必须再 `activate`，
+                // 否则重启后 `/api/apps/{id}/manifest` 一律 `MANIFEST_NOT_ACTIVE`
+                // （数据库里明明是 active）。这是「重启即掉线」的根因。
+                if let Err(error) = registry.activate(&row.bundle.app_id, &row.bundle.version) {
+                    tracing::warn!(
+                        app = %row.bundle.app_id,
+                        version = %row.bundle.version,
+                        %error,
+                        "已激活 manifest 未能恢复激活状态"
+                    );
+                }
+            }
+            Err(error) => {
+                tracing::warn!(app = %row.bundle.app_id, %error, "已激活 manifest 未能装载");
+            }
         }
     }
     tracing::info!(
