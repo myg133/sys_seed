@@ -164,13 +164,21 @@ pub async fn build_deps(
 
     let token_store: Arc<dyn TokenStore> = Arc::new(PgAppTokenStore::new(db.clone()));
     let rate_limiter: Arc<dyn ServiceRateLimiter> = Arc::new(PlatformRateLimiter {
-        inner: platform_observability::pg_rate_limiter(db),
+        inner: platform_observability::pg_rate_limiter(db.clone()),
     });
+
+    // 事件投递队列（outbox 模式）：默认**不启用** —— 投递 worker 尚未落地，
+    // 启用了只会让事件在表里堆积。部署时用 `BASE_EVENT_OUTBOX=1` 打开。
+    let mut events = EventBus::default();
+    if std::env::var("BASE_EVENT_OUTBOX").as_deref() == Ok("1") {
+        events = events.with_outbox(Arc::new(platform_external::PgEventOutbox::new(db.clone())));
+        tracing::info!("事件投递队列已启用（outbox 模式）");
+    }
 
     Ok(ExternalDeps {
         config,
         manifests: Arc::new(RwLock::new(registry)),
-        events: Arc::new(EventBus::default()),
+        events: Arc::new(events),
         audit: Arc::new(AuditIngestService::default()),
         tokens: Arc::new(AppTokenService::new(token_store)),
         checker,

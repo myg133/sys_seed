@@ -108,11 +108,21 @@ struct State {
     buffers: HashMap<String, VecDeque<ModuleEvent>>,
 }
 
+/// 事件投递的后设槽（outbox 模式：事件先入队、由 worker 投递）。
+///
+/// 必须是**非阻塞**的：`emit` 是同步方法，失败只告警（事件仍在进程内总线里，
+/// 长轮询的消费方不受影响）。
+pub trait EventOutboxSink: Send + Sync {
+    /// 把事件放进投递队列。
+    fn enqueue(&self, event: ModuleEvent);
+}
+
 /// 进程内事件总线。
 pub struct EventBus {
     capacity: usize,
     seq: AtomicU64,
     state: Mutex<State>,
+    outbox: std::sync::OnceLock<std::sync::Arc<dyn EventOutboxSink>>,
 }
 
 impl Default for EventBus {
@@ -131,7 +141,14 @@ impl EventBus {
                 channels: HashMap::new(),
                 buffers: HashMap::new(),
             }),
+            outbox: std::sync::OnceLock::new(),
         }
+    }
+
+    /// 注入 outbox：注入后每条事件都会入队（供 worker 投递）。
+    pub fn with_outbox(self, sink: std::sync::Arc<dyn EventOutboxSink>) -> Self {
+        let _ = self.outbox.set(sink);
+        self
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, State> {
@@ -167,6 +184,9 @@ impl EventBus {
             changed_keys,
             trace_id: trace_id.map(str::to_string),
         };
+        if let Some(outbox) = self.outbox.get() {
+            outbox.enqueue(event.clone());
+        }
         self.publish(event.clone());
         event
     }

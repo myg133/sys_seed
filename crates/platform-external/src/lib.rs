@@ -45,6 +45,7 @@ pub mod manifest;
 pub mod manifest_registry;
 mod manifest_store;
 pub mod app_config_store;
+pub mod event_outbox;
 pub mod pg_store;
 pub mod service_limit;
 pub mod signing;
@@ -98,5 +99,8 @@ pub use manifest_registry::{
 };
 pub use manifest_store::{ManifestRow, PgManifestStore};
 pub use pg_store::{PgAppConfigStore, PgStoreError};
-pub use app_config_store::{AppConfigStoreError, PgExternalConfigStore, StoredConfigRow};
+pub use app_config_store::{
+    AppConfigStoreError, ConfigHistoryRow, HistoryWrite, PgExternalConfigStore, StoredConfigRow,
+};
+pub use event_outbox::{PgEventOutbox, PendingEvent, EVENT_OUTBOX_TABLE};
 pub use signing::{MAX_CLOCK_SKEW, NONCE_WINDOW, SignContext, SignError, SignedContext, Signer};
