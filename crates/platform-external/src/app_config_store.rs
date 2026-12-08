@@ -28,6 +28,8 @@ use crate::config::ConfigScope;
 
 /// 应用配置表。
 pub const APP_CONFIG_TABLE: &str = "platform_app_config";
+/// 配置变更的 PG 通知频道（多实例清缓存，TD-096）。
+pub const CONFIG_CHANGED_CHANNEL: &str = "app_config_changed";
 
 /// 存储错误（DB 或 JSON 编解码）。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -90,6 +92,16 @@ impl PgExternalConfigStore {
         Self { db }
     }
 
+    /// 租户清单（广播刷新时按租户重新加载用）。
+    pub async fn list_tenants(&self) -> Result<Vec<String>, AppConfigStoreError> {
+        let ctx = RequestContext::new().with_tenant("platform");
+        let query = TenantQuery::new(
+            "SELECT tenant_id FROM platform_tenant WHERE {tenant} IS NOT NULL ORDER BY tenant_id",
+        );
+        let rows: Vec<(String,)> = self.db.fetch_all(&ctx, &query).await?;
+        Ok(rows.into_iter().map(|(tenant,)| tenant).collect())
+    }
+
     /// 读平台层（所有租户可见）。
     pub async fn load_platform(
         &self,
@@ -120,6 +132,21 @@ impl PgExternalConfigStore {
         ))
         .bind(app_id.to_string());
         self.decode(self.db.fetch_all(ctx, &query).await?)
+    }
+
+    /// 广播「配置已变更」（跨实例清缓存，TD-096）。
+    ///
+    /// 失败只告警：写入已经成功，不能因为广播失败把请求判成失败。
+    pub async fn notify_change(&self, app_id: &str) {
+        let ctx = RequestContext::new().with_tenant("platform");
+        let query = TenantQuery::new(format!(
+            "SELECT pg_notify(?, ?) WHERE {{tenant}} IS NOT NULL"
+        ))
+        .bind(crate::app_config_store::CONFIG_CHANGED_CHANNEL.to_string())
+        .bind(app_id.to_string());
+        if let Err(error) = self.db.execute(&ctx, &query).await {
+            tracing::warn!(%error, app = app_id, "配置变更广播失败");
+        }
     }
 
     /// 写入一批键（同一事务）。

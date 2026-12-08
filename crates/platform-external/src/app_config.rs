@@ -472,6 +472,55 @@ impl AppConfigService {
         self.cache.lock().unwrap_or_else(|e| e.into_inner()).clear();
     }
 
+    /// 用持久化的行**替换某个应用的全部层**（跨实例广播收到变更时调用，TD-096）。
+    ///
+    /// ⚠️ 只清缓存不够：`layers` 本身是内存数据，别的实例的 layers 还是旧的 ——
+    /// 清完缓存重建时仍会用旧 layers。所以必须按库里的最新值替换。
+    pub fn replace_app_layers(&self, app_id: &str, rows: &[HydratedRow]) {
+        {
+            let mut layers = self.layers.write().unwrap_or_else(|e| e.into_inner());
+            layers.platform.remove(app_id);
+            layers
+                .tenant
+                .retain(|(_, app), _| app.as_str() != app_id);
+            layers
+                .user
+                .retain(|(_, _, app), _| app.as_str() != app_id);
+            for row in rows {
+                let slot = match row.scope {
+                    ConfigScope::Platform => {
+                        layers.platform.entry(row.app_id.clone()).or_default()
+                    }
+                    ConfigScope::Tenant => layers
+                        .tenant
+                        .entry((row.tenant_id.clone(), row.app_id.clone()))
+                        .or_default(),
+                    ConfigScope::User => layers
+                        .user
+                        .entry((
+                            row.tenant_id.clone(),
+                            row.user_id.clone(),
+                            row.app_id.clone(),
+                        ))
+                        .or_default(),
+                };
+                slot.insert(row.key.clone(), row.value.clone());
+            }
+        }
+        self.cache
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clear();
+    }
+
+    /// 清空**全部**缓存（跨实例广播收到变更时调用，TD-096）。
+    pub fn invalidate_all(&self) {
+        self.cache
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clear();
+    }
+
     /// 清空某个目标的缓存（用于外部写入后的失效）。
     pub fn invalidate_target(&self, target: &ConfigTarget) {
         self.cache

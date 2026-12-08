@@ -791,6 +791,8 @@ async fn serve() -> Result<(), Failure> {
         .await
         .map_err(Failure::Runtime)?;
         tracing::info!("外部模块配置已启用：/api/config/apps/*");
+        // 多副本：配置变更的跨实例失效（TD-096）。
+        platform_server::config_notify::spawn(&config.database_url, deps.config.clone());
         platform_server::external::mount(app, deps)
     } else {
         tracing::warn!("未配置 IAM：平台不提供 /api/config/apps/*（用户级配置按登录用户隔离）");

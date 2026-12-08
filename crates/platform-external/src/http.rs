@@ -393,8 +393,16 @@ async fn put_entries(
         }
     }
 
-    match state.service.apply_write(&target, scope, &entries, keys) {
-        Ok(change) => {
+    let change = match state.service.apply_write(&target, scope, &entries, keys) {
+        Ok(change) => change,
+        Err(err) => return problem(StatusCode::BAD_REQUEST, err.code, err.message),
+    };
+    // 多实例：广播变更，让其它实例清掉自己的缓存（TD-096）。
+    if let Some(store) = &state.store {
+        store.notify_change(&target.app_id).await;
+    }
+    {
+        {
             // 契约 §10 + D157：变更必须进审计；写不进去就不能假装成功。
             // 配置已经生效（存储层无事务回滚），所以只能报 500 并说清楚。
             if let Some(sink) = &state.audit {
@@ -434,7 +442,6 @@ async fn put_entries(
             )
                 .into_response()
         }
-        Err(err) => problem(StatusCode::BAD_REQUEST, err.code, err.message),
     }
 }
 

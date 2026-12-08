@@ -7,6 +7,7 @@
 //! 3. **迁移独立化**：迁移是独立命令，不在服务启动流程里跑。
 
 pub mod app_session;
+pub mod config_notify;
 pub mod audit;
 pub mod client_info;
 pub mod config;
