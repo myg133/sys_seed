@@ -318,6 +318,14 @@ impl IamStore {
         Self { db }
     }
 
+    /// 列出本租户的 IdP（ADR-0002 D3）。
+    pub async fn list_idps(
+        &self,
+        ctx: &RequestContext,
+    ) -> Result<Vec<crate::sso::idps::IdpView>, platform_db::DbError> {
+        crate::sso::idps::list_idps(&self.db, ctx).await
+    }
+
     /// 表名（带 schema 前缀）。
     fn table(&self, name: &str) -> String {
         self.db.table(name)

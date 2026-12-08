@@ -30,6 +30,7 @@ pub mod audit;
 pub mod binding;
 pub mod bridge;
 pub mod config;
+pub mod idps;
 pub mod ldap;
 pub mod oidc;
 pub mod ticket;

@@ -378,9 +378,24 @@ pub fn router<S2>(state: Arc<IamState>) -> Router<S2> {
         .route("/password/change", post(change_password))
         .route("/mfa/enroll", post(mfa_enroll))
         .route("/mfa/verify", post(mfa_verify))
+        // 租户级 IdP 管理（ADR-0002 D3）：需要登录；写操作在下一轮接 `iam:sso:write`。
+        .route("/sso/idps", get(list_idps))
         .layer(middleware::from_fn_with_state(state.clone(), idempotency))
         .layer(middleware::from_fn(tenant_context))
         .with_state(state)
+}
+
+/// 列出本租户的 IdP（ADR-0002 D3）。
+async fn list_idps(
+    State(state): State<Arc<IamState>>,
+    TenantContext(ctx): TenantContext,
+    uri: Uri,
+    _auth: Authenticated,
+) -> Response {
+    match state.service.list_idps(&ctx).await {
+        Ok(rows) => Json(rows).into_response(),
+        Err(error) => problem_response(&error, &ctx, uri.path()),
+    }
 }
 
 /// JWKS 端点：**只暴露公钥**。

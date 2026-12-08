@@ -593,6 +593,14 @@ impl IamService {
         self.permission_provider.set(provider)
     }
 
+    /// 列出本租户的 IdP（ADR-0002 D3）。
+    pub async fn list_idps(
+        &self,
+        ctx: &RequestContext,
+    ) -> Result<Vec<crate::sso::idps::IdpView>, IamError> {
+        self.store.list_idps(ctx).await.map_err(internal)
+    }
+
     /// 注入租户状态来源（REQ-023，**启动期一次**）。
     ///
     /// 注入后登录会拒绝已停用的租户（`403 TENANT_SUSPENDED`，**在验密之前**）。
