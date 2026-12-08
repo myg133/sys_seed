@@ -1950,3 +1950,45 @@ PostgreSQL 里显式事务内的 `SET` 也会被 `ROLLBACK` 回滚，
 - **要做需要什么**: `decide` 增加 `applicant_id != decided_by` 校验（可配置开关），
   并补一条反例测试。
 - **优先级**: P3（规格未要求；加它会改变 AC-S-189 的计数表预期）
+
+---
+
+## TD-095: **应用配置写入完全不落库**（平台重启即丢失全部租户/用户级配置）
+
+- **发现于**: 2026-12-08 处理 AI-Bridge 契约 P0 时的实测
+- **现状**:
+  - `AppConfigService` 是纯内存实现（`crates/platform-external/src/app_config.rs`）：
+    `layers` 只活在进程里，写入只更新内存 + 发事件 + 记审计。
+  - 启动时 `build_deps` 只用 manifest 的 descriptor 构造服务，**不加载任何已写入值**。
+  - `platform-external/src/pg_store.rs` 的 `PgAppConfigStore` 存在但**从未被装配**
+    （`grep pg_store:: crates/platform-server` 无结果）。
+  - 现有三张配置表承载的是平台自身配置：`platform_tenant_config` 是
+    `(tenant_id, key)` **没有 app 维度**；`platform_config` 的写入被 REVOKE，只留
+    `platform_config_upsert` 函数且没有删除通道。
+- **实测证据**（本地 `base_test`，tenant-a / 应用 `aibridge`）:
+
+  ```
+  PUT  app.aibridge.maxTrustLevel=act  → 200 {"revision":3}
+  GET  → source=tenant value=act
+  SELECT count(*) FROM platform_tenant_config WHERE key LIKE 'app.%'  →  0
+  重启平台
+  GET  → source=default value=assist      ← 配置丢失
+  ```
+
+  同时 `etag` 从 `W/"48db..."` 变为 `W/"0797..."`：同值写入后 ETag 也变了，
+  因为来源层从 `tenant` 退回 `default`。
+- **影响**:
+  - 契约 §9.1 明确"平台是唯一持久化"，当前实现**违约**；
+  - 平台每次重启，所有租户级/用户级应用配置**静默回退默认值**；
+  - AI-Bridge 联调中"改了配置不生效 / 又变回去"的现象与此同源（叠加 P0-1 的
+    ETag 语义问题，症状更容易被误判为对方客户端的问题）。
+- **要做需要什么**:
+  1. 迁移：新表 `platform_app_config(scope, tenant_id, user_id, app_id, key, value, updated_at)`，
+     `PK(scope, tenant_id, user_id, app_id, key)`，RLS 对 `scope='platform'` 放行
+     （草稿已设计并验证过 SQL 形状，随后撤回以免留下半成品）；
+  2. 写入：`AppConfigService::write` 拆成 `validate` + `apply`，handler 里
+     **先落库再应用内存**（DB 失败即不生效，避免内存/库不一致）；
+  3. 启动：`build_deps` 逐租户加载（RLS 要求 tenant 上下文）+ 平台行一次装载；
+  4. 测试：真库用例覆盖"写入 → 重新装载 → 读回"，以及 `null` 语义（删覆盖）。
+- **优先级**: **P0**（数据丢失；影响所有已接入应用）
+
