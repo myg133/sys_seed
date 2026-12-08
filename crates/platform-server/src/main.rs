@@ -793,6 +793,10 @@ async fn serve() -> Result<(), Failure> {
         tracing::info!("外部模块配置已启用：/api/config/apps/*");
         // 多副本：配置变更的跨实例失效（TD-096）。
         platform_server::config_notify::spawn(&config.database_url, deps.config.clone());
+        // 事件投递 worker（outbox 模式，P0-4d）。
+        if let Some(outbox) = &deps.event_outbox {
+            platform_server::event_delivery::spawn(&config.database_url, outbox.clone());
+        }
         platform_server::external::mount(app, deps)
     } else {
         tracing::warn!("未配置 IAM：平台不提供 /api/config/apps/*（用户级配置按登录用户隔离）");

@@ -83,6 +83,8 @@ pub struct ExternalDeps {
     pub registrar: Option<Arc<dyn PermissionRegistrar>>,
     /// 应用配置的持久化层（写入先落库再生效）。
     pub config_store: Option<Arc<PgExternalConfigStore>>,
+    /// 事件投递队列（outbox 模式；未启用为 `None`）。
+    pub event_outbox: Option<Arc<platform_external::PgEventOutbox>>,
 }
 
 /// 从数据库装载已激活的 manifest，构造装配输入。
@@ -170,10 +172,14 @@ pub async fn build_deps(
     // 事件投递队列（outbox 模式）：默认**不启用** —— 投递 worker 尚未落地，
     // 启用了只会让事件在表里堆积。部署时用 `BASE_EVENT_OUTBOX=1` 打开。
     let mut events = EventBus::default();
-    if std::env::var("BASE_EVENT_OUTBOX").as_deref() == Ok("1") {
-        events = events.with_outbox(Arc::new(platform_external::PgEventOutbox::new(db.clone())));
+    let event_outbox = if std::env::var("BASE_EVENT_OUTBOX").as_deref() == Ok("1") {
+        let outbox = Arc::new(platform_external::PgEventOutbox::new(db.clone()));
+        events = events.with_outbox(outbox.clone());
         tracing::info!("事件投递队列已启用（outbox 模式）");
-    }
+        Some(outbox)
+    } else {
+        None
+    };
 
     Ok(ExternalDeps {
         config,
@@ -189,6 +195,7 @@ pub async fn build_deps(
         refresher,
         manifest_store: Some(store),
         config_store: Some(config_store),
+        event_outbox,
     })
 }
 

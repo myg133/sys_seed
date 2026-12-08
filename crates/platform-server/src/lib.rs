@@ -8,6 +8,7 @@
 
 pub mod app_session;
 pub mod config_notify;
+pub mod event_delivery;
 pub mod audit;
 pub mod client_info;
 pub mod config;
