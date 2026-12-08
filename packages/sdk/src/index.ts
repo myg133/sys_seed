@@ -145,6 +145,8 @@ export interface ApiClient {
   ): Promise<T>;
   /** PUT 快捷方式。 */
   put<T = unknown>(path: string, body?: unknown, options?: RequestOptionsWithoutTarget): Promise<T>;
+  /** PATCH 快捷方式（局部更新，如 IdP 启停）。 */
+  patch<T = unknown>(path: string, body?: unknown, options?: RequestOptionsWithoutTarget): Promise<T>;
   /** DELETE 快捷方式。 */
   delete<T = unknown>(path: string, options?: RequestOptionsWithoutTarget): Promise<T>;
   /**
@@ -463,6 +465,13 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     },
     put<T>(path: string, body?: unknown, requestOptions?: RequestOptionsWithoutTarget): Promise<T> {
       return request<T>({ ...requestOptions, path, method: 'PUT', body });
+    },
+    patch<T>(
+      path: string,
+      body?: unknown,
+      requestOptions?: RequestOptionsWithoutTarget,
+    ): Promise<T> {
+      return request<T>({ ...requestOptions, path, method: 'PATCH', body });
     },
     delete<T>(path: string, requestOptions?: RequestOptionsWithoutTarget): Promise<T> {
       return request<T>({ ...requestOptions, path, method: 'DELETE' });

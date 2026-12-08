@@ -86,6 +86,9 @@ export const AUDIT_ROUTE_PATH = '/admin/audit';
  */
 export const WORKBENCH_ROUTE_PATH = '/workbench';
 
+/** SSO 设置页的路由（ADR-0002 D3 阶段 1；权限点 `iam:sso:read`）。 */
+export const SSO_SETTINGS_ROUTE_PATH = '/admin/sso';
+
 /** 应用注册表管理页的路由（REQ-016 / AC-S-156；权限点 `app:registry:read`）。 */
 export const APPS_ADMIN_ROUTE_PATH = '/admin/apps';
 
@@ -265,6 +268,15 @@ export function createRoutes(
         const result = await loadAuditFirstPage(client);
         onAudit?.(result);
       },
+    },
+    {
+      // 租户级多 IdP（ADR-0002 D3 阶段 1）：OIDC / LDAP。
+      //
+      // 列表由页面自己在挂载时取（写操作后必须立刻反映，路由 `load` 会变陈旧）。
+      // 守卫仍按 `iam:sso:read` 生效：没权限 → 地址改写成 `/403`，页面不渲染。
+      path: SSO_SETTINGS_ROUTE_PATH,
+      title: 'nav.sso',
+      permission: 'iam:sso:read',
     },
     {
       // REQ-022：「我的授权」页。权限点 `oauth:grant:read`（契约 C4）。

@@ -62,11 +62,14 @@ use crate::sso::audit::{
     self as sso_audit, NoopSsoAuditRecorder, SsoAuditEvent, SsoAuditPayload, SsoAuditRecorder,
 };
 use crate::sso::binding::{self, LDAP_PROVIDER};
-use crate::sso::config::{OIDC_CLIENT_SECRET_ENV, SsoConfig, SsoConfigOutcome, SsoConfigSource};
+use crate::sso::config::{
+    LdapSettings, OIDC_CLIENT_SECRET_ENV, OidcSettings, SsoConfig, SsoConfigOutcome,
+    SsoConfigSource,
+};
 use crate::sso::ldap::{self, SsoLdapClient};
 use crate::sso::oidc::{self, OidcRuntime, PROVIDER as OIDC_PROVIDER};
 use crate::sso::ticket;
-use crate::sso::{AuthProvider, SsoProviderView};
+use crate::sso::{AuthProvider, LDAP_LOGIN_PATH, OIDC_AUTHORIZE_PATH, SsoProviderView};
 use crate::store::{self, IamStore, RefreshRecord, STATUS_ACTIVE, SessionRecord, UserRecord};
 use crate::totp;
 
@@ -113,6 +116,9 @@ pub struct LoginRequest {
 pub struct LdapLoginRequest {
     /// 目录里的用户名（会按 RFC 4515 转义后代入 filter）。
     pub username: String,
+    /// 指定用哪个 LDAP IdP（阶段 1 的多 IdP；不传取第一个启用的）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub idp_id: Option<String>,
     /// 明文密码（**只在内存里**；LDAP 用户的密码永不落库）。
     pub password: String,
 }
@@ -397,6 +403,26 @@ impl SsoState {
             .unwrap_or_default()
     }
 
+    /// 按 IdP 取 `client_secret`。
+    ///
+    /// 约定：`BASE_SSO_OIDC_CLIENT_SECRET__<IDP_ID>`（id 转大写、`-` → `_`）；
+    /// 没配该 IdP 的环境变量则回退全局 `BASE_SSO_OIDC_CLIENT_SECRET`。
+    /// secret **永不落库、不进响应、不进日志**（AC-S-106）。
+    fn client_secret_for(&self, idp_id: Option<&str>) -> String {
+        if let Some(id) = idp_id {
+            let key = format!(
+                "{OIDC_CLIENT_SECRET_ENV}__{}",
+                id.to_uppercase().replace('-', "_")
+            );
+            if let Ok(secret) = std::env::var(&key) {
+                if !secret.trim().is_empty() {
+                    return secret;
+                }
+            }
+        }
+        self.client_secret()
+    }
+
     /// 前端基址（302 的目标前缀）。
     fn frontend_base_url(&self) -> String {
         self.frontend_base_url.get().cloned().unwrap_or_default()
@@ -593,12 +619,46 @@ impl IamService {
         self.permission_provider.set(provider)
     }
 
-    /// 列出本租户的 IdP（ADR-0002 D3）。
+    /// 列出本租户的 IdP（ADR-0002 D3；需要 `iam:sso:read`）。
+    ///
+    /// 响应里有 `issuer` / `clientId` / `baseDn` 这类基础设施信息 ——
+    /// 只该给能管 SSO 的人看（登录页用的是 `/sso/providers`，不含这些字段）。
     pub async fn list_idps(
         &self,
         ctx: &RequestContext,
+        user_id: &str,
     ) -> Result<Vec<crate::sso::idps::IdpView>, IamError> {
+        self.require_sso_read(ctx, user_id).await?;
         self.store.list_idps(ctx).await.map_err(internal)
+    }
+
+    /// `iam:sso:read`（写权限同样可以读）。
+    async fn require_sso_read(
+        &self,
+        ctx: &RequestContext,
+        user_id: &str,
+    ) -> Result<(), IamError> {
+        let Some(provider) = self.permission_provider.get() else {
+            return Err(IamError::Internal {
+                reason: "the permission provider is not installed".to_string(),
+            });
+        };
+        let permissions = provider
+            .effective_permissions(ctx, user_id)
+            .await
+            .map_err(|_| IamError::Internal {
+                reason: "the permission provider failed".to_string(),
+            })?;
+        if permissions
+            .iter()
+            .any(|code| code == "iam:sso:read" || code == "iam:sso:write")
+        {
+            Ok(())
+        } else {
+            Err(IamError::InsufficientPermission {
+                reason: "iam:sso:read",
+            })
+        }
     }
 
     /// 创建 IdP（需要 `iam:sso:write`）。
@@ -1099,11 +1159,141 @@ impl IamService {
         Err(IamError::SsoRequired { providers })
     }
 
+    /// 从 `platform_tenant_idp` 读一条 OIDC 设置（多 IdP，阶段 1）。
+    async fn oidc_settings_from_idp(
+        &self,
+        ctx: &RequestContext,
+        idp_id: &str,
+    ) -> Result<OidcSettings, IamError> {
+        let row = self
+            .store
+            .get_idp(ctx, idp_id)
+            .await
+            .map_err(internal)?
+            .ok_or(IamError::SsoProviderNotConfigured)?;
+        if row.protocol != "oidc" || !row.enabled {
+            return Err(IamError::SsoProviderNotConfigured);
+        }
+        let config = row.config.clone();
+        let field = |key: &str| {
+            config
+                .get(key)
+                .and_then(|value| value.as_str())
+                .unwrap_or_default()
+                .to_string()
+        };
+        let scopes = {
+            let raw = field("scopes");
+            if raw.trim().is_empty() {
+                "openid email profile".to_string()
+            } else {
+                raw
+            }
+        };
+        Ok(OidcSettings {
+            enabled: true,
+            issuer: field("issuer"),
+            client_id: field("clientId"),
+            scopes,
+            redirect_uri: field("redirectUri"),
+        })
+    }
+
+    /// 从 `platform_tenant_idp` 读一条 LDAP 设置。
+    async fn ldap_settings_from_idp(
+        &self,
+        ctx: &RequestContext,
+        idp_id: &str,
+    ) -> Result<LdapSettings, IamError> {
+        let row = self
+            .store
+            .get_idp(ctx, idp_id)
+            .await
+            .map_err(internal)?
+            .ok_or(IamError::SsoProviderNotConfigured)?;
+        if row.protocol != "ldap" || !row.enabled {
+            return Err(IamError::SsoProviderNotConfigured);
+        }
+        let config = row.config.clone();
+        let field = |key: &str| {
+            config
+                .get(key)
+                .and_then(|value| value.as_str())
+                .unwrap_or_default()
+                .to_string()
+        };
+        Ok(LdapSettings {
+            enabled: true,
+            url: field("url"),
+            base_dn: field("baseDn"),
+            user_search_filter: field("userSearchFilter"),
+            mail_attribute: {
+                let raw = field("mailAttribute");
+                if raw.trim().is_empty() {
+                    "mail".to_string()
+                } else {
+                    raw
+                }
+            },
+        })
+    }
+
+    /// 该租户第一个启用的 IdP（按 `priority`、`id` 升序）。
+    ///
+    /// 表读不出来时返回 `None`（调用方回退旧的 `sso.*` 配置）——
+    /// 表是阶段 1 引入的，老部署没有它不能因此登录不了。
+    async fn first_enabled_idp(
+        &self,
+        ctx: &RequestContext,
+        protocol: &str,
+    ) -> Option<String> {
+        let idps = self.store.list_idps(ctx).await.ok()?;
+        idps.into_iter()
+            .find(|idp| idp.enabled && idp.protocol == protocol)
+            .map(|idp| idp.id)
+    }
+
     /// 当前租户可用的 SSO provider 列表（登录页用；**不需要认证**）。
     pub async fn sso_providers(
         &self,
         ctx: &RequestContext,
     ) -> Result<Vec<SsoProviderView>, IamError> {
+        // 阶段 1：租户级多 IdP（`platform_tenant_idp`）优先。
+        // 表为空 / 读失败 → 回退旧的 `sso.*` 单 IdP 配置（老部署不受影响）。
+        if let Ok(idps) = self.store.list_idps(ctx).await {
+            let enabled: Vec<_> = idps.into_iter().filter(|idp| idp.enabled).collect();
+            if !enabled.is_empty() {
+                let tenant = ctx.tenant_id().unwrap_or_default();
+                return Ok(enabled
+                    .into_iter()
+                    .map(|idp| {
+                        let (authorize_url, login_url) = match idp.protocol.as_str() {
+                            "oidc" => (
+                                Some(format!(
+                                    "{OIDC_AUTHORIZE_PATH}?tenant={tenant}&idpId={}",
+                                    idp.id
+                                )),
+                                None,
+                            ),
+                            "ldap" => (
+                                None,
+                                Some(format!("{LDAP_LOGIN_PATH}?idpId={}", idp.id)),
+                            ),
+                            // 阶段 1 只有 oidc / ldap；其它协议先不给入口。
+                            _ => (None, None),
+                        };
+                        SsoProviderView {
+                            kind: idp.protocol,
+                            id: idp.id,
+                            label: idp.name,
+                            authorize_url,
+                            login_url,
+                        }
+                    })
+                    .collect());
+            }
+        }
+
         match self.sso_config(ctx).await {
             SsoConfigOutcome::Loaded(config) => Ok(config.providers()),
             // 未装配 / 读失败 → 空列表（200）。
@@ -1120,16 +1310,37 @@ impl IamService {
     }
 
     /// 发起 OIDC 授权：落一条 `oidc_state`，返回 302 的 `Location`。
-    pub async fn begin_oidc_authorize(&self, ctx: &RequestContext) -> Result<String, IamError> {
-        let config = self.require_sso_config(ctx).await?;
-        config
-            .validate()
-            .map_err(|reason| IamError::SsoConfigInvalid { reason })?;
-        if !config.oidc.enabled {
-            return Err(IamError::SsoProviderNotConfigured);
-        }
+    pub async fn begin_oidc_authorize(
+        &self,
+        ctx: &RequestContext,
+        idp_id: Option<&str>,
+    ) -> Result<String, IamError> {
+        // 阶段 1：先看 `platform_tenant_idp`（可指定 idpId、也可取第一个启用的），
+        // 表里没有才回退旧的 `sso.*` 单 IdP 配置。
+        let (settings, provider) = match idp_id {
+            Some(id) => (
+                self.oidc_settings_from_idp(ctx, id).await?,
+                format!("{OIDC_PROVIDER}:{id}"),
+            ),
+            None => match self.first_enabled_idp(ctx, "oidc").await {
+                Some(id) => (
+                    self.oidc_settings_from_idp(ctx, &id).await?,
+                    format!("{OIDC_PROVIDER}:{id}"),
+                ),
+                None => {
+                    let config = self.require_sso_config(ctx).await?;
+                    config
+                        .validate()
+                        .map_err(|reason| IamError::SsoConfigInvalid { reason })?;
+                    if !config.oidc.enabled {
+                        return Err(IamError::SsoProviderNotConfigured);
+                    }
+                    (config.oidc.clone(), OIDC_PROVIDER.to_string())
+                }
+            },
+        };
 
-        let discovery = self.sso.oidc.discovery(&config.oidc.issuer, false).await?;
+        let discovery = self.sso.oidc.discovery(&settings.issuer, false).await?;
 
         let state = oidc::random_token();
         let nonce = oidc::random_token();
@@ -1142,11 +1353,12 @@ impl IamService {
                 .tenant_id()
                 .ok_or(IamError::TenantContextMissing)?
                 .to_string(),
-            provider: OIDC_PROVIDER.to_string(),
+            // `oidc` = 旧配置；`oidc:<idpId>` = 多 IdP。
+            provider,
             nonce: nonce.clone(),
             code_verifier: verifier,
             code_challenge: challenge.clone(),
-            redirect_uri: config.oidc.redirect_uri.clone(),
+            redirect_uri: settings.redirect_uri.clone(),
             created_at: OffsetDateTime::now_utc(),
             expires_at: OffsetDateTime::now_utc() + oidc::OIDC_STATE_TTL,
             consumed_at: None,
@@ -1158,7 +1370,7 @@ impl IamService {
 
         Ok(oidc::authorization_url(
             &discovery.authorization_endpoint,
-            &config.oidc,
+            &settings,
             &state,
             &nonce,
             &challenge,
@@ -1239,7 +1451,12 @@ impl IamService {
         if record.expires_at <= OffsetDateTime::now_utc() {
             return Err(IamError::SsoOidcStateExpired);
         }
-        if record.provider != OIDC_PROVIDER {
+        // `oidc` = 旧配置；`oidc:<idpId>` = 阶段 1 的多 IdP。
+        let idp_id = record
+            .provider
+            .strip_prefix("oidc:")
+            .map(str::to_string);
+        if record.provider != OIDC_PROVIDER && idp_id.is_none() {
             return Err(IamError::SsoOidcStateInvalid);
         }
 
@@ -1248,12 +1465,22 @@ impl IamService {
         let ctx = RequestContext::new().with_tenant(tenant.clone());
 
         // 3) 配置（此时租户已确定）。
-        let config = self.require_sso_config(&ctx).await?;
+        //
+        // 多 IdP 时：`enforce` / `jitProvisioning` 仍取平台级 `sso.*`，
+        // 但要用的 OIDC 设置来自 `platform_tenant_idp` 的那条记录。
+        let mut config = self.require_sso_config(&ctx).await?;
         config
             .validate()
             .map_err(|reason| IamError::SsoConfigInvalid { reason })?;
-        if !config.oidc.enabled {
-            return Err(IamError::SsoProviderNotConfigured);
+        match &idp_id {
+            Some(id) => {
+                config.oidc = self.oidc_settings_from_idp(&ctx, id).await?;
+            }
+            None => {
+                if !config.oidc.enabled {
+                    return Err(IamError::SsoProviderNotConfigured);
+                }
+            }
         }
 
         // 4) 原子消费（**租户作用域**：跨租户连「消费掉」都做不到）。
@@ -1273,7 +1500,7 @@ impl IamService {
 
         // 6) 发现文档 → 换 token。
         let discovery = self.sso.oidc.discovery(&config.oidc.issuer, false).await?;
-        let client_secret = self.sso.client_secret();
+        let client_secret = self.sso.client_secret_for(idp_id.as_deref());
         let http = self.sso.oidc.http()?;
         let token = oidc::exchange_code(
             &http,
@@ -1434,12 +1661,25 @@ impl IamService {
         meta: &RequestMeta,
     ) -> Result<(String, String, LoginResponse), IamError> {
         let tenant = ctx.tenant_id().ok_or(IamError::TenantContextMissing)?;
-        let config = self.require_sso_config(ctx).await?;
+        let mut config = self.require_sso_config(ctx).await?;
         config
             .validate()
             .map_err(|reason| IamError::SsoConfigInvalid { reason })?;
-        if !config.ldap.enabled {
-            return Err(IamError::SsoProviderNotConfigured);
+        // 阶段 1：`platform_tenant_idp` 优先；表里没有才用旧的 `sso.*`。
+        match req.idp_id.as_deref() {
+            Some(id) => {
+                config.ldap = self.ldap_settings_from_idp(ctx, id).await?;
+            }
+            None => match self.first_enabled_idp(ctx, "ldap").await {
+                Some(id) => {
+                    config.ldap = self.ldap_settings_from_idp(ctx, &id).await?;
+                }
+                None => {
+                    if !config.ldap.enabled {
+                        return Err(IamError::SsoProviderNotConfigured);
+                    }
+                }
+            },
         }
 
         // 限流：与本地登录共用同一套按 IP 的预算。

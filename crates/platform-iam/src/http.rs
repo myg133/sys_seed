@@ -391,9 +391,9 @@ async fn list_idps(
     State(state): State<Arc<IamState>>,
     TenantContext(ctx): TenantContext,
     uri: Uri,
-    _auth: Authenticated,
+    auth: Authenticated,
 ) -> Response {
-    match state.service.list_idps(&ctx).await {
+    match state.service.list_idps(&ctx, &auth.user_id).await {
         Ok(rows) => Json(rows).into_response(),
         Err(error) => problem_response(&error, &ctx, uri.path()),
     }
@@ -532,7 +532,13 @@ async fn sso_authorize(
     };
     let ctx = ctx.with_tenant(tenant);
 
-    match state.service.begin_oidc_authorize(&ctx).await {
+    let idp_id = query
+        .get("idpId")
+        .or_else(|| query.get("idp_id"))
+        .map(String::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    match state.service.begin_oidc_authorize(&ctx, idp_id).await {
         Ok(location) => redirect(&location),
         Err(error) => problem_response(&error, &ctx, uri.path()),
     }

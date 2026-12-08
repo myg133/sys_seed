@@ -39,6 +39,7 @@
     createRoutes,
     LEAVE_ROUTE_PATH,
     SCHEMA_ROUTE_PATH,
+    SSO_SETTINGS_ROUTE_PATH,
     toRoles,
     WORKBENCH_ROUTE_PATH,
     type AppsLoadResult,
@@ -57,6 +58,7 @@
   import OAuthGrants from './pages/OAuthGrants.svelte';
   import OAuthLogout from './pages/OAuthLogout.svelte';
   import ProtectedRoles from './pages/ProtectedRoles.svelte';
+  import SsoSettings from './pages/SsoSettings.svelte';
   import SchemaPage from './pages/SchemaPage.svelte';
   import SsoCallback from './pages/SsoCallback.svelte';
   import Workbench from './pages/Workbench.svelte';
@@ -313,6 +315,9 @@
     → `GET /api/audit/events` 的请求计数为 **0**。
   -->
   <Audit {client} initial={audit} />
+{:else if resolution.path === SSO_SETTINGS_ROUTE_PATH && resolution.allowed}
+  <!-- 租户级 SSO 设置（ADR-0002 D3 阶段 1）：`iam:sso:read` 守卫放行才渲染。 -->
+  <SsoSettings {client} />
 {:else if resolution.path === '/admin/roles' && resolution.allowed}
   <ProtectedRoles {roles} />
 {:else if resolution.path === WORKBENCH_ROUTE_PATH && resolution.allowed}
