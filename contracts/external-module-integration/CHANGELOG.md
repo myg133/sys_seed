@@ -1,5 +1,18 @@
 # CHANGELOG — external-module-integration
 
+## 2026-12-09 审计：平台保留 action 前缀
+
+外部事件与平台事件共用一张审计表（没有「来源模块」列），必须防止冒充：
+
+- 定义**保留前缀**：`app.` / `audit.` / `config.` / `iam.` / `key.` / `login.` /
+  `logout.` / `mfa.` / `notify.` / `oauth.` / `org.` / `rbac.` / `sso.` /
+  `storage.` / `tenant.` / `user.`
+- 外部事件使用保留前缀 → **422 `AUDIT_ACTION_RESERVED`**；
+- 外部 action 规范：`<module>.<domain>.<verb>`（如 `aibridge.site.update`）；
+- 平台把 `module` 落进 `after._module`，查询侧可区分来源。
+
+⚠️ 已接入方若用了 `config.update` 这类保留动作，需改成 `<module>.…` 形式。
+
 ## 2026-12-09 审计接入：最小信封 + 自由载荷
 
 原设计的 11 个必填字段把接入方的审计模型绑死在平台形状上（缺一个就 422，

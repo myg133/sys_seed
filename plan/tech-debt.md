@@ -2071,3 +2071,18 @@ PostgreSQL 里显式事务内的 `SET` 也会被 `ROLLBACK` 回滚，
 - **判断**: 当前「最小信封 + payload」已覆盖大多数接入方；CloudEvents 映射在
   有第二个接入方提出时再做，避免过早抽象。
 - **优先级**: P3（按需）
+
+---
+
+## TD-099: 审计「平台保留 action 前缀」（外部要求，2026-12-08）
+
+- **问题**: 外部事件与平台事件写进同一张 `platform_audit_log`，表里**没有来源模块列** ——
+  外部模块上报 `iam.login.succeeded` 会与平台登录事件无法区分（冒充风险）。
+- **结论**: 外部要求合理，**需要**保留点；原设计确实会冲突。
+- **已做**（提交 `a9644bb`）:
+  - 保留前缀：`app.` `audit.` `config.` `iam.` `key.` `login.` `logout.` `mfa.`
+    `notify.` `oauth.` `org.` `rbac.` `sso.` `storage.` `tenant.` `user.`
+  - 外部使用保留前缀 → `rejected`，码 `AUDIT_ACTION_RESERVED`；
+  - 外部 action 规范 `<module>.<domain>.<verb>`；`module` 落进 `after._module`；
+  - 实测：`iam.login.succeeded` 被拒，`aibridge.note.created` 通过。
+- **迁移提示**: 已接入方若用 `config.update` 等保留动作，需改成 `<module>.…`。
