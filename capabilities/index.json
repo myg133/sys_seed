@@ -36,7 +36,7 @@
       "traits": 5
     },
     "permissions.json": {
-      "total": 46
+      "total": 48
     },
     "schema/entity.schema.json": {},
     "schema/manifest.schema.json": {},
@@ -85,5 +85,5 @@
     ],
     "version": "0.1.0"
   },
-  "source_fingerprint": "fnv1a64:3e1dd5189209d0a1"
+  "source_fingerprint": "fnv1a64:502afaa4d95f205b"
 }

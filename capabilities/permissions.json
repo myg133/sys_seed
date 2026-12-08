@@ -140,6 +140,16 @@
           "code": "platform:tenant:write",
           "name": "创建与停用租户",
           "type": "button"
+        },
+        {
+          "code": "iam:sso:read",
+          "name": "查看单点登录配置",
+          "type": "menu"
+        },
+        {
+          "code": "iam:sso:write",
+          "name": "编辑单点登录配置",
+          "type": "button"
         }
       ]
     },
@@ -304,5 +314,5 @@
       ]
     }
   ],
-  "total": 46
+  "total": 48
 }
