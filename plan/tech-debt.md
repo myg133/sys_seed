@@ -1924,6 +1924,10 @@ PostgreSQL 里显式事务内的 `SET` 也会被 `ROLLBACK` 回滚，
 - **优先级**: P2
 
 ---
+- **状态**: ✅ **已修**（2026-12-09，提交 `96ebf5e`）：
+  `platform_audit_outbox` + `AuditOutboxSink` trait；leave 的 `record` 失败 →
+  入队补写（接口按数据结果返回）；登录/SSO/会话签发保持 fail-closed；
+  补写 worker 带指数退避与 10 次死信。
 
 ## TD-093: 平台审计测试夹具**全表 DELETE**，使「查真表」类判据无法事后复核
 
