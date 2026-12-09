@@ -97,9 +97,9 @@ async fn deliver_one(db: &TenantDb, outbox: &PgEventOutbox, event: &PendingEvent
 async fn webhook_base_url(db: &TenantDb, app_id: &str) -> Result<Option<String>, String> {
     let ctx = RequestContext::new().with_tenant("platform");
     let query = TenantQuery::new(format!(
-        "SELECT bundle::text FROM {table} \
+        "SELECT manifest::text FROM {table} \
          WHERE {{tenant}} IS NOT NULL AND app_id = ? AND status = 'active' \
-         ORDER BY activated_at DESC NULLS LAST LIMIT 1",
+         ORDER BY published_at DESC NULLS LAST, created_at DESC LIMIT 1",
         table = db.table(MANIFEST_TABLE)
     ))
     .bind(app_id.to_string());
@@ -110,9 +110,9 @@ async fn webhook_base_url(db: &TenantDb, app_id: &str) -> Result<Option<String>,
     let Some((raw,)) = row else {
         return Ok(None);
     };
-    let bundle: serde_json::Value =
+    let manifest: serde_json::Value =
         serde_json::from_str(&raw).map_err(|error| error.to_string())?;
-    let runtime = bundle.get("manifest").and_then(|m| m.get("runtime"));
+    let runtime = manifest.get("runtime");
     let delivery = runtime
         .and_then(|r| r.get("eventDelivery"))
         .and_then(|v| v.as_str())
