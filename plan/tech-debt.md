@@ -2101,4 +2101,41 @@ PostgreSQL 里显式事务内的 `SET` 也会被 `ROLLBACK` 回滚，
   一次性消费限制，因为 `platform_iam_oidc_state` 是共享的）。
 - **要做**: 把 `ReplayCache` 换成共享实现（复用 `platform_iam_oidc_state` 表或
   新增 `platform_iam_saml_replay`，`check_and_store` 走 INSERT ... ON CONFLICT）。
-- **优先级**: P1（多副本上线前）
+- **优先级**: **P3**（2026-12-09 复核后下调）
+- **复核结论（重要）**: 跨实例的重放防护**实际由共享 state 表覆盖**：
+  - `consume_oidc_state` 是 DB 级原子更新（`UPDATE … WHERE consumed_at IS NULL`），
+    每个 AuthnRequest 全局只能成功回调一次；
+  - `finish_sso` 会校验断言里的 `InResponseTo` 必须等于 pending 的 request id ——
+    换一个 AuthnRequest 重放同一断言会直接失败。
+  → 进程内 `MemoryReplayCache` 是**额外加固**，不是唯一防线。
+- **仍建议做**（成本低）: 换成共享实现（复用 state 表 INSERT … ON CONFLICT），
+  让「同一断言重复出现」在任何实例上都被明确拒绝，而不是靠 InResponseTo 间接兜住。
+
+---
+
+## TD-092 的候选方案（2026-12-09 评估，未实施）
+
+现状：业务写库与审计非原子 —— 审计失败会「数据已生效但返回 500」。
+
+| 方案 | 做法 | 代价 |
+|---|---|---|
+| A. 同事务 | 审计 sink 提供 tx 版本，业务在自身事务里写审计 | 跨 crate 改接口；所有业务写入点都要改 |
+| B. 先审计后写 | 先记审计（含预期变更），再写库；写库失败则补一条失败审计 | 审计里会出现「未发生」的记录，语义变复杂 |
+| C. 审计 outbox | 数据 + 审计事件同事务入 outbox，后台补写审计；接口返回 200 | 需要 outbox 表 + worker；审计从「同步 fail-closed」变成「最终一致」 |
+
+**建议**：登录类操作保持 D157 的 fail-closed（现状正确）；**业务写入**走 C（最终一致），
+与已落地的事件 outbox 共用一套 worker 模型。开工前需确认 D157 的边界（是否只约束认证路径）。
+
+---
+
+## TD-093 的改造方案（2026-12-09 评估，未实施）
+
+现状：`platform-audit/tests/common/mod.rs::setup()` 每次调用 `reset_audit()`
+全表 DELETE 三张审计表；多个测试（同 crate 内串行 setup）会互相抹掉数据。
+
+改造步骤：
+1. `reset_audit` → `reset_audit_for(pool, tenant_id)`（按租户 DELETE + 链状态行）；
+2. `setup()` 不再清空，返回的 `Fixture` 增加 `tenant_id`（测试自己生成），
+   由测试在断言前显式清自己的租户；
+3. 需要「全表」语义的测试（如链完整性）改用独立 schema（`CREATE SCHEMA test_<uuid>`），
+   而不是抹共享库。
