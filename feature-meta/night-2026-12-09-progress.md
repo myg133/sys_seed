@@ -53,3 +53,25 @@
   （列名 `manifest`、排序用 `published_at`）。
 - 测试环境已恢复：aibridge-demo 的 baseUrl 回到 `https://demo.example.com`，
   测试配置与 outbox 行已清，平台按默认（`BASE_EVENT_OUTBOX` 未设）运行。
+
+
+---
+
+## 对外契约已补齐（2026-12-09）
+
+契约在线地址（HTTP，固定）：`/contracts/external-module/index.json`（版本发现）
+与 `/contracts/external-module/v1/`（v1 正文与文件）。
+
+本轮新增到契约的对外内容：
+
+- §9.7 配置历史与回滚端点（`GET …/history`、`POST …/rollback`）
+- §9.9 导出/导入端点（`GET …/export`、`POST …/import`）
+- §9.10 事件投递的实现状态、body 形状、重试语义、**签名未实现**的明确告警
+- （更早）§8.1 最小信封 + `payload` + 平台保留 action 前缀
+
+给 AI-Bridge 的直接影响：
+1. **事件投递**：他们需要实现 `POST /internal/events` 并配置 `runtime.baseUrl`；
+   注意 v1 **没有签名头**，用网络层隔离。
+2. **审计上报**：必填降到 5 个；`action` 不得用平台保留前缀
+   （`iam.` / `config.` / `app.` …），请用 `<module>.<domain>.<verb>`。
+3. **配置历史/导出导入**：平台侧新能力，他们无需实现，但可用导出做环境迁移。
