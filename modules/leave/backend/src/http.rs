@@ -51,6 +51,8 @@ pub struct LeaveState {
     pub audit: Option<Arc<dyn AuditSink>>,
     /// 平台通知投递（`NotificationSender` 装箱后的注入口见 [`Notifier`]）。
     pub notifier: Option<Arc<dyn Notifier>>,
+    /// 审计补写队列（TD-092）：审计失败时入队而不是让调用失败。
+    pub audit_outbox: Option<Arc<dyn platform_core::extension::audit::AuditOutboxSink>>,
 }
 
 impl std::fmt::Debug for LeaveState {
@@ -70,6 +72,7 @@ impl LeaveState {
             db,
             audit: None,
             notifier: None,
+            audit_outbox: None,
         }
     }
 
@@ -83,6 +86,16 @@ impl LeaveState {
     ///
     /// 参数是**平台的** `NotificationSender` 实现（落库适配器由平台补，见 REQ-020 D354），
     /// 这里只把它装箱成可存储的对象 —— 业务侧不写投递逻辑。
+    /// 注入审计补写队列（TD-092）。
+    pub fn with_audit_outbox(
+        mut self,
+        outbox: Arc<dyn platform_core::extension::audit::AuditOutboxSink>,
+    ) -> Self {
+        self.audit_outbox = Some(outbox);
+        self
+    }
+
+    /// 注入通知发送器。
     pub fn with_notifier<N>(mut self, sender: N) -> Self
     where
         N: platform_core::extension::notification::NotificationSender + 'static,
@@ -93,11 +106,15 @@ impl LeaveState {
 
     /// 由状态构造服务。
     pub fn service(&self) -> LeaveService {
-        LeaveService::new(
+        let mut service = LeaveService::new(
             PgLeaveRepository::new(self.db.clone()),
             self.audit.clone(),
             self.notifier.clone(),
-        )
+        );
+        if let Some(outbox) = &self.audit_outbox {
+            service = service.with_audit_outbox(outbox.clone());
+        }
+        service
     }
 }
 

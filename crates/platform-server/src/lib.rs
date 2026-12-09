@@ -10,6 +10,7 @@ pub mod app_session;
 pub mod config_notify;
 pub mod event_delivery;
 pub mod audit;
+pub mod audit_delivery;
 pub mod client_info;
 pub mod config;
 pub mod contracts;

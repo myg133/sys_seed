@@ -28,6 +28,7 @@
 //! - ✅ 权限点（3 个）与 manifest；
 //! - ❌ 业务模块埋点、`/api/audit` 路由、前端页面 —— 那是**棒 2**。
 
+pub mod outbox;
 pub mod archive;
 pub mod authz;
 pub mod error;

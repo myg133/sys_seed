@@ -179,6 +179,20 @@ impl AuditEvent {
 
 /// 审计落点（可对象化）。
 ///
+/// 审计**补写队列**（TD-092）。
+///
+/// D157 的 fail-closed 只约束认证路径（登录 / SSO / 会话签发）；**业务写入**在
+/// 数据已生效后审计失败，应该入队补写（最终一致），而不是返回 500 让客户端重试
+/// 导致重复写入。
+pub trait AuditOutboxSink: Send + Sync {
+    /// 把一条审计事件放进补写队列。
+    fn enqueue<'a>(
+        &'a self,
+        ctx: &'a RequestContext,
+        event: &'a AuditEvent,
+    ) -> BoxFuture<'a, Result<(), String>>;
+}
+
 /// 业务模块**不写审计表 SQL** —— 它们把事件交给平台 sink（REQ-014 D150）。
 ///
 /// ```ignore

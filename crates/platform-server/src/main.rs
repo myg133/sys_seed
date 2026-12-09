@@ -639,6 +639,21 @@ async fn serve() -> Result<(), Failure> {
                     .map_err(|error| Failure::Runtime(format!("请假模块装配失败：{error:#}")))?;
                 // 审计：平台 sink（与 IAM / RBAC / 配置同一个实例）。
                 leave_state = leave_state.with_audit(audit_sink.clone());
+                // 审计补写（TD-092）：业务写入已生效、审计当次失败时入队补写。
+                {
+                    let audit_db = platform_db::TenantDb::connect(
+                        &config.database_url,
+                        platform_db::DbOptions::default(),
+                    )
+                    .await
+                    .map_err(|error| {
+                        Failure::Runtime(format!("审计补写队列装配失败：{error}"))
+                    })?;
+                    let outbox =
+                        std::sync::Arc::new(platform_audit::outbox::PgAuditOutbox::new(audit_db));
+                    leave_state = leave_state.with_audit_outbox(outbox.clone());
+                    platform_server::audit_delivery::spawn(outbox, audit_sink.clone());
+                }
                 // 通知：落库适配器（D354）—— 内部走 `NotifyService::enqueue`，
                 // 模板编码由业务模块给出（模板是租户级数据，由业务方自己种）。
                 match &notify_service {

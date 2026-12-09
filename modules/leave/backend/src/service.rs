@@ -30,7 +30,7 @@
 use std::sync::Arc;
 
 use platform_core::context::RequestContext;
-use platform_core::extension::audit::{AuditEvent, AuditSink, BoxFuture};
+use platform_core::extension::audit::{AuditEvent, AuditOutboxSink, AuditSink, BoxFuture};
 use platform_core::extension::notification::{
     DeliveryResult, NotificationMessage, NotificationSender,
 };
@@ -251,6 +251,8 @@ pub struct LeaveService {
     repository: PgLeaveRepository,
     audit: Option<Arc<dyn AuditSink>>,
     notifier: Option<Arc<dyn Notifier>>,
+    /// 审计补写队列（TD-092）：数据已生效但审计失败时入队，接口按数据结果返回。
+    audit_outbox: Option<Arc<dyn AuditOutboxSink>>,
 }
 
 impl LeaveService {
@@ -264,7 +266,14 @@ impl LeaveService {
             repository,
             audit,
             notifier,
+            audit_outbox: None,
         }
+    }
+
+    /// 注入审计补写队列（TD-092）：审计失败时入队而不是让调用失败。
+    pub fn with_audit_outbox(mut self, outbox: Arc<dyn AuditOutboxSink>) -> Self {
+        self.audit_outbox = Some(outbox);
+        self
     }
 
     /// 列出当前租户的请假单。
@@ -466,9 +475,31 @@ impl LeaveService {
         if let Some(previous) = before {
             event = event.with_before(serde_json::json!({ "status": previous }));
         }
-        sink.record(ctx, &event)
-            .await
-            .map_err(|error| LeaveError::Audit(error.to_string()))
+        match sink.record(ctx, &event).await {
+            Ok(()) => Ok(()),
+            Err(error) => {
+                // 数据已经生效：审计失败不应让客户端重试（TD-092）。
+                // 入队补写；入队也失败才退回 500（那时候两种写都不可靠）。
+                if let Some(outbox) = &self.audit_outbox {
+                    match outbox.enqueue(ctx, &event).await {
+                        Ok(()) => {
+                            tracing::warn!(
+                                %error,
+                                action = event.action,
+                                "审计写入失败，已入队补写"
+                            );
+                            return Ok(());
+                        }
+                        Err(enqueue_error) => {
+                            return Err(LeaveError::Audit(format!(
+                                "{error}; audit outbox: {enqueue_error}"
+                            )));
+                        }
+                    }
+                }
+                Err(LeaveError::Audit(error.to_string()))
+            }
+        }
     }
 
     /// 发一条通知（sender 未注入时跳过；发送失败只记日志，**不回滚**已落库的流转）。
