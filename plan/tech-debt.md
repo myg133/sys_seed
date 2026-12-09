@@ -2089,3 +2089,16 @@ PostgreSQL 里显式事务内的 `SET` 也会被 `ROLLBACK` 回滚，
   - 外部 action 规范 `<module>.<domain>.<verb>`；`module` 落进 `after._module`；
   - 实测：`iam.login.succeeded` 被拒，`aibridge.note.created` 通过。
 - **迁移提示**: 已接入方若用 `config.update` 等保留动作，需改成 `<module>.…`。
+
+---
+
+## TD-100: SAML 断言重放缓存是**进程内**（多副本不安全）
+
+- **发现于**: 2026-12-09 SAML 阶段 4 第一版实现
+- **现状**: `sso/saml.rs` 的 `MemoryReplayCache` 用进程内 `HashSet` 记录已消费的
+  断言 id。单实例正确；多副本时同一断言在「没见过的实例」上仍可能被接受。
+- **影响**: 多副本部署时 SAML 断言的**重放防护被削弱**（仍受 `InResponseTo`
+  一次性消费限制，因为 `platform_iam_oidc_state` 是共享的）。
+- **要做**: 把 `ReplayCache` 换成共享实现（复用 `platform_iam_oidc_state` 表或
+  新增 `platform_iam_saml_replay`，`check_and_store` 走 INSERT ... ON CONFLICT）。
+- **优先级**: P1（多副本上线前）
