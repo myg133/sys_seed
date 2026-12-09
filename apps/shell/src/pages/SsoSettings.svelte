@@ -47,6 +47,10 @@
   let ldapUrl = $state('');
   let baseDn = $state('');
   let userSearchFilter = $state('(uid={username})');
+  // SAML（阶段 4）：管理员粘贴 IdP metadata；SP 的 entityId / ACS 由平台侧填。
+  let metadataXml = $state('');
+  let spEntityId = $state('');
+  let acsUrl = $state('');
   let authorizationEndpoint = $state('');
   let tokenEndpoint = $state('');
   let userinfoEndpoint = $state('');
@@ -78,6 +82,9 @@
     baseDn = '';
     userSearchFilter = '(uid={username})';
     authorizationEndpoint = '';
+    metadataXml = '';
+    spEntityId = '';
+    acsUrl = '';
     tokenEndpoint = '';
     userinfoEndpoint = '';
     domains = '';
@@ -89,6 +96,13 @@
         issuer: issuer.trim(),
         clientId: clientId.trim(),
         redirectUri: redirectUri.trim(),
+      };
+    }
+    if (protocol === 'saml') {
+      return {
+        metadataXml: metadataXml.trim(),
+        spEntityId: spEntityId.trim(),
+        acsUrl: acsUrl.trim(),
       };
     }
     if (protocol === 'oauth2') {
@@ -146,7 +160,9 @@
             ? 'ldap'
             : row.protocol === 'oauth2'
               ? 'oauth2'
-              : 'oidc',
+              : row.protocol === 'saml'
+                ? 'saml'
+                : 'oidc',
         name: row.name,
         enabled: !row.enabled,
         config: row.config,
@@ -219,6 +235,7 @@
       <select bind:value={protocol}>
         <option value="oidc">OIDC</option>
         <option value="oauth2">OAuth2</option>
+        <option value="saml">SAML</option>
         <option value="ldap">LDAP</option>
       </select>
     </label>
@@ -242,6 +259,19 @@
       <label>
         Redirect URI
         <input bind:value={redirectUri} placeholder="https://…/api/iam/sso/oidc/callback" required />
+      </label>
+    {:else if protocol === 'saml'}
+      <label>
+        IdP metadata (XML)
+        <textarea bind:value={metadataXml} rows="6" placeholder="<EntityDescriptor …>" required></textarea>
+      </label>
+      <label>
+        SP entity ID
+        <input bind:value={spEntityId} placeholder="https://…/saml/metadata" required />
+      </label>
+      <label>
+        ACS URL
+        <input bind:value={acsUrl} placeholder="https://…/api/iam/sso/saml/acs" required />
       </label>
     {:else if protocol === 'oauth2'}
       <label>

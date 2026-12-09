@@ -81,6 +81,8 @@ pub mod code {
     pub const SSO_PROVIDER_NOT_CONFIGURED: &str = "SSO_PROVIDER_NOT_CONFIGURED";
     /// 配置值非法（`ldaps://` / 相对 redirectUri / filter 缺占位符 / 空 issuer）。
     pub const SSO_CONFIG_INVALID: &str = "SSO_CONFIG_INVALID";
+    /// SAML 流程失败（元数据非法 / 断言验签失败 / 重放 / 时钟偏差）。
+    pub const SSO_SAML_FAILED: &str = "SSO_SAML_FAILED";
     /// 拿不到 `.well-known` 发现文档。
     pub const SSO_OIDC_DISCOVERY_FAILED: &str = "SSO_OIDC_DISCOVERY_FAILED";
     /// 拿到了发现文档但非法 / 缺端点。
@@ -149,6 +151,7 @@ pub const ALL_CODES: &[&str] = &[
     code::SSO_REQUIRED,
     code::SSO_PROVIDER_NOT_CONFIGURED,
     code::SSO_CONFIG_INVALID,
+    code::SSO_SAML_FAILED,
     code::SSO_OIDC_DISCOVERY_FAILED,
     code::SSO_OIDC_DISCOVERY_INVALID,
     code::SSO_OIDC_STATE_INVALID,
@@ -272,6 +275,11 @@ pub enum IamError {
         /// 面向开发者的英文原因（**不含配置值**）。
         reason: &'static str,
     },
+    /// SAML 流程失败（元数据非法 / 断言验签失败 / 重放 / 时钟偏差）。
+    SsoSamlFailed {
+        /// 面向开发者的英文原因（**不含配置值 / 断言内容**）。
+        reason: String,
+    },
     /// 拿不到 OIDC 发现文档（远端不可达 / 非 2xx）。
     SsoOidcDiscoveryFailed,
     /// 拿到了发现文档但不合法（非法 JSON / 缺端点）。
@@ -347,6 +355,7 @@ impl IamError {
             Self::SsoRequired { .. } => code::SSO_REQUIRED,
             Self::SsoProviderNotConfigured => code::SSO_PROVIDER_NOT_CONFIGURED,
             Self::SsoConfigInvalid { .. } => code::SSO_CONFIG_INVALID,
+            Self::SsoSamlFailed { .. } => code::SSO_SAML_FAILED,
             Self::SsoOidcDiscoveryFailed => code::SSO_OIDC_DISCOVERY_FAILED,
             Self::SsoOidcDiscoveryInvalid => code::SSO_OIDC_DISCOVERY_INVALID,
             Self::SsoOidcStateInvalid => code::SSO_OIDC_STATE_INVALID,
@@ -397,6 +406,7 @@ impl IamError {
             Self::SsoRequired { .. } | Self::SsoAccountNotLinked => StatusCode::FORBIDDEN,
             Self::SsoProviderNotConfigured
             | Self::SsoConfigInvalid { .. }
+            | Self::SsoSamlFailed { .. }
             | Self::SsoOidcStateInvalid
             | Self::SsoOidcStateExpired
             | Self::SsoOidcCallbackParamMissing
@@ -428,6 +438,7 @@ impl IamError {
     pub fn detail(&self) -> String {
         match self {
             Self::InvalidCredentials => "invalid username or password".to_string(),
+            Self::SsoSamlFailed { reason } => format!("the saml flow failed: {reason}"),
             Self::MfaRequired => "a multi-factor authentication code is required".to_string(),
             Self::MfaInvalid => "the multi-factor authentication code is invalid".to_string(),
             Self::AccountLocked => "the account is temporarily locked".to_string(),
@@ -625,6 +636,9 @@ mod tests {
             IamError::SsoConfigInvalid {
                 reason: "the issuer is not an absolute url",
             },
+            IamError::SsoSamlFailed {
+                reason: "metadata is malformed".to_string(),
+            },
             IamError::SsoOidcDiscoveryFailed,
             IamError::SsoOidcDiscoveryInvalid,
             IamError::SsoOidcStateInvalid,
@@ -704,6 +718,9 @@ mod tests {
             IamError::SsoProviderNotConfigured,
             IamError::SsoConfigInvalid {
                 reason: "the issuer is not an absolute url",
+            },
+            IamError::SsoSamlFailed {
+                reason: "metadata is malformed".to_string(),
             },
             IamError::SsoOidcDiscoveryFailed,
             IamError::SsoOidcDiscoveryInvalid,
@@ -785,6 +802,9 @@ mod tests {
             IamError::SsoProviderNotConfigured,
             IamError::SsoConfigInvalid {
                 reason: "the issuer is not an absolute url",
+            },
+            IamError::SsoSamlFailed {
+                reason: "metadata is malformed".to_string(),
             },
             IamError::SsoOidcDiscoveryFailed,
             IamError::SsoOidcDiscoveryInvalid,

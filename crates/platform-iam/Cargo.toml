@@ -8,6 +8,8 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+# SAML 2.0 SP（ADR-0002 D5：纯 Rust，SP-initiated only）
+saml-rs = { version = "0.8", default-features = false, features = ["crypto-rustcrypto"] }
 # 平台核心：RequestContext（租户的唯一来源）
 platform-core.workspace = true
 # 平台数据访问层：租户作用域入口（**不得**直连连接池）

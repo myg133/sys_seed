@@ -68,10 +68,12 @@ use crate::sso::config::{
 };
 use crate::sso::ldap::{self, SsoLdapClient};
 use crate::sso::oauth2::{self, OAuth2Settings};
+use crate::sso::saml;
 use crate::sso::oidc::{self, OidcRuntime, PROVIDER as OIDC_PROVIDER};
 use crate::sso::ticket;
 use crate::sso::{
-    AuthProvider, LDAP_LOGIN_PATH, OAUTH2_AUTHORIZE_PATH, OIDC_AUTHORIZE_PATH, SsoProviderView,
+    AuthProvider, LDAP_LOGIN_PATH, OAUTH2_AUTHORIZE_PATH, OIDC_AUTHORIZE_PATH, SAML_AUTHORIZE_PATH,
+    SsoProviderView,
 };
 use crate::store::{self, IamStore, RefreshRecord, STATUS_ACTIVE, SessionRecord, UserRecord};
 use crate::totp;
@@ -1338,6 +1340,13 @@ impl IamService {
                                 )),
                                 None,
                             ),
+                            "saml" => (
+                                Some(format!(
+                                    "{SAML_AUTHORIZE_PATH}?tenant={tenant}&idpId={}",
+                                    idp.id
+                                )),
+                                None,
+                            ),
                             "ldap" => (
                                 None,
                                 Some(format!("{LDAP_LOGIN_PATH}?idpId={}", idp.id)),
@@ -1438,6 +1447,204 @@ impl IamService {
             &nonce,
             &challenge,
         ))
+    }
+
+    /// 从 `platform_tenant_idp` 读一条 SAML 设置（阶段 4）。
+    async fn saml_settings_from_idp(
+        &self,
+        ctx: &RequestContext,
+        idp_id: &str,
+    ) -> Result<saml::SamlSettings, IamError> {
+        let row = self
+            .store
+            .get_idp(ctx, idp_id)
+            .await
+            .map_err(internal)?
+            .ok_or(IamError::SsoProviderNotConfigured)?;
+        if row.protocol != "saml" || !row.enabled {
+            return Err(IamError::SsoProviderNotConfigured);
+        }
+        let config = row.config.clone();
+        let field = |key: &str| {
+            config
+                .get(key)
+                .and_then(|value| value.as_str())
+                .unwrap_or_default()
+                .to_string()
+        };
+        Ok(saml::SamlSettings {
+            metadata_xml: field("metadataXml"),
+            sp_entity_id: field("spEntityId"),
+            acs_url: field("acsUrl"),
+        })
+    }
+
+    /// 发起 SAML SSO（SP-initiated；302 到 IdP）。
+    pub async fn begin_saml_authorize(
+        &self,
+        ctx: &RequestContext,
+        idp_id: &str,
+    ) -> Result<String, IamError> {
+        let settings = self.saml_settings_from_idp(ctx, idp_id).await?;
+        let started = saml::start(&settings)?;
+
+        // 复用 `platform_iam_oidc_state`：`state` = AuthnRequest id，
+        // `code_verifier` 存 IdP 的 entity id（回调重建 pending 用）。
+        let record = store::OidcStateRecord {
+            state: started.request_id.clone(),
+            tenant_id: ctx
+                .tenant_id()
+                .ok_or(IamError::TenantContextMissing)?
+                .to_string(),
+            provider: format!("{}:{idp_id}", saml::PROVIDER),
+            nonce: String::new(),
+            code_verifier: started.peer_entity_id.clone(),
+            code_challenge: String::new(),
+            redirect_uri: settings.acs_url.clone(),
+            created_at: OffsetDateTime::now_utc(),
+            expires_at: OffsetDateTime::now_utc() + oidc::OIDC_STATE_TTL,
+            consumed_at: None,
+        };
+        self.store
+            .insert_oidc_state(ctx, &record)
+            .await
+            .map_err(internal)?;
+        Ok(started.redirect_url)
+    }
+
+    /// 处理 SAML ACS 的 POST。
+    pub async fn complete_saml_callback(
+        &self,
+        header_tenant: Option<&str>,
+        saml_response: &str,
+        relay_state: Option<&str>,
+        meta: &RequestMeta,
+    ) -> Result<String, IamError> {
+        let outcome = self
+            .do_saml_callback(header_tenant, saml_response, relay_state, meta)
+            .await;
+        match &outcome {
+            Ok((tenant, user, sub, _session_id)) => {
+                self.record_sso_success("saml", sub, &user.id, Some(tenant), meta);
+            }
+            Err(error) => {
+                self.record_sso_failure("saml", error.code(), header_tenant, meta);
+            }
+        }
+        let tenant = match &outcome {
+            Ok((tenant, _user, _sub, _session_id)) => Some(tenant.clone()),
+            Err(_error) => header_tenant.map(|tenant| tenant.to_string()),
+        };
+        if let Some(tenant) = tenant {
+            let ctx = RequestContext::new().with_tenant(tenant.clone());
+            let event = match &outcome {
+                Ok((_tenant, user, _sub, _session_id)) => login_event(
+                    &tenant,
+                    Some(&user.id),
+                    true,
+                    true,
+                    &meta.ip,
+                    &meta.user_agent,
+                ),
+                Err(_error) => login_event(&tenant, None, false, true, &meta.ip, &meta.user_agent),
+            };
+            self.record_audit(&ctx, event).await?;
+        }
+        outcome.map(|(_, _, _, location)| location)
+    }
+
+    #[allow(clippy::type_complexity)]
+    async fn do_saml_callback(
+        &self,
+        header_tenant: Option<&str>,
+        saml_response: &str,
+        relay_state: Option<&str>,
+        meta: &RequestMeta,
+    ) -> Result<(String, UserRecord, String, String), IamError> {
+        // 1) ACS 是 POST，没有 state 参数：用 RelayState 之外的信息无法反查 ——
+        //    这里靠「SAMLResponse 里的 InResponseTo」匹配我们存下的 request id。
+        //    先解出 InResponseTo（saml-rs 在校验时做，这里需要先拿到 request id
+        //    才能查 state）→ 用一次宽松解析取 InResponseTo。
+        let request_id = saml::peek_in_response_to(saml_response)?;
+        let record = self
+            .store
+            .find_oidc_state(&request_id)
+            .await
+            .map_err(internal)?
+            .ok_or(IamError::SsoOidcStateInvalid)?;
+        if record.consumed_at.is_some() {
+            return Err(IamError::SsoOidcStateInvalid);
+        }
+        if record.expires_at <= OffsetDateTime::now_utc() {
+            return Err(IamError::SsoOidcStateExpired);
+        }
+        let idp_id = record
+            .provider
+            .strip_prefix(&format!("{}:", saml::PROVIDER))
+            .map(str::to_string)
+            .ok_or(IamError::SsoOidcStateInvalid)?;
+
+        let tenant = oidc::resolve_callback_tenant(header_tenant, &record.tenant_id)?;
+        let ctx = RequestContext::new().with_tenant(tenant.clone());
+        let settings = self.saml_settings_from_idp(&ctx, &idp_id).await?;
+        let config = self.require_sso_config(&ctx).await?;
+
+        // 2) 原子消费（防同一 AuthnRequest 被重放）。
+        let consumed = self
+            .store
+            .consume_oidc_state(&tenant, &request_id)
+            .await
+            .map_err(internal)?;
+        if consumed == 0 {
+            return Err(IamError::SsoOidcStateInvalid);
+        }
+
+        // 3) 验签 + 校验 InResponseTo + 取 NameID。
+        let mut form = vec![("SAMLResponse".to_string(), saml_response.to_string())];
+        if let Some(relay) = relay_state {
+            form.push(("RelayState".to_string(), relay.to_string()));
+        }
+        let identity = saml::finish(&settings, &request_id, &record.code_verifier, form)?;
+
+        // 4) 绑定 / JIT。
+        let binding = binding::resolve(
+            &self.store,
+            &ctx,
+            &config,
+            saml::PROVIDER,
+            &identity.subject,
+            identity.email.as_deref(),
+            identity.display_name.as_deref(),
+        )
+        .await?;
+        if binding.user.status != STATUS_ACTIVE {
+            return Err(IamError::AccountDisabled);
+        }
+
+        // 5) 会话 + 一次性 ticket。
+        let session = self
+            .create_session(
+                &ctx,
+                &tenant,
+                &binding.user,
+                meta,
+                AuthProvider::Saml,
+                Some(&idp_id),
+            )
+            .await?;
+        let ticket = ticket::new_ticket();
+        ticket::issue(&self.store, &ctx, &ticket, &binding.user.id, &session.id).await?;
+
+        if binding.created_user || binding.created_link {
+            self.sso.recorder().record(&SsoAuditEvent::new(
+                sso_audit::EVENT_LINK_CREATED,
+                SsoAuditPayload::link_created(saml::PROVIDER, &identity.subject, &binding.user.id)
+                    .with_tenant(&tenant),
+            ));
+        }
+
+        let location = self.sso_callback_ticket_location(&ticket);
+        Ok((tenant, binding.user, identity.subject, location))
     }
 
     /// 发起 OAuth2 授权（ADR-0002 D6 阶段 2）。

@@ -123,9 +123,11 @@ pub fn validate_body(body: &IdpBody, require_id: bool) -> Result<(), &'static st
     if body.name.trim().is_empty() {
         return Err("the idp name is required");
     }
-    if body.protocol != "oidc" && body.protocol != "ldap" && body.protocol != "oauth2" {
-        // 阶段 2 交付 OAuth2；SAML 仍待决策（ADR-0002 D5）。
-        return Err("only oidc, oauth2 and ldap are supported in this release");
+    if !matches!(
+        body.protocol.as_str(),
+        "oidc" | "oauth2" | "ldap" | "saml"
+    ) {
+        return Err("only oidc, oauth2, ldap and saml are supported in this release");
     }
     if require_id {
         let Some(id) = body.id.as_deref().map(str::trim).filter(|v| !v.is_empty()) else {
@@ -162,6 +164,19 @@ pub fn validate_body(body: &IdpBody, require_id: bool) -> Result<(), &'static st
             }
             if !is_http_url(string_field(&body.config, "redirectUri")?) {
                 return Err("the oauth2 redirectUri must be an absolute http(s) url");
+            }
+        }
+        "saml" => {
+            // SAML：管理员粘贴 IdP metadata；SP 的 entityId 与 ACS 由平台侧给出。
+            if string_field(&body.config, "metadataXml")?.trim().is_empty() {
+                return Err("the saml metadataXml is required");
+            }
+            let sp = string_field(&body.config, "spEntityId")?;
+            if !is_http_url(sp) {
+                return Err("the saml spEntityId must be an absolute http(s) url");
+            }
+            if !is_http_url(string_field(&body.config, "acsUrl")?) {
+                return Err("the saml acsUrl must be an absolute http(s) url");
             }
         }
         "ldap" => {

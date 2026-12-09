@@ -480,6 +480,8 @@ pub fn sso_router<S2>(state: Arc<IamState>) -> Router<S2> {
         .route("/sso/oidc/callback", get(sso_callback))
         .route("/sso/oauth2/authorize", get(sso_oauth2_authorize))
         .route("/sso/oauth2/callback", get(sso_oauth2_callback))
+        .route("/sso/saml/authorize", get(sso_saml_authorize))
+        .route("/sso/saml/acs", post(sso_saml_acs))
         .route("/sso/ldap/login", post(sso_ldap_login))
         .route("/sso/exchange", post(sso_exchange))
         .layer(middleware::from_fn(tenant_context))
@@ -647,6 +649,66 @@ async fn sso_oauth2_callback(
     match state
         .service
         .complete_oauth2_callback(header_tenant, code, state_param, &meta)
+        .await
+    {
+        Ok(location) => redirect(&location),
+        Err(error) => callback_error_redirect(&state.service, &error),
+    }
+}
+
+/// 发起 SAML SSO（SP-initiated）：`?idpId=` 指定 IdP。
+async fn sso_saml_authorize(
+    State(state): State<Arc<IamState>>,
+    TenantContext(ctx): TenantContext,
+    uri: Uri,
+    Query(query): Query<std::collections::HashMap<String, String>>,
+) -> Response {
+    let tenant = query
+        .get("tenant")
+        .map(String::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string)
+        .or_else(|| ctx.tenant_id().map(str::to_string));
+    let Some(tenant) = tenant else {
+        return problem_response(&IamError::TenantContextMissing, &ctx, uri.path());
+    };
+    let ctx = ctx.with_tenant(tenant);
+    let Some(idp_id) = query
+        .get("idpId")
+        .or_else(|| query.get("idp_id"))
+        .map(String::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    else {
+        return problem_response(&IamError::SsoProviderNotConfigured, &ctx, uri.path());
+    };
+    match state.service.begin_saml_authorize(&ctx, idp_id).await {
+        Ok(location) => redirect(&location),
+        Err(error) => problem_response(&error, &ctx, uri.path()),
+    }
+}
+
+/// SAML ACS（IdP 以 HTTP-POST 把断言推到这里）。失败也 302 回前端。
+async fn sso_saml_acs(
+    State(state): State<Arc<IamState>>,
+    TenantContext(ctx): TenantContext,
+    headers: HeaderMap,
+    axum::Form(form): axum::Form<std::collections::HashMap<String, String>>,
+) -> Response {
+    let Some(saml_response) = form
+        .get("SAMLResponse")
+        .map(String::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    else {
+        return callback_error_redirect(&state.service, &IamError::SsoOidcCallbackParamMissing);
+    };
+    let relay_state = form.get("RelayState").map(String::as_str);
+    let meta = request_meta(&headers);
+    match state
+        .service
+        .complete_saml_callback(ctx.tenant_id(), saml_response, relay_state, &meta)
         .await
     {
         Ok(location) => redirect(&location),

@@ -1,5 +1,22 @@
 # CHANGELOG — external-module-integration
 
+## 2026-12-09 租户 SSO 增加 SAML 2.0（SP-initiated）
+
+平台作为 SAML SP 接入租户自己的 IdP（ADR-0002 D5 / 阶段 4）：
+
+- 流程：**只支持 SP-initiated**（HTTP-Redirect AuthnRequest → HTTP-POST ACS）；
+  IdP-initiated 与 SLO 不在本版（攻击面更大，需单独评审）。
+- 配置：管理员在「SSO 设置」粘贴 IdP 的 **metadata XML**，另填 `spEntityId` 与 `acsUrl`。
+- 端点：
+  - `GET  /api/iam/sso/saml/authorize?tenant=<tid>&idpId=<id>` → 302 到 IdP
+  - `POST /api/iam/sso/saml/acs`（ACS，接收 `SAMLResponse`）
+- 安全基线：只信 metadata 里声明的签名证书；`InResponseTo` 必须匹配平台发出的
+  AuthnRequest；断言重放由缓存拒绝；**不支持加密断言**（EncryptedAssertion）。
+- 算法：`rsa-sha256` / `rsa-sha512`；**SHA1 默认拒绝**（老 IdP 需要时按租户评估）。
+- 错误码：`SSO_SAML_FAILED`（元数据非法 / 验签失败 / 重放 / 时钟偏差）。
+
+
+
 ## 2026-12-09 审计：平台保留 action 前缀
 
 外部事件与平台事件共用一张审计表（没有「来源模块」列），必须防止冒充：
