@@ -40,3 +40,16 @@
 - 平台服务 8090 在跑（新二进制），8091 已停。
 - 本地库 `base_test`（5433）已应用上述两个迁移。
 - 测试数据已清理（aibridge 应用配置回默认）。
+
+
+---
+
+## 更新（2026-12-09 白天）：端到端验证补齐
+
+- **SAML 端到端**（`e04f8fa`）：用真实 RSA 签名断言跑通 start → IdP 签发 →
+  ACS 验签 → NameID；含「未签名拒绝」「签名后篡改拒绝」（XSW 类回归）。
+- **事件投递端到端**（`3fc7610`）：mock webhook 收到 `config.changed`，
+  outbox `delivered_at` 置位；顺带修了 worker 两处 SQL 错误
+  （列名 `manifest`、排序用 `published_at`）。
+- 测试环境已恢复：aibridge-demo 的 baseUrl 回到 `https://demo.example.com`，
+  测试配置与 outbox 行已清，平台按默认（`BASE_EVENT_OUTBOX` 未设）运行。
