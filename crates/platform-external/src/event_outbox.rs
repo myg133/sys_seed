@@ -128,8 +128,9 @@ impl PgEventOutbox {
     /// 标记失败：指数退避（5s × 2^n，上限 300s）；达到上限后不再重试（死信）。
     pub async fn mark_failed(&self, id: i64, attempts: i32, error: &str) -> Result<(), String> {
         let next = attempts.saturating_add(1);
-        let backoff = 5_i64
-            .saturating_mul(1_i64 << attempts.min(6))
+        // 契约 §9.10：1s → 2s → 4s … 上限 5 分钟。
+        let backoff = 1_i64
+            .saturating_mul(1_i64 << attempts.min(9))
             .min(MAX_BACKOFF_SECS);
         let ctx = Self::platform_ctx();
         let query = TenantQuery::new(format!(

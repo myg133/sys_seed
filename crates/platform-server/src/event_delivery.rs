@@ -80,6 +80,17 @@ async fn deliver_one(db: &TenantDb, outbox: &PgEventOutbox, event: &PendingEvent
         Ok(status) if (200..300).contains(&status) => {
             let _ = outbox.mark_delivered(event.id).await;
         }
+        Ok(status) if (400..500).contains(&status) => {
+            // 契约 §9.10：4xx 是「配置/实现错误」——**不重试**，直接进死信
+            // （attempts 直接推到上限，claim 就不会再选它）。
+            let _ = outbox
+                .mark_failed(
+                    event.id,
+                    platform_external::event_outbox::MAX_ATTEMPTS,
+                    &format!("http {status} (not retried: 4xx)"),
+                )
+                .await;
+        }
         Ok(status) => {
             let _ = outbox
                 .mark_failed(event.id, event.attempts, &format!("http {status}"))
