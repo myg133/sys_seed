@@ -166,18 +166,21 @@ pub async fn setup() -> Fixture {
     }
 }
 
-/// 清空三张审计表（夹具复位）。
+/// 恢复本夹具使用的租户的审计数据（TD-093）。
+///
+/// ⚠️ **按租户清理**，不再全表 DELETE：全表清理会抹掉其它 crate（IAM / 业务模块）
+/// 在同一测试库里写入的数据，让「查真表」类断言事后无法复核。
 pub async fn reset_audit(pool: &PgPool) {
-    sqlx::query("DELETE FROM platform_audit_log")
-        .execute(pool)
-        .await
-        .expect("在线审计表应能清空");
-    sqlx::query("DELETE FROM platform_audit_archive")
-        .execute(pool)
-        .await
-        .expect("归档表应能清空");
-    sqlx::query("DELETE FROM platform_audit_chain_state")
-        .execute(pool)
-        .await
-        .expect("链基准表应能清空");
+    let tenants: Vec<String> = vec![TENANT_A.to_string(), TENANT_B.to_string()];
+    for table in [
+        "platform_audit_log",
+        "platform_audit_archive",
+        "platform_audit_chain_state",
+    ] {
+        sqlx::query(&format!("DELETE FROM {table} WHERE tenant_id = ANY($1)"))
+            .bind(&tenants)
+            .execute(pool)
+            .await
+            .unwrap_or_else(|error| panic!("{table} 的租户数据应能清空：{error}"));
+    }
 }
