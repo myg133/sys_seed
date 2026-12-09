@@ -204,6 +204,8 @@ fn the_title_table_has_the_pinned_number_of_rows() {
     const REQ_020_NEW_CODES: usize = 1;
     /// REQ-023 新增 1 个码（`TENANT_SUSPENDED`）。
     const REQ_023_NEW_CODES: usize = 1;
+    /// ADR-0002 阶段 4：SAML 新增 1 个码（`SSO_SAML_FAILED`）。
+    const SAML_NEW_CODES: usize = 1;
     assert_eq!(
         TITLES.len(),
         BASELINE_ROWS_BEFORE_REQ_013
@@ -215,7 +217,8 @@ fn the_title_table_has_the_pinned_number_of_rows() {
             + REQ_018_NEW_CODES
             + REQ_019_NEW_CODES
             + REQ_020_NEW_CODES
-            + REQ_023_NEW_CODES,
+            + REQ_023_NEW_CODES
+            + SAML_NEW_CODES,
         "TITLES 行数变了：新增错误码必须同时登记标题（D125）"
     );
 }

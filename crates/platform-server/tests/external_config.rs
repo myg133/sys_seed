@@ -119,6 +119,7 @@ fn app(granted: &[&'static str]) -> Router {
             rate_limiter: None,
             registrar: None,
             config_store: None,
+            event_outbox: None,
         },
     )
 }
@@ -331,6 +332,7 @@ fn service_app() -> (Router, Arc<AppTokenService>) {
             rate_limiter: None,
             registrar: None,
             config_store: None,
+            event_outbox: None,
         },
     );
     (app, tokens)
@@ -474,6 +476,7 @@ fn hot_app(limiter: Option<Arc<dyn ServiceRateLimiter>>) -> (Router, Arc<AppToke
             rate_limiter: limiter,
             registrar: None,
             config_store: None,
+            event_outbox: None,
         },
     );
     (app, tokens)
@@ -748,6 +751,7 @@ async fn manifest_activation_registers_builtin_permissions() {
             rate_limiter: None,
             registrar: Some(registrar.clone()),
             config_store: None,
+            event_outbox: None,
         },
     );
 

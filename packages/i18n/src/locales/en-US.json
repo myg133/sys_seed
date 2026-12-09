@@ -401,6 +401,7 @@
   "error.SCHEMA_ENTITY_NOT_FOUND": "The entity metadata is not found",
   "error.SCHEMA_MODULE_NOT_FOUND": "The module is not found or not declared",
   "error.SSO_ACCOUNT_NOT_LINKED": "This corporate account is not linked to a local account. Please contact your administrator.",
+  "error.SSO_SAML_FAILED": "SAML sign-in failed (the assertion was rejected or expired); retry or contact your administrator",
   "error.SSO_CONFIG_INVALID": "The corporate sign-in configuration is incomplete or malformed",
   "error.SSO_IDENTITY_LINK_CONFLICT": "This corporate account conflicts with an existing local account. Please contact your administrator.",
   "error.SSO_LDAP_BIND_FAILED": "The directory account or password is incorrect",

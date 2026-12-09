@@ -80,6 +80,7 @@ pub const TITLES: &[(&str, &str)] = &[
     ("TENANT_SUSPENDED", "Tenant Suspended"),
     ("SSO_PROVIDER_NOT_CONFIGURED", "SSO Provider Not Configured"),
     ("SSO_CONFIG_INVALID", "SSO Configuration Invalid"),
+    ("SSO_SAML_FAILED", "SAML Sign-in Failed"),
     (
         "SSO_OIDC_DISCOVERY_FAILED",
         "SSO Discovery Endpoint Unreachable",

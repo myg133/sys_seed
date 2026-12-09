@@ -401,6 +401,7 @@
   "error.SCHEMA_ENTITY_NOT_FOUND": "实体元数据不存在",
   "error.SCHEMA_MODULE_NOT_FOUND": "模块不存在或未声明",
   "error.SSO_ACCOUNT_NOT_LINKED": "该企业账号尚未绑定本地账号，请联系管理员",
+  "error.SSO_SAML_FAILED": "SAML 登录失败（断言校验未通过或已过期），请重试或联系管理员",
   "error.SSO_CONFIG_INVALID": "企业登录配置不完整或格式不正确",
   "error.SSO_IDENTITY_LINK_CONFLICT": "该企业账号与本地账号存在冲突，请联系管理员",
   "error.SSO_LDAP_BIND_FAILED": "目录账号或密码不正确",
