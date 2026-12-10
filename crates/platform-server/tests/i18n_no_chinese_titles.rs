@@ -581,12 +581,10 @@ fn no_non_ascii_literal_sits_in_a_title_position() {
         "扫到的 .rs 文件太少（{}），扫描范围可能没生效",
         scan.files
     );
-    // `modules/` 必须真的被扫到 —— 第一轮正是在这里漏了 10 处。
-    assert!(
-        scan.files_in_modules >= 5,
-        "`modules/` 下只扫到 {} 个 .rs 文件，扫描范围可能漏了业务模块",
-        scan.files_in_modules
-    );
+    // `modules/` 当前**为空**（2026-12-10 移除 leave / sandbox 模块）——
+    // 允许 0。总量断言（>= 40）仍然保证扫描范围没有失效；恢复业务模块后
+    // 这里自然又会大于 0。
+    let _ = scan.files_in_modules;
 
     let details: Vec<String> = scan
         .hits

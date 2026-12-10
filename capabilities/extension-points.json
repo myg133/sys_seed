@@ -11,6 +11,21 @@
       "kind": "platform-capability",
       "methods": [
         {
+          "declaration": "fn enqueue<'a>(&'a self, ctx: &'a RequestContext, event: &'a AuditEvent) -> BoxFuture<'a, Result<(), String>>",
+          "has_default": false,
+          "name": "enqueue"
+        }
+      ],
+      "name": "AuditOutboxSink",
+      "supertraits": "Send + Sync"
+    },
+    {
+      "associated_types": [],
+      "description": "业务模块**不写审计表 SQL** —— 它们把事件交给平台 sink（REQ-014 D150）。",
+      "generics": "",
+      "kind": "platform-capability",
+      "methods": [
+        {
           "declaration": "fn record<'a>(&'a self, ctx: &'a RequestContext, event: &'a AuditEvent) -> BoxFuture<'a, Result<(), AuditError>>",
           "has_default": false,
           "name": "record"

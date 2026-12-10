@@ -36,7 +36,7 @@
       "traits": 5
     },
     "permissions.json": {
-      "total": 48
+      "total": 39
     },
     "schema/entity.schema.json": {},
     "schema/manifest.schema.json": {},
@@ -79,11 +79,8 @@
     "workflow_engine": "工作流只到 trait，流程定义与实例待 REQ-017"
   },
   "platform": {
-    "modules": [
-      "leave",
-      "sandbox"
-    ],
+    "modules": [],
     "version": "0.1.0"
   },
-  "source_fingerprint": "fnv1a64:502afaa4d95f205b"
+  "source_fingerprint": "fnv1a64:dd21e05b24d026aa"
 }

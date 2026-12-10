@@ -25,7 +25,6 @@
   import ThemeSwitcher from './components/ThemeSwitcher.svelte';
   import LoginPage from './pages/LoginPage.svelte';
   import WorkbenchView from './pages/native/WorkbenchView.svelte';
-  import LeaveView from './pages/native/LeaveView.svelte';
   import ForbiddenPage from './pages/ForbiddenPage.svelte';
   import PlaceholderView from './pages/native/PlaceholderView.svelte';
   import AuditView from './pages/native/AuditView.svelte';
@@ -40,9 +39,7 @@
   import OAuthView from './pages/native/OAuthView.svelte';
   import ConfigView from './pages/native/ConfigView.svelte';
   import AccountView from './pages/native/AccountView.svelte';
-  import InboxView from './pages/native/InboxView.svelte';
   import DesignView from './pages/native/DesignView.svelte';
-  import SandboxView from './pages/native/SandboxView.svelte';
 
   import { applyBranding, fetchBranding } from './lib/branding';
   import type { AppApi } from './lib/api';
@@ -54,9 +51,6 @@
   export type RouteId =
     | 'login'
     | 'workbench'
-    | 'inbox'
-    | 'leave'
-    | 'sandbox'
     | 'org'
     | 'rbac'
     | 'apps'
@@ -171,9 +165,6 @@
   const ROUTE_PERMISSION: Record<RouteId, string | null> = {
     login: null,
     workbench: null,
-    inbox: 'leave:request:read',
-    leave: 'leave:request:read',
-    sandbox: 'sandbox:demo:read',
     org: 'org:org-node:read',
     rbac: 'rbac:role:read',
     apps: 'app:registry:read',
@@ -224,14 +215,11 @@
       titleKey: 'nav.groupOverview',
       items: [
         { id: 'workbench', labelKey: 'nav.workbench', icon: 'grid', permission: null },
-        { id: 'inbox', labelKey: 'nav.inbox', icon: 'inbox', permission: 'leave:request:read' },
       ],
     },
     {
       titleKey: 'nav.groupBusiness',
       items: [
-        { id: 'leave', labelKey: 'nav.leave', icon: 'calendar', permission: 'leave:request:read' },
-        { id: 'sandbox', labelKey: 'nav.sandbox', icon: 'flask', permission: 'sandbox:demo:read' },
       ],
     },
     {
@@ -466,13 +454,6 @@
         canSeeApps={has('app:registry:read')}
         onNavigate={(id) => navigate(asRouteId(id))}
       />
-    {:else if route === 'inbox'}
-      <InboxView
-        {client}
-        userId={session.userId}
-        permissions={session.permissions}
-        onNavigate={(id) => navigate(asRouteId(id))}
-      />
     {:else if route === 'design'}
       <DesignView themeName={themeName} {mode} onCycleTheme={cycleTheme} />
     {:else if route === 'audit'}
@@ -522,10 +503,6 @@
         canSync={has('org:scim-sync:run')}
         canWrite={has('org:org-node:write')}
       />
-    {:else if route === 'leave'}
-      <LeaveView {client} userId={session.userId} permissions={session.permissions} />
-    {:else if route === 'sandbox'}
-      <SandboxView {client} permissions={session.permissions} />
     {:else if route === 'files'}
       <FilesView {client} canWrite={has('storage:file:write')} />
     {:else if route === 'tenants'}

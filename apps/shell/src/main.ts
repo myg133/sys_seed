@@ -88,9 +88,6 @@ function initialRoute(session: SessionState | null): RouteId {
   if (session === null) {
     return 'login';
   }
-  if (path === '/leave') {
-    return 'leave';
-  }
   if (path === '/account/apps') {
     globalThis.sessionStorage?.removeItem('base.profileAppId');
     return 'profile-apps';

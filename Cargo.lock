@@ -2111,22 +2111,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "leave"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "axum",
- "platform-contracts",
- "platform-core",
- "platform-db",
- "serde",
- "serde_json",
- "time",
- "tracing",
- "uuid",
-]
-
-[[package]]
 name = "libc"
 version = "0.2.191"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3091,7 +3075,6 @@ dependencies = [
  "clap",
  "http-body-util",
  "jsonwebtoken",
- "leave",
  "opentelemetry",
  "opentelemetry_sdk",
  "platform-app",
@@ -3108,7 +3091,6 @@ dependencies = [
  "platform-rbac",
  "platform-schema",
  "platform-storage",
- "sandbox",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -3642,26 +3624,6 @@ dependencies = [
  "thiserror 2.0.21",
  "time",
  "url",
- "uuid",
-]
-
-[[package]]
-name = "sandbox"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "axum",
- "http-body-util",
- "platform-contracts",
- "platform-core",
- "platform-db",
- "serde",
- "serde_json",
- "sqlx",
- "time",
- "tokio",
- "tower",
- "tracing",
  "uuid",
 ]
 

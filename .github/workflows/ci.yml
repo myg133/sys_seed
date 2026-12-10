@@ -222,7 +222,6 @@ jobs:
       - name: 扩展点契约测试
         run: cargo test -p platform-contracts -- --test-threads=2
       - name: 业务模块契约测试
-        run: cargo test -p sandbox -- --test-threads=2
       - name: 校验 compose 文件（开发）
         run: docker compose -f compose.yaml config --quiet
       # 私有化 compose 用 env_file 注入配置，docker compose 找不到该文件会直接报错，
