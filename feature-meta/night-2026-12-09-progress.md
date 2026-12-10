@@ -75,3 +75,20 @@
 2. **审计上报**：必填降到 5 个；`action` 不得用平台保留前缀
    （`iam.` / `config.` / `app.` …），请用 `<module>.<domain>.<verb>`。
 3. **配置历史/导出导入**：平台侧新能力，他们无需实现，但可用导出做环境迁移。
+
+---
+
+## 2026-12-10：移除请假 / 沙箱业务模块
+
+用户裁定「暂时不需要这两个功能模块」，已整体移除（提交 `cdc9dc5`）：
+
+- 后端：`modules/leave`、`modules/sandbox` 删除；装配臂与依赖同步移除；
+  权限点迁移 `20261210000100` 移除 9 条（否则启动对账 fail-fast）。
+- 前端：LeaveView / SandboxView / InboxView、路由、导航项、E2E 与单测删除。
+- capabilities 重新生成；CI 移除 sandbox 测试。
+- **业务表保留**（`leave_request` / `sandbox_*`）：数据未删，恢复模块可直接用。
+
+验证：导航仅剩 审计 / 工作台 / 授权管理 / 文件 / 组织架构 / 通知；
+`/api/leave/*`、`/api/sandbox/*` → 404；platform-server 17 套件、前端 431 测试全绿。
+
+恢复方法：从 git 历史取回模块目录与 manifest，权限点由 manifest 对账重新登记。
