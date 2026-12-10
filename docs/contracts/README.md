@@ -1,6 +1,8 @@
 # 契约快照
 
-> **这里的文件是快照，不是正本。**
+> **唯一入口：`BA/contracts/INDEX.md`。**
+> 本目录是按 `feature-meta/manifest.json` 的 pin 从 BA 正本生成的**只读快照**，不是第二套正本。
+> 未 ratified 的契约（如 `external-module-integration`，draft）**不进入快照**，按下面命令从 BA 读。
 
 ## 正本在哪
 
@@ -14,8 +16,15 @@
 
 ```bash
 git fetch origin demand            # 本地还没有 demand 分支时先拉一次
-git show demand:contracts/api-conventions/v1.md
-git show demand:contracts/extension-points/v1.md
+git show demand:contracts/api-conventions/v3.md
+git show demand:contracts/extension-points/v2.md
+git show demand:contracts/external-module-integration/v1.md   # draft
+```
+
+`external-module-integration` 的 schema / OpenAPI / examples 也在 BA 的同一目录下：
+
+```bash
+git ls-tree -r --name-only demand contracts/external-module-integration
 ```
 
 ## 这里的快照是什么
@@ -38,8 +47,11 @@ git show demand:contracts/extension-points/v1.md
 scripts/sync-contracts.sh --sync
 ```
 
-契约清单来自 `feature-meta/manifest.json` 里 pin 的版本（当前：`api-conventions v1`、
-`extension-points v1`），pin 升级时同样用上面的命令补齐对应版本的快照。
+契约清单来自 `feature-meta/manifest.json` 里 pin 的版本（当前：`api-conventions v3`、
+`extension-points v2`），pin 升级时同样用上面的命令补齐对应版本的快照。
+
+目录里保留的旧版本（`api-conventions/v1`、`v2` 等）只是历史存档，**不要当作当前约定**；
+以 `INDEX.md` 的 `CURRENT` 指针和 manifest pin 为准。
 
 ## 本仓库的落地口径（不改契约）
 

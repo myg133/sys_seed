@@ -6,5 +6,9 @@
   "owner": "myg133-ba-1",
   "base_branch": "develop",
   "created_at": "2026-11-23T21:08:16+08:00",
-  "demand_dir": "BA/demands/REQ-020-platform-consumption"
+  "demand_dir": "BA/demands/REQ-020-platform-consumption",
+  "contracts": {
+    "api-conventions": "v3",
+    "extension-points": "v2"
+  }
 }
